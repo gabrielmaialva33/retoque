@@ -2,7 +2,10 @@
 #include <sl_reflex.h>
 
 #include <algorithm>
+#include <concepts>
+#include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -10,6 +13,25 @@
 #define LOG_WARN(...) ((void) 0)
 #define LOG_INFO(...) ((void) 0)
 #define LOG_ERROR(...) ((void) 0)
+
+// @optional@
+// @fg-enums@
+
+struct State
+{
+    FGInput activeFgInput = FGInput::NoFG;
+    FGOutput activeFgOutput = FGOutput::NoFG;
+    struct
+    {
+        int major = 2;
+    } streamlineVersion;
+    bool dlssgInputGameEnabled = false;
+    static State& Instance()
+    {
+        static State state;
+        return state;
+    }
+};
 
 template <typename T> struct Setting
 {
@@ -25,10 +47,13 @@ template <typename T> struct Setting
 struct Config
 {
     Setting<int> FGDLSSGInterpolationCount { 1 };
-    Setting<bool> FGDLSSGForceDMFG { false };
+    // @fg-config@
     Setting<float> FGDLSSGFramerateTargetDMFG { 120.0f };
     Setting<bool> FGDLSSGReflexBoost { false };
     int FGInterpolationCount(int count) { return count; }
+    static bool FGCanFollowGame();
+    bool FGFollowsGame() const;
+    bool IsFGEnabled() const;
     static Config* Instance()
     {
         static Config config;
