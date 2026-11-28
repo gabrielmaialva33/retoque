@@ -24,7 +24,7 @@ static void CheckStatusCollector()
     vkRunning = true;
     in = CollectStatusInputs(&config);
     assert(in.backend == StatusPage::Backend::Vulkan && in.cadenceStatus.empty());
-    config.model = "C:\\Users\\Example\\model.dll";
+    config.model = "D:\\Models\\model.dll";
     in = CollectStatusInputs(&config);
     assert(StatusPage::ModelText(in.model) == "model.dll (startup selection)");
     DriverGate::Publish(DriverGate::Verdict::TooOld, 57688);
