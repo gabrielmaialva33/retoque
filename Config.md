@@ -1048,6 +1048,20 @@ DLSSG provider without replacing its FG backend. See
 
 
 
+### Force Dynamic MFG and the FG toggle
+
+With OptiScaler's DLSS-G output, `[DLSSG] ForceDMFG=true` selects dynamic MFG.
+An explicit `[FrameGen] Enabled=false`, including an off selection from the menu or FG
+hotkey, takes priority and disables FG. Existing INIs containing both settings now start
+with FG off; set `Enabled=true` to enable it. Turning FG back on preserves the dynamic
+mode and target settings.
+
+`Enabled=auto` (or an unset key) keeps the previous forced-on behavior with `ForceDMFG=true`
+and DLSS-G output, even if the game's FG is off. Without that override, auto follows the
+game for DLSS-G input with Streamline 2 or newer, and otherwise defaults to off.
+`ForceDMFG` does not force other FG outputs on. `[DLSSG] OverrideForceDMFG`, which affects
+the game's native DLSS-G mode, is a separate setting and is unchanged.
+
 ### DLSS-G process preset (Retoque)
 
 `[DLSSG] AdaMfgPreset=auto` leaves the driver response unchanged. With `AdaMfgUnlock=true`,

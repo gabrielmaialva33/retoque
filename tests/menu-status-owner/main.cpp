@@ -74,8 +74,8 @@ int main()
     assert(Rows(in).size() == 7); // do not report stale D3D12 cadence state for Vulkan
     assert(ScaleText(0.5f, 0.75f) == "50%; after RR 75% (resolved settings)");
     assert(ModelText("") == "Auto (nvngx_dlssnr.dll search)");
-    assert(ModelText("C:\\Users\\Example\\model.dll") == "model.dll (startup selection)");
-    assert(ModelText("/home/example/model.dll") == "model.dll (startup selection)");
+    assert(ModelText("D:\\Models\\model.dll") == "model.dll (startup selection)");
+    assert(ModelText("/opt/models/model.dll") == "model.dll (startup selection)");
     assert(ModelText("my-model.dll") == "my-model.dll (startup selection)");
     std::cout << "PASS: owner sequences, production WndProc, NR status matrix\n";
 }
