@@ -195,6 +195,82 @@ static void dynamicReflex()
             "changed DMFG target must resend options");
 }
 
+static void fgEnabledMatrix()
+{
+    // Literal expectations: non-DLSSG input, SL1, SL2/game off, SL2/game on.
+    struct Case
+    {
+        bool force;
+        std::optional<bool> enabled;
+        FGOutput output;
+        bool expected[4];
+    };
+    const Case cases[] = {
+        { false, false, FGOutput::DLSSG, { false, false, false, false } },
+        { false, true, FGOutput::DLSSG, { true, true, true, true } },
+        { false, std::nullopt, FGOutput::DLSSG, { false, false, false, true } },
+        { true, false, FGOutput::DLSSG, { false, false, false, false } },
+        { true, true, FGOutput::DLSSG, { true, true, true, true } },
+        { true, std::nullopt, FGOutput::DLSSG, { true, true, true, true } },
+        { false, false, FGOutput::FSRFG, { false, false, false, false } },
+        { false, true, FGOutput::FSRFG, { true, true, true, true } },
+        { false, std::nullopt, FGOutput::FSRFG, { false, false, false, true } },
+        { true, false, FGOutput::FSRFG, { false, false, false, false } },
+        { true, true, FGOutput::FSRFG, { true, true, true, true } },
+        { true, std::nullopt, FGOutput::FSRFG, { false, false, false, true } },
+    };
+    int failures = 0;
+    for (const auto& row : cases)
+    {
+        for (int route = 0; route < 4; ++route)
+        {
+            Config config;
+            config.FGEnabled.set_from_config(row.enabled);
+            config.FGDLSSGForceDMFG.set_from_config(row.force);
+            auto& state = State::Instance();
+            state.activeFgOutput = row.output;
+            state.activeFgInput = route == 0 ? FGInput::FSRFG : FGInput::DLSSG;
+            state.streamlineVersion.major = route == 1 ? 1 : 2;
+            state.dlssgInputGameEnabled = route != 2;
+            if (config.IsFGEnabled() != row.expected[route])
+            {
+                ++failures;
+                std::cerr << "FG policy mismatch: force=" << row.force
+                          << " enabled=" << (row.enabled ? (*row.enabled ? "on" : "off") : "auto")
+                          << " output=" << static_cast<int>(row.output) << " route=" << route << '\n';
+            }
+        }
+    }
+    require(failures == 0, "IsFGEnabled matrix violated explicit-off or auto policy");
+    std::cout << "PASS 48 FG enabled combinations\n";
+}
+
+static void fgEnabledToggles()
+{
+    Config config;
+    auto& state = State::Instance();
+    state.activeFgOutput = FGOutput::DLSSG;
+    state.activeFgInput = FGInput::DLSSG;
+    state.streamlineVersion.major = 2;
+    state.dlssgInputGameEnabled = false;
+    config.FGDLSSGForceDMFG = true;
+    require(config.IsFGEnabled(), "auto must preserve ForceDMFG even when the game is off");
+    // The follow-game hotkey uses a volatile override, then returns to auto.
+    config.FGEnabled.set_volatile_value(!config.IsFGEnabled());
+    require(!config.IsFGEnabled(), "volatile hotkey off must win over ForceDMFG");
+    require(!config.FGEnabled.value_for_config().has_value(), "volatile off must keep auto on disk");
+    config.FGEnabled = std::optional<bool> {};
+    require(config.IsFGEnabled(), "returning to auto must restore ForceDMFG");
+    // The menu and explicit hotkey mode persist the new value.
+    config.FGEnabled = true;
+    config.FGEnabled = !config.IsFGEnabled();
+    require(!config.IsFGEnabled(), "explicit hotkey off must win over ForceDMFG");
+    require(config.FGEnabled.value_for_config() == false, "explicit off must survive saving");
+    config.FGEnabled = !config.IsFGEnabled();
+    require(config.IsFGEnabled(), "second explicit hotkey press must enable FG again");
+    require(config.FGDLSSGForceDMFG.value_or_default(), "off/on must preserve dynamic mode preference");
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -227,6 +303,10 @@ int main(int argc, char** argv)
             menu();
         else if (name == "dynamic-reflex")
             dynamicReflex();
+        else if (name == "fg-enabled-matrix")
+            fgEnabledMatrix();
+        else if (name == "fg-enabled-toggles")
+            fgEnabledToggles();
         else
             throw std::runtime_error("unknown case");
         std::cout << "PASS " << name << '\n';
