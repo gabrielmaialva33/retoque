@@ -370,6 +370,15 @@ sl::Result StreamlineHooks::hkslInit(const sl::Preferences& pref, uint64_t sdkVe
         }
     }
 
+    // To prevent mixed up OTA situations; clear before the DLSS-G early return so both init paths honour DisableOTA
+    // (optiscaler/OptiScaler #1180; after Syncher-source, wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass PR #141 /
+    // a8a7a950, GPL-3.0).
+    if (Config::Instance()->DisableOTA.value_or_default())
+    {
+        localPref.flags &= ~sl::PreferenceFlags::eAllowOTA;
+        localPref.flags &= ~sl::PreferenceFlags::eLoadDownloadedPlugins;
+    }
+
     if (State::Instance().activeFgInput == FGInput::DLSSG || State::Instance().activeFgOutput == FGOutput::DLSSG)
     {
         std::vector<sl::Feature> localFeaturesToLoad(pref.featuresToLoad, pref.featuresToLoad + pref.numFeaturesToLoad);
@@ -387,13 +396,6 @@ sl::Result StreamlineHooks::hkslInit(const sl::Preferences& pref, uint64_t sdkVe
 
     // if (hookSetTag)
     //     localPref->flags &= ~(sl::PreferenceFlags::eAllowOTA | sl::PreferenceFlags::eLoadDownloadedPlugins);
-
-    // To prevent mixed up OTA situations
-    if (Config::Instance()->DisableOTA.value_or_default())
-    {
-        localPref.flags &= ~sl::PreferenceFlags::eAllowOTA;
-        localPref.flags &= ~sl::PreferenceFlags::eLoadDownloadedPlugins;
-    }
 
     return o_slInit(localPref, sdkVersion);
 }
@@ -2744,7 +2746,8 @@ void StreamlineHooks::hookInterposer(HMODULE slInterposer)
                     if (o_slSetConstants != nullptr)
                         AttachInterposerHook(&(PVOID&) o_slSetConstants, (PVOID) hkslSetConstants);
 
-                    // No Streamline FG input: inventory and optional b1 transport; original tags are forwarded untouched.
+                    // No Streamline FG input: inventory and optional b1 transport; original tags are forwarded
+                    // untouched.
                     if (o_slSetTag != nullptr)
                     {
                         AttachInterposerHook(&(PVOID&) o_slSetTag, (PVOID) hkslSetTagNoteOnly);

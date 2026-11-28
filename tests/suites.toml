@@ -1435,3 +1435,11 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 60
 summary = "NGX D3D12/Vulkan output-handle assignment: garbage input and previous live handle under ASan/UBSan."
+
+[sl-disable-ota]
+path = "sl-disable-ota"
+domain = "platform"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Streamline DisableOTA flag clearing in hkslInit runs before every return path (including DLSS-G feature stripping), exercised across all FGInput/FGOutput/flag combinations and GameConfigs volatile defaults, with seven runtime and seven source mutants."
