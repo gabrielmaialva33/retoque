@@ -1427,3 +1427,11 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
 summary = "ControlMask full matrix and typed setter, coverage receipts and synthetic pixel-analysis rejection controls; no NGX, Wine or GPU."
+
+[sl-disable-ota]
+path = "sl-disable-ota"
+domain = "platform"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Streamline DisableOTA flag clearing in hkslInit runs before every return path (including DLSS-G feature stripping), exercised across all FGInput/FGOutput/flag combinations and GameConfigs volatile defaults, with seven runtime and seven source mutants."
