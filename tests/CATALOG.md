@@ -8,6 +8,7 @@ This is a coverage index, not evidence that any suite or hardware passed.
 
 | Suite | Tier | Requirements | Evidence contract | Summary |
 |---|---|---|---|---|
+| [ngx-create-handle](ngx-create-handle/README.md) | host | python, cxx | process exit (see suite limits) | NGX D3D12/Vulkan output-handle assignment: garbage input and previous live handle under ASan/UBSan. |
 | [xess-unreal](xess-unreal/README.md) | host | python, cxx | process exit (see suite limits) | XeSS UE View decoder, hook commit rollback, first-device copy admission and startup config gate with host fakes and mutants. |
 
 ## fg

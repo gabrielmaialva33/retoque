@@ -1427,3 +1427,11 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
 summary = "ControlMask full matrix and typed setter, coverage receipts and synthetic pixel-analysis rejection controls; no NGX, Wine or GPU."
+
+[ngx-create-handle]
+path = "ngx-create-handle"
+domain = "compat"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 60
+summary = "NGX D3D12/Vulkan output-handle assignment: garbage input and previous live handle under ASan/UBSan."
