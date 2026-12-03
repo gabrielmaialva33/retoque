@@ -612,6 +612,14 @@ bool Config::Reload(std::filesystem::path iniPath)
                 DlssNrPassClamp.set_from_config(readBool("DlssNr", "PassClamp"));
                 DlssNrPassFeedback.set_from_config(readFloat("DlssNr", "PassFeedback"));
                 DlssNrDejitterMotionVectors.set_from_config(readBool("DlssNr", "DejitterMotionVectors"));
+                DlssNrPostExposure.set_from_config(readFloat("DlssNr", "PostExposure"));
+                DlssNrPostBrightness.set_from_config(readFloat("DlssNr", "PostBrightness"));
+                DlssNrPostGamma.set_from_config(readFloat("DlssNr", "PostGamma"));
+                DlssNrPostBlacks.set_from_config(readFloat("DlssNr", "PostBlacks"));
+                DlssNrPostWhites.set_from_config(readFloat("DlssNr", "PostWhites"));
+                DlssNrPostContrast.set_from_config(readFloat("DlssNr", "PostContrast"));
+                DlssNrPostTemperature.set_from_config(readFloat("DlssNr", "PostTemperature"));
+                DlssNrPostSaturation.set_from_config(readFloat("DlssNr", "PostSaturation"));
                 // Strict parsing is scoped to NR model settings; unrelated INI readers are unchanged.
                 DlssNrPreset.set_from_config(DlssNr::PassConfig::UInt(ini.GetValue("DlssNr", "Preset"), 3));
                 DlssNrStyle.set_from_config(DlssNr::PassConfig::UInt(ini.GetValue("DlssNr", "Style"), 2));
@@ -2197,6 +2205,19 @@ bool Config::SaveIni()
                          GetFloatValue(config->DlssNrPassFeedback.value_for_config()).c_str());
             ini.SetValue("DlssNr", "DejitterMotionVectors",
                          GetBoolValue(config->DlssNrDejitterMotionVectors.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostExposure",
+                         GetFloatValue(config->DlssNrPostExposure.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostBrightness",
+                         GetFloatValue(config->DlssNrPostBrightness.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostGamma", GetFloatValue(config->DlssNrPostGamma.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostBlacks", GetFloatValue(config->DlssNrPostBlacks.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostWhites", GetFloatValue(config->DlssNrPostWhites.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostContrast",
+                         GetFloatValue(config->DlssNrPostContrast.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostTemperature",
+                         GetFloatValue(config->DlssNrPostTemperature.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostSaturation",
+                         GetFloatValue(config->DlssNrPostSaturation.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Preset", GetIntValue(Instance()->DlssNrPreset.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Intensity", GetFloatValue(Instance()->DlssNrIntensity.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Style", GetIntValue(Instance()->DlssNrStyle.value_for_config()).c_str());

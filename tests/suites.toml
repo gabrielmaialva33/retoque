@@ -350,6 +350,14 @@ tier = "host"
 timeout = 120
 summary = "D3D12 post-upscale motion-vector de-jittering ([DlssNr] DejitterMotionVectors): eligibility, (jitterNow - jitterPrev) / mvScale sign cancellation, sequence/contract reset priming, overflow guards and lifetime wiring (eight rule mutants and six source mutants rejected). No GPU."
 
+[nr-post-adjust]
+path = "nr-post-adjust"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Post-NR picture adjustments ([DlssNr] PostExposure..PostSaturation): the janblade F5LUT adjustment kernel reduced to its kernel (neutral identity, hue kept, SDR white cap, linear-HDR highlight cap and tone roll, saturation gamut), the off-path no-dispatch wiring and lifetime (four rule mutants and six source mutants rejected). Config round-trip and the Constants==cbuffer/bytecode pairs are held by nr-invariants. No GPU."
+
 [nr-sl-native-nr]
 path = "nr-sl-native-nr"
 domain = "nr"

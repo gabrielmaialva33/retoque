@@ -47,6 +47,7 @@ class DlssNr_GuideMatch_Dx12;
 class DlssNr_Periphery_Dx12;
 class DlssNr_PassClamp_Dx12;
 class DlssNr_Dejitter_Dx12;
+class DlssNr_PostAdjust_Dx12;
 class DlssNr_PresentHdr_Dx12;
 class DlssNr_MotionProbe_Dx12;
 namespace DlssNr::MotionProbe
@@ -441,6 +442,12 @@ struct NrState
     DlssNr_Dejitter_Dx12* dejitterPass = nullptr;
     DlssNr::Dejitter::State dejitter {};
 
+    // Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md): one stateless compute pass and a
+    // same-format scratch the composed output is graded into and copied back from. Created only while some
+    // control is off neutral; the scratch is parked when the size or format changes.
+    ID3D12Resource* postAdjustScratch = nullptr;
+    DlssNr_PostAdjust_Dx12* postAdjust = nullptr;
+
     // Peripheral compression (peripheral-compression.md). While it runs, the working size above is the
     // packed extent and depthMatched/motionMatched hold the packed guides. periphery is the pass that packs
     // and unpacks, built on first use, only when its bytecode is in the build, and kept until shutdown like
@@ -542,6 +549,7 @@ struct NrRetired
     DlssNr_Periphery_Dx12* periphery = nullptr;
     DlssNr_PassClamp_Dx12* passClamp = nullptr;
     DlssNr_Dejitter_Dx12* dejitterPass = nullptr;
+    DlssNr_PostAdjust_Dx12* postAdjust = nullptr;
 };
 
 struct DetailMeasureSession

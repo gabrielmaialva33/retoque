@@ -152,6 +152,16 @@ Pass feedback	遍间反馈混合
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	在传递给下一遍之前，将每一遍的输出向该遍自身的输入混合（1.00 = 完整输出，0.00 = 保持该遍输入不变）并清理 NaN/Inf。仅限 D3D12。
 De-jitter motion vectors	运动矢量去抖动
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	当游戏提供渲染分辨率下带抖动的运动矢量时，在 NR 读取前移除自上一渲染帧以来的相机抖动步进。用于减轻 DLSS Super Resolution 之后的细微细节闪烁。在镜头切换、跳帧和尺寸变化时重置。仅限 D3D12；原生 Vulkan 不受支持。关闭时不变。
+Picture adjustments	画面调整
+Exposure (EV)	曝光 (EV)
+Brightness	亮度
+Gamma	伽马
+Blacks	黑色
+Whites	白色
+Contrast	对比度
+Temperature	色温
+Saturation	饱和度
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	对神经渲染合成输出应用的显示色彩校正：曝光 (EV)、亮度、伽马、黑色、白色、对比度、色温和饱和度，按此顺序应用，保持色相并将高光限制在白色。全部为 0 即无调整。仅限 D3D12。
 Edit pass	编辑遍
 Editing pass 1	正在编辑第 1 遍
 Uncheck Override to inherit the live master value.	取消勾选“覆盖”即可继承当前主设置的值。

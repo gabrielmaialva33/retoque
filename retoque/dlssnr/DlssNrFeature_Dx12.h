@@ -459,6 +459,10 @@ bool PassClampAvailable();
 // (docs/dlssnr/design/2026-11-22-dejitter-motion-vectors.md).
 bool DejitterAvailable();
 
+// Whether this build carries the D3D12 post-NR picture-adjustment shader
+// (docs/dlssnr/design/post-adjust.md). D3D12 only; native Vulkan does not offer the controls.
+bool PostAdjustAvailable();
+
 // Whether the buffer the last D3D12 dispatch worked on was linear HDR, i.e. the colour transform was on. False
 // until something has run. For the menu: highlight recovery acts only there
 // (docs/dlssnr/design/hdr-highlight-recovery.md).

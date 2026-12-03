@@ -20,6 +20,7 @@
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_PassClamp_Dx12.h"
 #include "DlssNr_Dejitter_Dx12.h"
+#include "DlssNr_PostAdjust_Dx12.h"
 #include <dlssnr/DlssNr_UntrackedRetire.h>
 #include <dlssnr/DlssNr_ModelStats.h>
 #include <algorithm>
@@ -260,11 +261,26 @@ static void ParkUntrackedGeneration(bool migrating = true)
     ParkNrFeature(g_nr.feature);
     for (void*& feature : g_nr.passFeature)
         ParkNrFeature(feature);
-    for (ID3D12Resource** resource :
-         { &g_nr.colorCopy, &g_nr.output, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative, &g_nr.passPing,
-           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.heldColor, &g_nr.meter, &g_nr.calib, &g_nr.depthClone,
-           &g_nr.motionClone, &g_nr.depthConstant, &g_nr.depthMatched, &g_nr.motionMatched, &g_nr.motionDejittered,
-           &g_nr.unpackedProxy, &g_nr.unpackedAnswer })
+    for (ID3D12Resource** resource : { &g_nr.colorCopy,
+                                       &g_nr.output,
+                                       &g_nr.hdrCopy,
+                                       &g_nr.colorSmall,
+                                       &g_nr.outputNative,
+                                       &g_nr.passPing,
+                                       &g_nr.passClampScratch,
+                                       &g_nr.passClampScratch2,
+                                       &g_nr.postAdjustScratch,
+                                       &g_nr.heldColor,
+                                       &g_nr.meter,
+                                       &g_nr.calib,
+                                       &g_nr.depthClone,
+                                       &g_nr.motionClone,
+                                       &g_nr.depthConstant,
+                                       &g_nr.depthMatched,
+                                       &g_nr.motionMatched,
+                                       &g_nr.motionDejittered,
+                                       &g_nr.unpackedProxy,
+                                       &g_nr.unpackedAnswer })
         ParkNrResource(*resource);
     for (auto& resource : g_nr.meterReadback)
         ParkNrResource(resource);
@@ -289,6 +305,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
     shaders.periphery = std::exchange(g_nr.periphery, nullptr);
     shaders.passClamp = std::exchange(g_nr.passClamp, nullptr);
     shaders.dejitterPass = std::exchange(g_nr.dejitterPass, nullptr);
+    shaders.postAdjust = std::exchange(g_nr.postAdjust, nullptr);
     g_nrRetired.push_back(shaders);
     // Also protect objects parked before the request, without inventing tracked usage for them.
     if (migrating)
@@ -816,6 +833,7 @@ void TickNrRetired(bool shutdown)
         delete retired.periphery;
         delete retired.passClamp;
         delete retired.dejitterPass;
+        delete retired.postAdjust;
 
         if (retired.enlarger != nullptr)
             enlargers.push_back(retired.enlarger);
@@ -933,9 +951,10 @@ bool MakeRoomForGeneration()
         park(f);
     for (auto& reset : g_nr.passReset)
         reset = true;
-    for (ID3D12Resource** r : { &g_nr.output, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative,
-                                &g_nr.passPing, &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.depthMatched,
-                                &g_nr.motionMatched, &g_nr.motionDejittered })
+    for (ID3D12Resource** r :
+         { &g_nr.output, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative, &g_nr.passPing,
+           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.postAdjustScratch, &g_nr.depthMatched,
+           &g_nr.motionMatched, &g_nr.motionDejittered })
     {
         parked |= *r != nullptr;
         ParkNrResource(*r);

@@ -152,6 +152,16 @@ Pass feedback	Rétroaction inter-passe
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Mélange la réponse de chaque passe vers sa propre entrée avant de la transmettre à la passe suivante (1.00 = réponse complète, 0.00 = entrée inchangée) et assainit NaN/Inf. D3D12 uniquement.
 De-jitter motion vectors	Retirer le jitter des vecteurs de mouvement
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	Lorsque le jeu fournit des vecteurs de mouvement avec jitter à la résolution de rendu, retire le pas de jitter de caméra depuis la dernière image rendue avant que NR ne les lise. Vise le scintillement des détails fins après DLSS Super Resolution. Se réinitialise lors des coupures, images sautées et changements de taille. D3D12 uniquement; Vulkan natif n'est pas couvert. Désactivé reste inchangé.
+Picture adjustments	Réglages d'image
+Exposure (EV)	Exposition (EV)
+Brightness	Luminosité
+Gamma	Gamma
+Blacks	Noirs
+Whites	Blancs
+Contrast	Contraste
+Temperature	Température
+Saturation	Saturation
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	Une correction de couleur d'affichage sur la sortie composée de Neural Rendering : exposition (EV), luminosité, gamma, noirs, blancs, contraste, température et saturation, dans cet ordre, teinte conservée et hautes lumières limitées au blanc. Tout à 0 est aucun réglage. D3D12 uniquement.
 Edit pass	Modifier la passe
 Editing pass 1	Modification de la passe 1
 Uncheck Override to inherit the live master value.	Décochez Remplacer pour hériter de la valeur principale actuelle.

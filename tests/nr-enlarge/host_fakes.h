@@ -267,6 +267,9 @@ struct DlssNr_PassClamp_Dx12
 struct DlssNr_Dejitter_Dx12
 {
 };
+struct DlssNr_PostAdjust_Dx12
+{
+};
 
 struct NrState
 {

@@ -152,6 +152,16 @@ Pass feedback	パスフィードバック
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	各パスの出力を次のパスへ渡す前にそのパス自身の入力へ向けてブレンドし (1.00 = 出力そのまま、0.00 = パス入力のまま)、NaN/Inf を除去します。D3D12 のみ。
 De-jitter motion vectors	モーションベクターのジッター除去
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	ゲームがレンダー解像度のジッター付きモーションベクターを渡す場合、NR が読む前に直前のレンダーフレームからのカメラジッター差分を取り除きます。DLSS Super Resolution 後の細部のちらつき向けです。カット、フレーム飛び、サイズ変更時にリセットします。D3D12 のみで、ネイティブ Vulkan は対象外です。オフなら変更なし。
+Picture adjustments	画質調整
+Exposure (EV)	露出 (EV)
+Brightness	明るさ
+Gamma	ガンマ
+Blacks	黒レベル
+Whites	白レベル
+Contrast	コントラスト
+Temperature	色温度
+Saturation	彩度
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	ニューラルレンダリングの合成出力に対する表示色補正です。露出 (EV)、明るさ、ガンマ、黒レベル、白レベル、コントラスト、色温度、彩度の順に適用され、色相は保持され、ハイライトは白で制限されます。すべて0で無調整です。D3D12のみ。
 Edit pass	編集するパス
 Editing pass 1	パス 1 を編集中
 Uncheck Override to inherit the live master value.	ライブのマスター値を継承するには「オーバーライド」のチェックを外します。

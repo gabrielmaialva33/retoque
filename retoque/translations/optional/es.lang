@@ -152,6 +152,16 @@ Pass feedback	Realimentación entre pases
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Mezcla la respuesta de cada pase hacia su propia entrada antes de entregarla al siguiente pase (1.00 = respuesta completa, 0.00 = entrada sin cambios) y sanea NaN/Inf. Solo D3D12.
 De-jitter motion vectors	Eliminar jitter de los vectores de movimiento
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	Cuando el juego entrega vectores de movimiento con jitter a resolución de renderizado, elimina el paso de jitter de cámara desde el último fotograma renderizado antes de que NR los lea. Pensado para el parpadeo de detalles finos tras DLSS Super Resolution. Se reinicia en cortes, fotogramas omitidos y cambios de tamaño. Solo D3D12; Vulkan nativo no está cubierto. Desactivado queda sin cambios.
+Picture adjustments	Ajustes de imagen
+Exposure (EV)	Exposición (EV)
+Brightness	Brillo
+Gamma	Gamma
+Blacks	Negros
+Whites	Blancos
+Contrast	Contraste
+Temperature	Temperatura
+Saturation	Saturación
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	Una corrección de color de pantalla sobre la salida compuesta de Neural Rendering: exposición (EV), brillo, gamma, negros, blancos, contraste, temperatura y saturación, en ese orden, manteniendo el tono y limitando las luces al blanco. Todo en 0 es ningún ajuste. Solo D3D12.
 Edit pass	Editar pase
 Editing pass 1	Editando el pase 1
 Uncheck Override to inherit the live master value.	Desmarca Anular para heredar el valor general actual.

@@ -782,6 +782,19 @@ class Config
     // (docs/dlssnr/design/2026-11-22-dejitter-motion-vectors.md). Off by default.
     CustomOptional<bool> DlssNrDejitterMotionVectors { false };
 
+    // Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md): a display colour grade over the composed
+    // output, evaluated analytically in one small D3D12 compute pass after composition, SDR and linear HDR. Every
+    // control at 0 (its default) is no adjustment at all -- nothing is built, uploaded or dispatched, and the pass is
+    // not offered on native Vulkan. Exposure is in EV (-3..+3); the rest are -1..+1. D3D12 only.
+    CustomOptional<float> DlssNrPostExposure { 0.0f };
+    CustomOptional<float> DlssNrPostBrightness { 0.0f };
+    CustomOptional<float> DlssNrPostGamma { 0.0f };
+    CustomOptional<float> DlssNrPostBlacks { 0.0f };
+    CustomOptional<float> DlssNrPostWhites { 0.0f };
+    CustomOptional<float> DlssNrPostContrast { 0.0f };
+    CustomOptional<float> DlssNrPostTemperature { 0.0f };
+    CustomOptional<float> DlssNrPostSaturation { 0.0f };
+
     // Opt-in timestamp collection. Interval counts each GPU timing stream's own eligible events (NR evaluations,
     // Present-route recordings, guide captures), never presented frames; the Present CPU stream does not use it.
     struct DlssNrGpuTimingSettings
