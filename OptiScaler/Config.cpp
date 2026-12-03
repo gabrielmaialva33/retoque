@@ -417,6 +417,7 @@ bool Config::Reload(std::filesystem::path iniPath)
                 FGDLSSGAdaMfgPreset.reset();
             FGDLSSGAdaBlackwellKernels.set_from_config(readBool("DLSSG", "AdaBlackwellKernels"));
             FGDLSSGAdaPreferGameProvider.set_from_config(readBool("DLSSG", "AdaPreferGameProvider"));
+            FGDLSSGLinuxCuModuleBridge.set_from_config(readBool("DLSSG", "LinuxCuModuleBridge"));
         }
 
         {
@@ -528,6 +529,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrRRPasses.set_from_config(readUInt("DlssNr", "RRPasses"));
             DlssNrRRWorkingScale.set_from_config(readFloat("DlssNr", "RRWorkingScale"));
             DlssNrPauseWithoutFrameGen.set_from_config(readBool("DlssNr", "PauseWithoutFrameGen"));
+            DlssNrReleaseWhenOff.set_from_config(readBool("DlssNr", "ReleaseWhenOff"));
             DlssNrToggleKey.set_from_config(readInt("DlssNr", "ToggleKey"));
             DlssNrHookMethod.set_from_config(readUInt("DlssNr", "HookMethod"));
             DlssNrRequireDlss.set_from_config(readBool("DlssNr", "RequireDlss"));
@@ -612,6 +614,14 @@ bool Config::Reload(std::filesystem::path iniPath)
                 DlssNrPassClamp.set_from_config(readBool("DlssNr", "PassClamp"));
                 DlssNrPassFeedback.set_from_config(readFloat("DlssNr", "PassFeedback"));
                 DlssNrDejitterMotionVectors.set_from_config(readBool("DlssNr", "DejitterMotionVectors"));
+                DlssNrPostExposure.set_from_config(readFloat("DlssNr", "PostExposure"));
+                DlssNrPostBrightness.set_from_config(readFloat("DlssNr", "PostBrightness"));
+                DlssNrPostGamma.set_from_config(readFloat("DlssNr", "PostGamma"));
+                DlssNrPostBlacks.set_from_config(readFloat("DlssNr", "PostBlacks"));
+                DlssNrPostWhites.set_from_config(readFloat("DlssNr", "PostWhites"));
+                DlssNrPostContrast.set_from_config(readFloat("DlssNr", "PostContrast"));
+                DlssNrPostTemperature.set_from_config(readFloat("DlssNr", "PostTemperature"));
+                DlssNrPostSaturation.set_from_config(readFloat("DlssNr", "PostSaturation"));
                 // Strict parsing is scoped to NR model settings; unrelated INI readers are unchanged.
                 DlssNrPreset.set_from_config(DlssNr::PassConfig::UInt(ini.GetValue("DlssNr", "Preset"), 3));
                 DlssNrStyle.set_from_config(DlssNr::PassConfig::UInt(ini.GetValue("DlssNr", "Style"), 2));
@@ -1288,22 +1298,45 @@ struct OverlayIniKey
 
 // FPS overlay settings, in the Menu section. Codes refer to a key by its place here, so new keys go at the end.
 static const OverlayIniKey overlayIniKeys[] = {
-    { "OverlaysUseTheme", OverlayValueType::Bool },       { "FpsOverlayPos", OverlayValueType::Index },
-    { "FpsOverlayType", OverlayValueType::Index },        { "FpsOverlayHorizontal", OverlayValueType::Bool },
-    { "FpsOverlayShowRatio", OverlayValueType::Bool },    { "FpsOverlayCompactLabels", OverlayValueType::Bool },
-    { "FpsOverlayRows", OverlayValueType::Text },         { "FpsOverlayFpsRow", OverlayValueType::Index },
-    { "FpsOverlayRowSpacing", OverlayValueType::Float },  { "FpsOverlayUpdateInterval", OverlayValueType::Float },
-    { "FpsOverlayAlpha", OverlayValueType::Float },       { "FpsScale", OverlayValueType::Float },
-    { "FpsOverlayGraphHeight", OverlayValueType::Float }, { "FpsOverlayPosX", OverlayValueType::Float },
-    { "FpsOverlayPosY", OverlayValueType::Float },        { "FpsOverlayFont", OverlayValueType::Text },
-    { "FpsOverlayFontSize", OverlayValueType::Float },    { "FpsOverlayLetterSpacing", OverlayValueType::Float },
-    { "FpsOverlayLabelScale", OverlayValueType::Float },  { "FpsOverlayValueScale", OverlayValueType::Float },
-    { "FpsOverlayLabelColor", OverlayValueType::Color },  { "FpsOverlayValueColor", OverlayValueType::Color },
-    { "FpsOverlayGraphColor", OverlayValueType::Color },  { "FpsOverlayBGColor", OverlayValueType::Color },
-    { "FpsOverlayShadow", OverlayValueType::Index },      { "FpsOverlayShadowStrength", OverlayValueType::Float },
-    { "FpsOverlayShadowColor", OverlayValueType::Color }, { "FpsOverlayRounding", OverlayValueType::Float },
-    { "FpsOverlayHideAverages", OverlayValueType::Bool }, { "FpsOverlayHideApi", OverlayValueType::Bool },
+    { "OverlaysUseTheme", OverlayValueType::Bool },
+    { "FpsOverlayPos", OverlayValueType::Index },
+    { "FpsOverlayType", OverlayValueType::Index },
+    { "FpsOverlayHorizontal", OverlayValueType::Bool },
+    { "FpsOverlayShowRatio", OverlayValueType::Bool },
+    { "FpsOverlayCompactLabels", OverlayValueType::Bool },
+    { "FpsOverlayRows", OverlayValueType::Text },
+    { "FpsOverlayFpsRow", OverlayValueType::Index },
+    { "FpsOverlayRowSpacing", OverlayValueType::Float },
+    { "FpsOverlayUpdateInterval", OverlayValueType::Float },
+    { "FpsOverlayAlpha", OverlayValueType::Float },
+    { "FpsScale", OverlayValueType::Float },
+    { "FpsOverlayGraphHeight", OverlayValueType::Float },
+    { "FpsOverlayPosX", OverlayValueType::Float },
+    { "FpsOverlayPosY", OverlayValueType::Float },
+    { "FpsOverlayFont", OverlayValueType::Text },
+    { "FpsOverlayFontSize", OverlayValueType::Float },
+    { "FpsOverlayLetterSpacing", OverlayValueType::Float },
+    { "FpsOverlayLabelScale", OverlayValueType::Float },
+    { "FpsOverlayValueScale", OverlayValueType::Float },
+    { "FpsOverlayLabelColor", OverlayValueType::Color },
+    { "FpsOverlayValueColor", OverlayValueType::Color },
+    { "FpsOverlayGraphColor", OverlayValueType::Color },
+    { "FpsOverlayBGColor", OverlayValueType::Color },
+    { "FpsOverlayShadow", OverlayValueType::Index },
+    { "FpsOverlayShadowStrength", OverlayValueType::Float },
+    { "FpsOverlayShadowColor", OverlayValueType::Color },
+    { "FpsOverlayRounding", OverlayValueType::Float },
+    { "FpsOverlayHideAverages", OverlayValueType::Bool },
+    { "FpsOverlayHideApi", OverlayValueType::Bool },
     { "FpsOverlayHideUpscaler", OverlayValueType::Bool },
+    // Hardware rows, off by default. New keys stay at the end so existing codes keep their place.
+    { "FpsOverlayShowGpuTemp", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuHotspot", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuPower", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuUsage", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuTemp", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuHotspot", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuUsage", OverlayValueType::Bool },
 };
 
 void Config::ReadOverlaySettings(bool assign)
@@ -1333,6 +1366,13 @@ void Config::ReadOverlaySettings(bool assign)
           readIndex("FpsOverlayType", FpsOverlay_COUNT).transform([](uint32_t value) { return (FpsOverlay) value; }));
     apply(FpsOverlayHorizontal, readBool("Menu", "FpsOverlayHorizontal"));
     apply(FpsOverlayShowRatio, readBool("Menu", "FpsOverlayShowRatio"));
+    apply(FpsOverlayShowGpuTemp, readBool("Menu", "FpsOverlayShowGpuTemp"));
+    apply(FpsOverlayShowGpuHotspot, readBool("Menu", "FpsOverlayShowGpuHotspot"));
+    apply(FpsOverlayShowGpuPower, readBool("Menu", "FpsOverlayShowGpuPower"));
+    apply(FpsOverlayShowGpuUsage, readBool("Menu", "FpsOverlayShowGpuUsage"));
+    apply(FpsOverlayShowCpuTemp, readBool("Menu", "FpsOverlayShowCpuTemp"));
+    apply(FpsOverlayShowCpuHotspot, readBool("Menu", "FpsOverlayShowCpuHotspot"));
+    apply(FpsOverlayShowCpuUsage, readBool("Menu", "FpsOverlayShowCpuUsage"));
     apply(FpsOverlayCompactLabels, readBool("Menu", "FpsOverlayCompactLabels"));
     apply(FpsOverlayHideAverages, readBool("Menu", "FpsOverlayHideAverages"));
     apply(FpsOverlayHideApi, readBool("Menu", "FpsOverlayHideApi"));
@@ -1370,6 +1410,20 @@ void Config::WriteOverlaySettings()
     ini.SetValue("Menu", "FpsOverlayType", GetIntValue(FpsOverlayType.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHorizontal", GetBoolValue(FpsOverlayHorizontal.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayShowRatio", GetBoolValue(FpsOverlayShowRatio.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuTemp",
+                 GetBoolValue(FpsOverlayShowGpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuHotspot",
+                 GetBoolValue(FpsOverlayShowGpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuPower",
+                 GetBoolValue(FpsOverlayShowGpuPower.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuUsage",
+                 GetBoolValue(FpsOverlayShowGpuUsage.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuTemp",
+                 GetBoolValue(FpsOverlayShowCpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuHotspot",
+                 GetBoolValue(FpsOverlayShowCpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuUsage",
+                 GetBoolValue(FpsOverlayShowCpuUsage.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayCompactLabels", GetBoolValue(FpsOverlayCompactLabels.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideAverages", GetBoolValue(FpsOverlayHideAverages.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideApi", GetBoolValue(FpsOverlayHideApi.value_for_config()).c_str());
@@ -1861,6 +1915,8 @@ bool Config::SaveIni()
                      GetBoolValue(Instance()->FGDLSSGAdaBlackwellKernels.value_for_config()).c_str());
         ini.SetValue("DLSSG", "AdaPreferGameProvider",
                      GetBoolValue(Instance()->FGDLSSGAdaPreferGameProvider.value_for_config()).c_str());
+        ini.SetValue("DLSSG", "LinuxCuModuleBridge",
+                     GetBoolValue(Instance()->FGDLSSGLinuxCuModuleBridge.value_for_config()).c_str());
     }
 
     // Reprojection
@@ -2041,6 +2097,8 @@ bool Config::SaveIni()
                      GetFloatValue(Instance()->DlssNrRRWorkingScale.value_for_config()).c_str());
         ini.SetValue("DlssNr", "PauseWithoutFrameGen",
                      GetBoolValue(Instance()->DlssNrPauseWithoutFrameGen.value_for_config()).c_str());
+        ini.SetValue("DlssNr", "ReleaseWhenOff",
+                     GetBoolValue(Instance()->DlssNrReleaseWhenOff.value_for_config()).c_str());
         {
             auto toggle = Instance()->DlssNrToggleKey.value_for_config();
             ini.SetValue("DlssNr", "ToggleKey", GetIntValue(toggle, toggle > 0).c_str());
@@ -2153,6 +2211,19 @@ bool Config::SaveIni()
                          GetFloatValue(config->DlssNrPassFeedback.value_for_config()).c_str());
             ini.SetValue("DlssNr", "DejitterMotionVectors",
                          GetBoolValue(config->DlssNrDejitterMotionVectors.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostExposure",
+                         GetFloatValue(config->DlssNrPostExposure.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostBrightness",
+                         GetFloatValue(config->DlssNrPostBrightness.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostGamma", GetFloatValue(config->DlssNrPostGamma.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostBlacks", GetFloatValue(config->DlssNrPostBlacks.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostWhites", GetFloatValue(config->DlssNrPostWhites.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostContrast",
+                         GetFloatValue(config->DlssNrPostContrast.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostTemperature",
+                         GetFloatValue(config->DlssNrPostTemperature.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "PostSaturation",
+                         GetFloatValue(config->DlssNrPostSaturation.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Preset", GetIntValue(Instance()->DlssNrPreset.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Intensity", GetFloatValue(Instance()->DlssNrIntensity.value_for_config()).c_str());
             ini.SetValue("DlssNr", "Style", GetIntValue(Instance()->DlssNrStyle.value_for_config()).c_str());

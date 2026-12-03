@@ -368,6 +368,11 @@ class Config
     // docs/dlssnr/design/pause-without-frame-gen.md: skip the pass while the game has turned its own DLSS-G off
     // (menus, cutscenes), once it was seen on. Never while our menu is open.
     CustomOptional<bool> DlssNrPauseWithoutFrameGen { false };
+    // docs/dlssnr/design/release-when-off.md: with NR switched off, retire the model feature and textures still in
+    // video memory once NR has been off 3 s and memory is tight (under 1 GiB of DXGI budget headroom, or DLSS-G
+    // reported eWarnOutOfVRAM in the last 10 s), through the retirement path a rebuild already uses; re-enabling
+    // NR rebuilds them on the next frame. Quick toggles never free. D3D12 only; native Vulkan stays resident.
+    CustomOptional<bool> DlssNrReleaseWhenOff { false };
     // Toggles the pass in game. Unbound by default -- a key that does something unexpected is worse
     // than one that does nothing.
     CustomOptional<int> DlssNrToggleKey { UnboundKey };
@@ -782,6 +787,19 @@ class Config
     // (docs/dlssnr/design/2026-11-22-dejitter-motion-vectors.md). Off by default.
     CustomOptional<bool> DlssNrDejitterMotionVectors { false };
 
+    // Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md): a display colour grade over the composed
+    // output, evaluated analytically in one small D3D12 compute pass after composition, SDR and linear HDR. Every
+    // control at 0 (its default) is no adjustment at all -- nothing is built, uploaded or dispatched, and the pass is
+    // not offered on native Vulkan. Exposure is in EV (-3..+3); the rest are -1..+1. D3D12 only.
+    CustomOptional<float> DlssNrPostExposure { 0.0f };
+    CustomOptional<float> DlssNrPostBrightness { 0.0f };
+    CustomOptional<float> DlssNrPostGamma { 0.0f };
+    CustomOptional<float> DlssNrPostBlacks { 0.0f };
+    CustomOptional<float> DlssNrPostWhites { 0.0f };
+    CustomOptional<float> DlssNrPostContrast { 0.0f };
+    CustomOptional<float> DlssNrPostTemperature { 0.0f };
+    CustomOptional<float> DlssNrPostSaturation { 0.0f };
+
     // Opt-in timestamp collection. Interval counts each GPU timing stream's own eligible events (NR evaluations,
     // Present-route recordings, guide captures), never presented frames; the Present CPU stream does not use it.
     struct DlssNrGpuTimingSettings
@@ -950,6 +968,15 @@ class Config
     CustomOptional<int> FpsCycleShortcutKey { VK_NEXT };
     CustomOptional<bool> FpsOverlayHorizontal { false };
     CustomOptional<bool> FpsOverlayShowRatio { false };
+    // Extra hardware rows in the FPS overlay (Simple and above), off by default. Each hides itself when its sensor
+    // source is unavailable; under Proton a missing Windows sensor reads as no value rather than zeros.
+    CustomOptional<bool> FpsOverlayShowGpuTemp { false };
+    CustomOptional<bool> FpsOverlayShowGpuHotspot { false };
+    CustomOptional<bool> FpsOverlayShowGpuPower { false };
+    CustomOptional<bool> FpsOverlayShowGpuUsage { false };
+    CustomOptional<bool> FpsOverlayShowCpuTemp { false };
+    CustomOptional<bool> FpsOverlayShowCpuHotspot { false };
+    CustomOptional<bool> FpsOverlayShowCpuUsage { false };
     CustomOptional<bool> FpsOverlayCompactLabels { false };
     CustomOptional<bool> FpsOverlayHideAverages { false };
     CustomOptional<bool> FpsOverlayHideApi { false };
@@ -1326,6 +1353,11 @@ class Config
     // With AdaMfgUnlock under Proton: answer the driver's Wine DLSS-G with the game's newer copy
     // (retoque/framegen/dlssg/ProtonDlssgProvider.h)
     CustomOptional<bool> FGDLSSGAdaPreferGameProvider { true };
+    // Linux/vkd3d-proton D3D12 CUDA-module bridge for DLSS-G (retoque/nvapi/NvApiCuModuleBridge.cpp,
+    // docs/linux-proton/cumodule-bridge-20261203.md). off by default: the cubin-retarget half wraps
+    // functions the real NVAPI does answer, so an auto-on bridge cannot be shown inert where
+    // dxvk-nvapi already works. Read when the game queries NVAPI: restart to change.
+    CustomOptional<bool> FGDLSSGLinuxCuModuleBridge { false };
 
     // Flip Meter
     CustomOptional<int> FGFlipMeterInterpolationCount { 1 };

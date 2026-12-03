@@ -1,10 +1,12 @@
 #include "pch.h"
 #include <framegen/dlssg/DlssgPresetMenu.h>
 #include <dlssnr/DlssNr_AdvisorMenu.h>
+#include <dlssnr/DlssNr_CostAlert.h>
 #include <misc/Localization.h>
 #include <misc/MenuFonts.h>
 #include "menu_common.h"
 #include <menu/DlssgExternalTelemetry.h>
+#include <menu/overlay_telemetry.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 #include <lsfg/LsfgMenu.h>
 
@@ -3463,6 +3465,112 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                 {
                     lines.push_back(std::move(rows[entry.row].value()));
                     lines.back().row = entry.row;
+                }
+            }
+
+            // Hardware rows (retoque/menu/overlay_telemetry.h): driver/shared-memory/hwmon sensors polled on a
+            // worker thread, copied here at the worker's cadence. From the Simple type on, each opt-in, and a row is
+            // hidden while its source has no value -- never shown as zero (under Proton a missing Windows sensor
+            // reads as no value rather than 0).
+            const bool showGpuTemp = config->FpsOverlayShowGpuTemp.value_or_default();
+            const bool showGpuHotspot = config->FpsOverlayShowGpuHotspot.value_or_default();
+            const bool showGpuPower = config->FpsOverlayShowGpuPower.value_or_default();
+            const bool showGpuUsage = config->FpsOverlayShowGpuUsage.value_or_default();
+            const bool showCpuTemp = config->FpsOverlayShowCpuTemp.value_or_default();
+            const bool showCpuHotspot = config->FpsOverlayShowCpuHotspot.value_or_default();
+            const bool showCpuUsage = config->FpsOverlayShowCpuUsage.value_or_default();
+            const bool needGpu =
+                overlayType >= FpsOverlay_Simple && (showGpuTemp || showGpuHotspot || showGpuPower || showGpuUsage);
+            const bool needCpu = overlayType >= FpsOverlay_Simple && (showCpuTemp || showCpuHotspot || showCpuUsage);
+
+            static OverlayTelemetry::GpuMetrics gpuMetrics {};
+            static OverlayTelemetry::CpuMetrics cpuMetrics {};
+            static double previousTelemetryPoll = 0.0;
+
+            if (needGpu || needCpu)
+            {
+                // The worker polls at 500 ms; the overlay refreshes its cached values at that cadence, so no driver or
+                // shared-memory query runs on the game's present thread.
+                if (previousTelemetryPoll <= 0.001 || previousTelemetryPoll + 500.0 < now)
+                {
+                    previousTelemetryPoll = now;
+
+                    if (needGpu)
+                        gpuMetrics = OverlayTelemetry::QueryGpu(state);
+                    if (needCpu)
+                        cpuMetrics = OverlayTelemetry::QueryCpu(state);
+                }
+            }
+
+            auto appendValue = [](std::string& values, int& count, const std::string& value)
+            {
+                if (count++ > 0)
+                    values += " / ";
+                values += value;
+            };
+
+            if (needGpu)
+            {
+                const bool hasGpuTemp = showGpuTemp && gpuMetrics.tempC.has_value();
+                const bool hasGpuPower = showGpuPower && gpuMetrics.powerW.has_value();
+                const bool hasGpuUsage = showGpuUsage && gpuMetrics.usagePercent.has_value();
+
+                std::string gpuValues;
+                int gpuValueCount = 0;
+                if (hasGpuTemp)
+                    appendValue(gpuValues, gpuValueCount, StrFmt("%.0f C", gpuMetrics.tempC.value()));
+                if (hasGpuPower)
+                    appendValue(gpuValues, gpuValueCount, StrFmt("%.0f W", gpuMetrics.powerW.value()));
+                if (hasGpuUsage)
+                    appendValue(gpuValues, gpuValueCount, StrFmt("%.0f%%", gpuMetrics.usagePercent.value()));
+
+                if (gpuValueCount > 0)
+                {
+                    OverlayLine line;
+                    if (gpuValueCount == 1 && !hasGpuTemp)
+                        line.Label(hasGpuPower ? "GPU Power: " : "GPU Usage: ");
+                    else
+                        line.Label("GPU: ");
+                    line.Value("gpu", gpuValues);
+                    lines.push_back(std::move(line));
+                }
+
+                if (showGpuHotspot && gpuMetrics.hotspotC.has_value())
+                {
+                    OverlayLine line;
+                    line.Label("GPU Hotspot: ").Value("gpuHotspot", StrFmt("%.0f C", gpuMetrics.hotspotC.value()));
+                    lines.push_back(std::move(line));
+                }
+            }
+
+            if (needCpu)
+            {
+                const bool hasCpuTemp = showCpuTemp && cpuMetrics.tempC.has_value();
+                const bool hasCpuUsage = showCpuUsage && cpuMetrics.usagePercent.has_value();
+
+                std::string cpuValues;
+                int cpuValueCount = 0;
+                if (hasCpuTemp)
+                    appendValue(cpuValues, cpuValueCount, StrFmt("%.0f C", cpuMetrics.tempC.value()));
+                if (hasCpuUsage)
+                    appendValue(cpuValues, cpuValueCount, StrFmt("%.0f%%", cpuMetrics.usagePercent.value()));
+
+                if (cpuValueCount > 0)
+                {
+                    OverlayLine line;
+                    if (cpuValueCount == 1 && !hasCpuTemp)
+                        line.Label("CPU Usage: ");
+                    else
+                        line.Label("CPU: ");
+                    line.Value("cpu", cpuValues);
+                    lines.push_back(std::move(line));
+                }
+
+                if (showCpuHotspot && cpuMetrics.hotspotC.has_value())
+                {
+                    OverlayLine line;
+                    line.Label("CPU Hotspot: ").Value("cpuHotspot", StrFmt("%.0f C", cpuMetrics.hotspotC.value()));
+                    lines.push_back(std::move(line));
                 }
             }
 
@@ -9271,6 +9379,56 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
             ImGui::TreePop();
         }
 
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Hardware (Simple and above)");
+        ShowTooltip("GPU: the driver (temperature, hot spot, power), Windows' GPU engine counters (usage), or hwmon "
+                    "under Proton. CPU temperature: HWiNFO, MSI Afterburner, Core Temp, an AMD APU's driver, or hwmon "
+                    "under Proton. CPU usage: Windows' CPU times. A row whose source is missing is hidden, never zero.");
+
+        // What the last CPU poll found; opening the menu polls nothing. Until a CPU row has been on once, the CPU
+        // options stay open: whether a sensor app is running is not known yet.
+        const auto cpuSensors = OverlayTelemetry::PeekCpuSensorAvailability();
+        const bool noCpuTemp = cpuSensors.known && !cpuSensors.temp;
+        const bool noCpuHotspot = cpuSensors.known && !cpuSensors.hotspot;
+
+        optionCheckbox("GPU Temperature", config->FpsOverlayShowGpuTemp,
+                       "GPU temperature, in the GPU row with power and usage when enabled");
+        optionCheckbox("GPU Hotspot", config->FpsOverlayShowGpuHotspot, "AMD junction / NVIDIA hot spot (not on RTX 50)");
+        optionCheckbox("GPU Power", config->FpsOverlayShowGpuPower, "GPU board power draw; shown with the temperature");
+        optionCheckbox("GPU Usage", config->FpsOverlayShowGpuUsage,
+                       "Busiest GPU engine utilization, as Task Manager shows it");
+
+        bool cpuTemp = config->FpsOverlayShowCpuTemp.value_or_default();
+        // Keep an already enabled option editable so it can be turned off from the menu.
+        ImGui::BeginDisabled(noCpuTemp && !cpuTemp);
+        if (ImGui::Checkbox("CPU Temperature", &cpuTemp))
+            config->FpsOverlayShowCpuTemp = cpuTemp;
+        ImGui::EndDisabled();
+        ShowTooltip(noCpuTemp ? "No CPU temperature source: Windows has none without a sensor app. Run HWiNFO (Shared "
+                                "Memory Support on), MSI Afterburner or Core Temp."
+                              : "CPU temperature. Needs HWiNFO (Shared Memory Support on), MSI Afterburner or Core "
+                                "Temp running, or an AMD APU.");
+        if (noCpuTemp)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(no source)");
+        }
+
+        bool cpuHotspot = config->FpsOverlayShowCpuHotspot.value_or_default();
+        ImGui::BeginDisabled(noCpuHotspot && !cpuHotspot);
+        if (ImGui::Checkbox("CPU Hotspot", &cpuHotspot))
+            config->FpsOverlayShowCpuHotspot = cpuHotspot;
+        ImGui::EndDisabled();
+        ShowTooltip(noCpuHotspot ? "No CPU hotspot source detected" : "Hottest CPU core or CCD");
+        if (noCpuHotspot)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(no source)");
+        }
+
+        optionCheckbox("CPU Usage", config->FpsOverlayShowCpuUsage,
+                       "Total CPU utilization; shown with the CPU temperature");
+
         if (ImGui::TreeNode("Appearance"))
         {
             auto scaleSlider = [&](const char* label, CustomOptional<float>& setting)
@@ -11739,6 +11897,7 @@ bool MenuCommon::RenderMenu()
     // The GPU-time readbacks run only while the display that shows them is on screen.
     State::Instance().menuVisible = _isVisible;
     DlssNr::AdvisorMenuTick(ctx.config, _isVisible);
+    DlssNr::CostAlertTick(ctx.config, _isVisible, ctx.frameTime, ctx.baseFrameTimeMs, ctx.now);
 
     // 2) Prepare one-shot notifications and start a new ImGui frame only when needed.
     UpdateVersionAndStartupNotifications(ctx);

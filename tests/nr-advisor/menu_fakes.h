@@ -1,5 +1,6 @@
 #include <dlssnr/DlssNr_AdvisorRuntime.h>
 #include <dlssnr/DlssNr_AdvisorPolicy.h>
+#include <dlssnr/DlssNr_CostAlert.h>
 #include <cassert>
 #include <array>
 #include <sstream>

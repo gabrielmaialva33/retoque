@@ -277,13 +277,29 @@ for d in ('OptiScaler', 'retoque'):
                 found.setdefault(m.group(1), set()).add(str(p.relative_to(ROOT)))
 EXPECTED = {
     'g_preMutex': {'retoque/shaders/dlssnr/DlssNr_Dx12.cpp'},
+    # Lifetime.cpp: only TickNrReleaseWhenOff, the release-while-off tick, takes g_nrMutex there (checked below);
+    # reviewed against the order in nr-vulkan-present-host.md, "The driver-init gate", dated 2026-12-03.
     'g_nrMutex': {'retoque/shaders/dlssnr/DlssNr_Dx12.cpp', 'retoque/shaders/dlssnr/DlssNr_Dx12_Model.cpp',
-                  'retoque/shaders/dlssnr/DlssNr_Dx12_PresentGuides.cpp'},
+                  'retoque/shaders/dlssnr/DlssNr_Dx12_PresentGuides.cpp',
+                  'retoque/shaders/dlssnr/DlssNr_Dx12_Lifetime.cpp'},
     'g_vkMutex': {'retoque/dlssnr/DlssNrFeature_Vk.cpp'},
     'g_presentNgxMutex': {'retoque/dlssnr/DlssNrFeature_Vk.cpp'},
 }
 for name, files in EXPECTED.items():
     say(found.get(name, set()) == files, f'{name} is taken only in {sorted(files)} (found {sorted(found.get(name, []))})')
+
+# The one allowed acquisition in the lifetime unit is the release-while-off tick's; anything else there is new.
+lifetime_text = (ROOT / 'retoque/shaders/dlssnr/DlssNr_Dx12_Lifetime.cpp').read_text()
+tick_begin = lifetime_text.index('void TickNrReleaseWhenOff()')
+tick_open = lifetime_text.index('{', tick_begin)
+depth = 1
+tick_end = tick_open + 1
+while depth:
+    depth += (lifetime_text[tick_end] == '{') - (lifetime_text[tick_end] == '}')
+    tick_end += 1
+for m in ACQUIRE.finditer(strip(lifetime_text)):
+    say(m.group(1) == 'g_nrMutex' and tick_begin <= m.start() < tick_end,
+        f'lifetime unit takes a gated lock only inside TickNrReleaseWhenOff (found {m.group(1)} at {m.start()})')
 
 if failed:
     raise SystemExit(f'Failed: {len(failed)}: ' + '; '.join(failed[:12]))

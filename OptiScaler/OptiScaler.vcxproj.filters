@@ -401,6 +401,12 @@
     <ClInclude Include="..\retoque\menu\frame_telemetry_api.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\menu\overlay_telemetry.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\menu\overlay_sensor_parsers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="menu\menu_dx11.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2130,6 +2136,9 @@
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTiming.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_CostAlert.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTimingModel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2229,6 +2238,18 @@
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Dejitter_Shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_PostAdjust.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_post_adjust_rule.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PostAdjust_Shader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Cadence.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2251,6 +2272,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_UntrackedRetire.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_MemoryRelease.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Enlarge.h">
@@ -2364,6 +2388,9 @@
     <ClCompile Include="..\retoque\misc\MenuFonts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\retoque\menu\overlay_telemetry.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\retoque\dlssnr\DlssNr_GpuTiming.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2374,6 +2401,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\retoque\dlssnr\DlssNr_PairCapture.cpp">
@@ -2556,6 +2586,15 @@
     <ClCompile Include="..\retoque\framegen\dlssg\MfgProbe.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\retoque\nvapi\NvApiCuModuleBridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModuleBridge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModulePolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_ProcessEnd.h">
       <Filter>Header Files</Filter>
     </ClInclude>

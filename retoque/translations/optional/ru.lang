@@ -8,6 +8,7 @@ Enable Neural Rendering	Включить Neural Rendering
 Apply the model	Применить модель
 Reset	Сбросить
 Retry	Повторить
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	Можно переключать клавишей: назначьте "Neural Rendering" в разделе "Горячие клавиши".
 Off. The model stays loaded, so turning this back on is immediate.	Выключено. Модель остается загруженной, поэтому повторное включение происходит мгновенно.
 Off for this session: %s.	Выключено для этого сеанса: %s.
@@ -151,6 +152,16 @@ Pass feedback	Межпроходная обратная связь
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Смешивает ответ каждого прохода в сторону его собственного входа перед передачей следующему проходу (1.00 = полный ответ, 0.00 = вход без изменений) и очищает NaN/Inf. Только D3D12.
 De-jitter motion vectors	Убрать джиттер векторов движения
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	Когда игра передает векторы движения с джиттером в разрешении рендеринга, убирает шаг джиттера камеры с прошлого отрендеренного кадра перед чтением в NR. Рассчитано на мерцание мелких деталей после DLSS Super Resolution. Сбрасывается на склейках, пропущенных кадрах и смене размера. Только D3D12; нативный Vulkan не охвачен. Выключено -- без изменений.
+Picture adjustments	Настройки изображения
+Exposure (EV)	Экспозиция (EV)
+Brightness	Яркость
+Gamma	Гамма
+Blacks	Тени
+Whites	Света
+Contrast	Контраст
+Temperature	Температура
+Saturation	Насыщенность
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	Цветокоррекция отображения поверх скомпонованного выхода Neural Rendering: экспозиция (EV), яркость, гамма, тени, света, контраст, температура и насыщенность, в этом порядке, с сохранением оттенка и ограничением светов белым. Всё на 0 — без коррекции. Только D3D12.
 Edit pass	Изменить проход
 Editing pass 1	Изменение прохода 1
 Uncheck Override to inherit the live master value.	Снимите флажок "Переопределить", чтобы наследовать текущее основное значение.

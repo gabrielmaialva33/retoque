@@ -88,6 +88,8 @@
 #include <dlssnr/DlssNr_PassClamp.h>
 #include "DlssNr_Dejitter_Dx12.h"
 #include <dlssnr/DlssNr_Dejitter.h>
+#include "DlssNr_PostAdjust_Dx12.h"
+#include <dlssnr/DlssNr_PostAdjust.h>
 #include <dlssnr/DlssNr_PresentSync.h>
 #include <proxies/KernelBase_Proxy.h>
 #include <framegen/IFGFeature_Dx12.h>
@@ -1650,6 +1652,18 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         ParkNrResource(g_nr.passClampScratch2);
     }
 
+    // Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md, [DlssNr] PostExposure..PostSaturation): every
+    // control neutral is off -- no scratch, no pass, no dispatch. The controls are clamped here, not only by the menu,
+    // so a hand-edited ini cannot hand the shader a value past its range or a NaN.
+    const DlssNr::PostAdjust::Params postAdjustParams = DlssNr::PostAdjust::Clamp(
+        { cfg.DlssNrPostExposure.value_or_default(), cfg.DlssNrPostBrightness.value_or_default(),
+          cfg.DlssNrPostGamma.value_or_default(), cfg.DlssNrPostBlacks.value_or_default(),
+          cfg.DlssNrPostWhites.value_or_default(), cfg.DlssNrPostContrast.value_or_default(),
+          cfg.DlssNrPostTemperature.value_or_default(), cfg.DlssNrPostSaturation.value_or_default() });
+    const bool postAdjustWanted = DlssNr::PostAdjust::Requested(postAdjustParams);
+    if (!postAdjustWanted)
+        ParkNrResource(g_nr.postAdjustScratch);
+
     if (chainEnabled)
     {
         if (passClampWanted != g_nr.builtPassClampActive ||
@@ -1701,6 +1715,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         retireMismatch(g_nr.colorSmall, workWidth, workHeight);
         retireMismatch(g_nr.passClampScratch, workWidth, workHeight);
         retireMismatch(g_nr.passClampScratch2, workWidth, workHeight);
+        retireMismatch(g_nr.postAdjustScratch, width, height);
     }
     // Publish only after validation: admission above can defer a changed contract for another frame.
     scratchRetry.contract = scratchContract;
@@ -3888,6 +3903,44 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                                       resolveParams.WhitePoint, resolveParams.Passthrough != 0);
         }
 
+        // Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md, [DlssNr] PostExposure..PostSaturation, off by
+        // default): a display colour grade over the composed output, after the stabilizer so the grade is not fought by
+        // a held pixel. One stateless compute pass grades the output into a same-format scratch and the scratch is
+        // copied back (a shader cannot read and write one resource in one dispatch). Off builds and dispatches
+        // nothing. D3D12 only; the menu never offers it on native Vulkan.
+        if (postAdjustWanted && wrote && desc.MipLevels == 1 && desc.DepthOrArraySize == 1 &&
+            desc.SampleDesc.Count == 1)
+        {
+            if (g_nr.postAdjustScratch == nullptr)
+                g_nr.postAdjustScratch = CreateScratch(device, desc.Format, width, height);
+            if (g_nr.postAdjust == nullptr && DlssNr_PostAdjust_Dx12::Available())
+                g_nr.postAdjust = new DlssNr_PostAdjust_Dx12("DLSS-NR picture adjustments", device);
+
+            if (g_nr.postAdjust != nullptr && g_nr.postAdjust->IsInit() && g_nr.postAdjustScratch != nullptr)
+            {
+                Barrier(cmdList, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                const bool graded = g_nr.postAdjust->Dispatch(cmdList, target, g_nr.postAdjustScratch, width, height,
+                                                              isHdrBuffer, whitePoint, postAdjustParams);
+                if (graded)
+                {
+                    Barrier(cmdList, g_nr.postAdjustScratch, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                            D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    Barrier(cmdList, target, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                            D3D12_RESOURCE_STATE_COPY_DEST);
+                    cmdList->CopyResource(target, g_nr.postAdjustScratch);
+                    Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    Barrier(cmdList, g_nr.postAdjustScratch, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                }
+                else
+                {
+                    Barrier(cmdList, target, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                }
+            }
+        }
+
         // On-demand capture works in this path too: the staging copy still holds the frame as the
         // upscaler produced it, and the edited frame is the output itself. The write happens a few
         // frames later, once the GPU is certainly past these copies -- this path has no fence of its
@@ -5128,7 +5181,9 @@ void NoteSwapchainPresented(ID3D12CommandQueue* queue, PresentSignalSource sourc
         return;
 
     const Config& cfg = *Config::Instance();
-    if (!cfg.DlssNrEnabled.value_or_default())
+    // NR off: no present-fence work, except while a release-while-off drain is outstanding
+    // (release-when-off.md): the fence is that drain's GPU-completion evidence, so it keeps moving.
+    if (!cfg.DlssNrEnabled.value_or_default() && !OffReleaseDrainPending())
         return;
 
     if (DlssNr::Consumers::HandOverIfCompeting())
@@ -5290,6 +5345,7 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         return;
     }
 
@@ -6212,6 +6268,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     {
         g_resetOnReturn = true;
         GpuTiming::SetEnabled(false);
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         ReportSkipOnce(handedOver ? "it is handed to another neural add-on in this process ([DlssNr] YieldToAddons)"
                                   : "it is switched off");
         return;
@@ -6818,7 +6875,10 @@ bool EvaluateDx11SceneFrame(ID3D12GraphicsCommandList* list, ID3D12Resource* col
                             ID3D12Resource* motion, const DlssNrFrameInfo& frame, ID3D12CommandQueue* queue,
                             const char** reason)
 {
-    if (!frame.NativeDx11Scene || !Config::Instance()->DlssNrEnabled.value_or_default())
+    const bool nrEnabled = Config::Instance()->DlssNrEnabled.value_or_default();
+    if (!nrEnabled)
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
+    if (!frame.NativeDx11Scene || !nrEnabled)
         return false;
     ++g_upscaleRenders;
     if (g_sourceIsPresent.exchange(false))
@@ -6850,6 +6910,7 @@ bool EvaluateAtPresent(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colou
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         return answer(false, "the pass is disabled");
     }
 
@@ -6920,6 +6981,7 @@ ScopedPreUpscale::ScopedPreUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
     }
 
     if (!enabled || stage != 1)
@@ -7414,6 +7476,7 @@ const char* CadenceStatus() { return g_cadenceStatus.load(); }
 bool CadenceAvailable() { return DlssNr_Cadence_Dx12::Available(); }
 bool PassClampAvailable() { return DlssNr_PassClamp_Dx12::Available(); }
 bool DejitterAvailable() { return DlssNr_Dejitter_Dx12::Available(); }
+bool PostAdjustAvailable() { return DlssNr_PostAdjust_Dx12::Available(); }
 bool BufferIsLinearHdr() { return g_lastLinearHdr.load(); }
 
 // HDR at present, for the menu. Written by the present hosts on their threads, read by the menu on its own.
@@ -7703,6 +7766,18 @@ void Shutdown()
         g_nr.dejitterPass = nullptr;
     }
     g_nr.dejitter.Reset();
+
+    if (g_nr.postAdjustScratch != nullptr)
+    {
+        g_nr.postAdjustScratch->Release();
+        g_nr.postAdjustScratch = nullptr;
+    }
+
+    if (g_nr.postAdjust != nullptr)
+    {
+        delete g_nr.postAdjust;
+        g_nr.postAdjust = nullptr;
+    }
 
     ShutdownMotionProbe();
 

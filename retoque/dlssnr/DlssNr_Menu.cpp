@@ -9,9 +9,11 @@
 
 #include "DlssNr.h"
 #include "DlssNr_Cadence.h"
+#include "DlssNr_CostAlert.h"
 #include "DlssNr_LightLimit.h"
 #include "DlssNr_PassClamp.h"
 #include "DlssNr_Dejitter.h"
+#include "DlssNr_PostAdjust.h"
 #include "DlssNr_DiagnosticReport.h"
 #include "DlssNr_DriverGate.h"
 #include "DlssNr_Dx11Upscaler.h"
@@ -884,6 +886,40 @@ void AdvisorMenuTick(Config* config, bool visible)
                               gate == AdvisorPolicy::Gate::Ready, hostRoute);
 }
 
+// The "NR cannot keep up" notice (DlssNr_CostAlert.h): one Rules instance per process, ticked every menu frame and
+// read only when the panel draws. Its trigger is built solely on GpuTiming's confirmed, fresh samples.
+static CostAlert::Rules gCostAlert;
+
+void CostAlertTick(Config* config, bool visible, double frameTimeMs, double baseFrameTimeMs, double nowMs)
+{
+    const auto& state = ::State::Instance();
+    const bool nativeVulkan =
+        IsRunningVk() || (state.api == API::Vulkan && (!state.currentFeature || !state.currentFeature->IsWithDx12()));
+    // Only when NR and GPU timing are both on, and the route has timing at all. Anything else is an unknown
+    // observation, which never triggers and resets the window.
+    const bool eligible = config->DlssNrEnabled.value_or_default() && !nativeVulkan &&
+                          !config->DlssNrUseProxy.value_or_default() &&
+                          config->GetDlssNrGpuTimingSettings().Enabled;
+
+    const auto sample = GpuTiming::GetSnapshot();
+    const double budget = baseFrameTimeMs > 0.0 ? baseFrameTimeMs : frameTimeMs;
+
+    CostAlert::Observation observation;
+    observation.nowMs = nowMs;
+    observation.generation = sample.valid ? sample.metadata.settingsGeneration : 0;
+    if (eligible && sample.valid && sample.sampleAgeMs <= CostAlert::Rules::kMaxSampleAgeMs && sample.totalMs > 0.0)
+    {
+        observation.costMs = sample.totalMs;
+        observation.frameBudgetMs = budget;
+        observation.fresh = true;
+    }
+    gCostAlert.Tick(observation);
+}
+
+bool CostAlertShown() { return gCostAlert.Shown(); }
+
+void CostAlertDismiss() { gCostAlert.Dismiss(); }
+
 // Temporary cost trials; all overrides live in AdvisorRuntime, never in Config.
 static void RenderAdvisor(Config* config, bool nativeVulkan)
 {
@@ -1669,6 +1705,57 @@ static void RenderDejitterControl(Config* config, bool nativeVulkan)
                "unchanged.");
 }
 
+// Post-NR picture adjustments (docs/dlssnr/design/post-adjust.md): a display colour grade over the composed output.
+// D3D12 only (native Vulkan has nothing for it to act on); the build without the shader offers nothing. Every control
+// at 0 is no adjustment at all, so the defaults change nothing.
+static void RenderPostAdjust(Config* config, bool nativeVulkan)
+{
+    if (nativeVulkan || !DlssNr::PostAdjustAvailable())
+        return;
+
+    ImGui::SeparatorText(Localization::Tr("Picture adjustments"));
+
+    const auto slider = [](const char* label, float& value, float mn, float mx)
+    { return ImGui::SliderFloat(MenuLayout::FieldLabel(Localization::Label(label)), &value, mn, mx, "%.2f"); };
+
+    float exposure = config->DlssNrPostExposure.value_or_default();
+    if (slider("Exposure (EV)###nrPostExposure", exposure, -DlssNr::PostAdjust::kExposureMax,
+               DlssNr::PostAdjust::kExposureMax))
+        config->DlssNrPostExposure = DlssNr::PostAdjust::Clamp({ exposure, 0, 0, 0, 0, 0, 0, 0 }).Exposure;
+
+    float brightness = config->DlssNrPostBrightness.value_or_default();
+    if (slider("Brightness###nrPostBrightness", brightness, -1.0f, 1.0f))
+        config->DlssNrPostBrightness = DlssNr::PostAdjust::Clamp({ 0, brightness, 0, 0, 0, 0, 0, 0 }).Brightness;
+
+    float gamma = config->DlssNrPostGamma.value_or_default();
+    if (slider("Gamma###nrPostGamma", gamma, -1.0f, 1.0f))
+        config->DlssNrPostGamma = DlssNr::PostAdjust::Clamp({ 0, 0, gamma, 0, 0, 0, 0, 0 }).Gamma;
+
+    float blacks = config->DlssNrPostBlacks.value_or_default();
+    if (slider("Blacks###nrPostBlacks", blacks, -1.0f, 1.0f))
+        config->DlssNrPostBlacks = DlssNr::PostAdjust::Clamp({ 0, 0, 0, blacks, 0, 0, 0, 0 }).Blacks;
+
+    float whites = config->DlssNrPostWhites.value_or_default();
+    if (slider("Whites###nrPostWhites", whites, -1.0f, 1.0f))
+        config->DlssNrPostWhites = DlssNr::PostAdjust::Clamp({ 0, 0, 0, 0, whites, 0, 0, 0 }).Whites;
+
+    float contrast = config->DlssNrPostContrast.value_or_default();
+    if (slider("Contrast###nrPostContrast", contrast, -1.0f, 1.0f))
+        config->DlssNrPostContrast = DlssNr::PostAdjust::Clamp({ 0, 0, 0, 0, 0, contrast, 0, 0 }).Contrast;
+
+    float temperature = config->DlssNrPostTemperature.value_or_default();
+    if (slider("Temperature###nrPostTemperature", temperature, -1.0f, 1.0f))
+        config->DlssNrPostTemperature = DlssNr::PostAdjust::Clamp({ 0, 0, 0, 0, 0, 0, temperature, 0 }).Temperature;
+
+    float saturation = config->DlssNrPostSaturation.value_or_default();
+    if (slider("Saturation###nrPostSaturation", saturation, -1.0f, 1.0f))
+        config->DlssNrPostSaturation = DlssNr::PostAdjust::Clamp({ 0, 0, 0, 0, 0, 0, 0, saturation }).Saturation;
+
+    HelpMarker("A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, "
+               "blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights "
+               "capped at white. All at 0 is no adjustment at all. D3D12 only.");
+}
+
 void RenderMenu(Config* config, float menuResScale)
 {
 
@@ -1864,6 +1951,18 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
             ImGui::TextWrapped("%s", Localization::Tr(DlssNr::SlNativeNr::kMenuLine));
             ImGui::PopStyleColor();
+        }
+
+        // NR's confirmed GPU cost stayed above the frame budget (DlssNr_CostAlert.h, docs/dlssnr/design/nr-cost-alert.md).
+        // A statement plus a Dismiss button: one notice per session (or until the settings change), never a control
+        // that lowers anything on its own.
+        if (CostAlertShown())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+            ImGui::TextWrapped("%s", Localization::Tr(CostAlert::kNoticeText));
+            ImGui::PopStyleColor();
+            if (ImGui::SmallButton(Localization::Label("Dismiss###nrCostAlertDismiss")))
+                CostAlertDismiss();
         }
 
         // What the game profile set at start-up, so a key the ini does not show is not a mystery.
@@ -2260,6 +2359,8 @@ void RenderMenu(Config* config, float menuResScale)
         }
 
         RenderDejitterControl(config, nativeVulkan);
+
+        RenderPostAdjust(config, nativeVulkan);
 
         RenderPeriphery(config);
 

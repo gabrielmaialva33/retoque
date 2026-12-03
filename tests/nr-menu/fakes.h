@@ -1,5 +1,6 @@
 #include <dlssnr/DlssNr_PassSettings.h>
 #include <dlssnr/DlssNr_PassClamp.h>
+#include <dlssnr/DlssNr_PostAdjust.h>
 #include <shaders/dlssnr/DlssNr_Common.h>
 #include <dlssnr/DlssNr_Cadence.h>
 #include <dlssnr/DlssNr_LightLimit.h>
@@ -194,6 +195,8 @@ struct Config
     OptionalBool DlssNrPassClamp;
     OptionalFloat DlssNrPassFeedback { 1.0f };
     OptionalBool DlssNrDejitterMotionVectors;
+    OptionalFloat DlssNrPostExposure, DlssNrPostBrightness, DlssNrPostGamma, DlssNrPostBlacks;
+    OptionalFloat DlssNrPostWhites, DlssNrPostContrast, DlssNrPostTemperature, DlssNrPostSaturation;
     struct Timing
     {
         bool Enabled = false;
@@ -282,6 +285,8 @@ bool passClampAvailable = true;
 bool PassClampAvailable() { return passClampAvailable; }
 bool dejitterAvailable = true;
 bool DejitterAvailable() { return dejitterAvailable; }
+bool postAdjustAvailable = true;
+bool PostAdjustAvailable() { return postAdjustAvailable; }
 const char* CadenceStatus() { return DlssNr::Cadence::Describe(DlssNr::Cadence::Reason::Carried, 2); }
 } // namespace DlssNr
 

@@ -8,6 +8,7 @@ Enable Neural Rendering	Włącz Neural Rendering
 Apply the model	Zastosuj model
 Reset	Zresetuj
 Retry	Ponów
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	Można przełączać klawiszem -- przypisz go w Skrótach, "Neural Rendering".
 Off. The model stays loaded, so turning this back on is immediate.	Wył. Model pozostaje załadowany, więc ponowne włączenie działa natychmiast.
 Off for this session: %s.	Wył. w tej sesji: %s.
@@ -151,6 +152,16 @@ Pass feedback	Sprzężenie między przebiegami
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Miesza odpowiedź każdego przebiegu w stronę jego własnego wejścia przed przekazaniem jej do następnego przebiegu (1.00 = pełna odpowiedź, 0.00 = wejście bez zmian) i oczyszcza NaN/Inf. Tylko D3D12.
 De-jitter motion vectors	Usuń jitter z wektorów ruchu
 When the game supplies render-resolution jittered motion vectors, removes the camera jitter step since the last render frame before NR reads them. Aimed at fine detail shimmer after DLSS Super Resolution. Resets on cuts, skipped frames and size changes. D3D12 only; native Vulkan is not covered. Off is unchanged.	Gdy gra dostarcza wektory ruchu z jitterem w rozdzielczości renderowania, usuwa krok jittera kamery od ostatniej wyrenderowanej klatki zanim odczyta je NR. Przeznaczone na migotanie drobnych detali po DLSS Super Resolution. Resetuje się przy cięciach, pominiętych klatkach i zmianach rozmiaru. Tylko D3D12; natywny Vulkan nie jest obsługiwany. Wyłączone nie wprowadza zmian.
+Picture adjustments	Korekty obrazu
+Exposure (EV)	Ekspozycja (EV)
+Brightness	Jasność
+Gamma	Gamma
+Blacks	Czerń
+Whites	Biel
+Contrast	Kontrast
+Temperature	Temperatura
+Saturation	Nasycenie
+A display colour grade over Neural Rendering's composed output: exposure (EV), brightness, gamma, blacks, whites, contrast, temperature and saturation, applied in that order, hue kept and highlights capped at white. All at 0 is no adjustment at all. D3D12 only.	Korekcja koloru wyświetlania na złożonym wyjściu Neural Rendering: ekspozycja (EV), jasność, gamma, czerń, biel, kontrast, temperatura i nasycenie, w tej kolejności, z zachowaniem odcienia i ograniczeniem świateł do bieli. Wszystko na 0 to brak korekty. Tylko D3D12.
 Edit pass	Edytuj przebieg
 Editing pass 1	Edycja przebiegu 1
 Uncheck Override to inherit the live master value.	Odznacz Nadpisz, aby dziedziczyć bieżącą wartość główną.

@@ -266,6 +266,21 @@ output"). `tests/nr-untracked-retire` holds the state it reads.
 Invariant checks against this table: a statement, never a control (rule 2): nothing frees that memory but closing the
 game, so there is nothing to offer. No new config key (rule 4).
 
+### 2.13 "NR cannot keep up" notice (`DlssNr_Menu.cpp`, `DlssNr_CostAlert.h`)
+
+One amber notice with a Dismiss button under the status lines ([nr-cost-alert.md](nr-cost-alert.md)). `tests/nr-cost-alert`
+holds the trigger rule. `CostAlertTick` only fills a real observation when NR is enabled, GPU timing is opt-in, the
+route has timing, and the sample is confirmed and fresh; everything else is unknown and never triggers.
+
+| State | Notice |
+|-------|--------|
+| NR off, native Vulkan, the driver proxy, GPU timing off, or no confirmed/fresh sample | **none** |
+| cost `totalMs` stayed above the frame budget for 3 s (hysteresis band 0.9–1.0) | **kNoticeText**: "Neural Rendering cannot keep up: ... Lower the Working Scale, raise the Cadence, or reduce the Passes." + **Dismiss** |
+| shown and the user dismisses | notice hides; stays hidden until the timing-contract generation changes (a settings change) |
+
+Invariant checks against this table: a statement plus Dismiss, never a control (rule 2): the notice lowers nothing on
+its own. One notice per session or per settings change; no new config key (rule 4).
+
 ## 3. Per-change-type review (run BEFORE deploy)
 
 Match the change to its type and run that review — as an adversarial pass (a subagent given the diff

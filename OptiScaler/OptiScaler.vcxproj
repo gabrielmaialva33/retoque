@@ -222,6 +222,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\framegen\dlssg\MfgUnlock.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\ProtonDlssgProvider.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\MfgPatchPlan.h" />
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModuleBridge.h" />
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModulePolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\MfgWrapperPolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\DlssgPresetPolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\DlssgPresetDrs.h" />
@@ -433,6 +435,10 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_dejitter_rule.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Dejitter_Shader.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_PostAdjust.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_post_adjust_rule.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PostAdjust_Shader.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PeripheryColour_Shader.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PeripheryGuides_Shader.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PeripheryUnpack_Shader.h" />
@@ -636,6 +642,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="menu\menu_common.h" />
     <ClInclude Include="..\retoque\menu\DlssgExternalTelemetry.h" />
     <ClInclude Include="..\retoque\menu\frame_telemetry_api.h" />
+    <ClInclude Include="..\retoque\menu\overlay_telemetry.h" />
+    <ClInclude Include="..\retoque\menu\overlay_sensor_parsers.h" />
     <ClInclude Include="plugins\PluginApi.h" />
     <ClInclude Include="..\plugin_sdk\optiscaler_plugin.h" />
     <ClInclude Include="menu\menu_dx11.h" />
@@ -708,6 +716,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="framegen\dlssg\DLSSG_Common.cpp" />
     <ClCompile Include="framegen\dlssg\DLSSG_Dx12.cpp" />
     <ClCompile Include="..\retoque\framegen\dlssg\MfgUnlock.cpp" />
+    <ClCompile Include="..\retoque\nvapi\NvApiCuModuleBridge.cpp" />
     <ClCompile Include="framegen\dlssg\DLSSG_Vk.cpp" />
     <ClCompile Include="framegen\ffx\FSRFG_Dx12.cpp" />
     <ClCompile Include="framegen\ffx\FSRFG_Vk.cpp" />
@@ -973,6 +982,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Cadence_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp" />
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Periphery_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_DetailStats_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Pulse_Dx12.cpp" />
@@ -1056,6 +1066,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\misc\Localization.h" />
     <ClInclude Include="..\retoque\misc\MenuFonts.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTiming.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_CostAlert.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTimingModel.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PresentCpuTiming.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Submission.h" />
@@ -1108,6 +1119,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\dlssnr\DlssNr_ReplayRecorderDx12.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_WindowHost.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_UntrackedRetire.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_MemoryRelease.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Enlarge.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_FormatTwin.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_FenceProgress.h" />
@@ -1119,6 +1131,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\with_dx12\Dx11wDx12_Window.h" />
     <ClCompile Include="..\retoque\misc\Localization.cpp" />
     <ClCompile Include="..\retoque\misc\MenuFonts.cpp" />
+    <ClCompile Include="..\retoque\menu\overlay_telemetry.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_GpuTiming.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_Submission.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_PresentDepthDx12.cpp" />

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "NvApiHooks.h"
 #include <framegen/dlssg/DlssgPresetDrs.h>
+#include <nvapi/NvApiCuModuleBridge.h>
 #include <NvApiDriverSettings.h>
 #include <dlssnr/DlssNr_DrsOverride.h>
 #include <dlssnr/DlssNr_KernelProfile.h>
@@ -291,25 +292,35 @@ void* __stdcall NvApiHooks::hkNvAPI_QueryInterface(unsigned int InterfaceId)
 
     const auto functionPointer = o_NvAPI_QueryInterface(InterfaceId);
 
-    if (functionPointer)
+    // Linux/vkd3d-proton D3D12 CUDA-module bridge (retoque/nvapi/, [DLSSG] LinuxCuModuleBridge, default
+    // off): dxvk-nvapi has no answer for the CuModule calls DLSS-G needs, so the bridge supplies them only
+    // where functionPointer is null; on Turing/Ampere it additionally wraps the cubin calls that do exist to
+    // retarget sm_89 kernels to the card's SM. Every other ID, every platform without vkd3d-proton and every
+    // disabled configuration leaves provider unchanged. Whichever function is used still goes through the
+    // NR kernel profiler below.
+    void* provider = functionPointer;
+    if (auto bridged = NvApiCuModuleBridge::TryResolveInterface(InterfaceId, functionPointer))
+        provider = bridged;
+
+    if (provider)
     {
         if (InterfaceId == GET_ID(NvAPI_GPU_GetArchInfo))
         {
-            o_NvAPI_GPU_GetArchInfo = reinterpret_cast<decltype(&NvAPI_GPU_GetArchInfo)>(functionPointer);
+            o_NvAPI_GPU_GetArchInfo = reinterpret_cast<decltype(&NvAPI_GPU_GetArchInfo)>(provider);
             return &hkNvAPI_GPU_GetArchInfo;
         }
         if (InterfaceId == GET_ID(NvAPI_DRS_GetSetting))
         {
-            o_NvAPI_DRS_GetSetting = reinterpret_cast<decltype(&NvAPI_DRS_GetSetting)>(functionPointer);
+            o_NvAPI_DRS_GetSetting = reinterpret_cast<decltype(&NvAPI_DRS_GetSetting)>(provider);
             return &hkNvAPI_DRS_GetSetting;
         }
 
-        return DlssNr::KernelProfile::WrapNvapi(InterfaceId, functionPointer);
+        return DlssNr::KernelProfile::WrapNvapi(InterfaceId, provider);
     }
 
-    // LOG_DEBUG("counter: {} functionPointer: {:X}", qiCounter, (size_t)functionPointer);
+    // LOG_DEBUG("counter: {} functionPointer: {:X}", qiCounter, (size_t)provider);
 
-    return functionPointer;
+    return provider;
 }
 
 // Requires HMODULE to make sure nvapi is loaded before calling this function

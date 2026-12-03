@@ -436,6 +436,13 @@ YieldToAddons=auto
 ; and OPTISCALER_DRED=1 are aliases for the same recorder. Native Windows only (docs/dlssnr/design/dred.md).
 ; true or false - Default (auto) is false
 Dred=auto
+; While NR is switched off, free the model and textures it keeps resident once it has been off for
+; 3 seconds and video memory is tight (under 1 GiB of DXGI budget headroom, or DLSS-G reported it is out
+; of video memory in the last 10 seconds), through the same deferred retirement a rebuild uses. Off keeps
+; them for an instant re-enable; on, re-enabling rebuilds them on the next frame. Quick toggles never
+; free. D3D12 only; native Vulkan is unchanged (docs/dlssnr/design/release-when-off.md).
+; true or false - Default (auto) is false
+ReleaseWhenOff=auto
 
 ; Apply the model's edit. Off shows the clean upscaler frame while the NR pass keeps running,
 ; so ApplyModel can be toggled with HoldFrame for a frozen-frame comparison.
@@ -1111,3 +1118,14 @@ and the `DLSS-G preset` combo; the saved values are untouched. Turn HAGS on in W
 Display > Graphics, then restart Windows.
 
 Under Wine/Proton there is no HAGS, so nothing is read, warned or hidden there.
+### Linux/vkd3d-proton D3D12 CuModule bridge (Retoque)
+
+`[DLSSG] LinuxCuModuleBridge=auto` (auto = off). Under Proton, dxvk-nvapi has no answer for
+the NVAPI D3D12 CUDA-module calls DLSS-G 310.9 probes, so feature creation fails with
+`0xBAD00002`. With `LinuxCuModuleBridge=true`, on an NVIDIA GPU under Wine with vkd3d-proton,
+Retoque answers those calls through vkd3d-proton's CUDA binary import, and on RTX 20/30 it
+retargets the runtime's sm_89 kernels to the card's SM. It does nothing on Windows or wherever
+the NVAPI in use already answers those calls, but because its retarget half wraps cubin calls
+that work today (DLSS SR/RR/NR on RTX 20/30 under Proton), it is off by default rather than
+auto-on as in the source fork. Read when the game queries NVAPI; a change needs a restart.
+See [the Proton record](docs/linux-proton/cumodule-bridge-20261203.md).

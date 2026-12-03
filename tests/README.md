@@ -81,7 +81,7 @@ The `fork-compat` suite exercises NGX signature redirects and independent custom
 `fg-locks` exercises the actual resize/release lock scopes when settings or the current FG change.
 `fg-tag-extents` checks D3D12 tag origins and bounds; `fg-game-camera` checks validated camera
 forwarding and its frame identity through delayed input, ring reuse and FG restart.
-`fg-dlssg-options` checks common option caching, failed-write retries, generation invalidation, MFG restart and menu interlock.
+`fg-dlssg-options` checks common option caching, failed-write retries, generation invalidation, MFG restart and menu interlock, and that an `eWarnOutOfVRAM` refusal is noted for `[DlssNr] ReleaseWhenOff` while the write still fails.
 
 For automated validation of those changes without a game, run
 `python3 tests/fg-inputs-d3d12/run.py`. It combines both host suites with real DirectXMath camera

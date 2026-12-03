@@ -50,6 +50,7 @@ log of the attempt to drop it is [../history/FORWARDER_INVESTIGATION.md](../hist
 These are records, not designs.
 
 - [gpu-timing.md](design/gpu-timing.md): the contract for fence-confirmed NR GPU timing: Dispatch/model, Present/capture/HDR GPU intervals, the Present split around Dispatch, and the separate CPU recording/submission/wait stream.
+- [nr-cost-alert.md](design/nr-cost-alert.md): the "NR cannot keep up" dismissible notice, built only on GpuTiming's confirmed, fresh samples (idea from DLSS5-NeuralScreen, PolyForm Strict; host-tested trigger rule).
 - [detail-measure.md](design/detail-measure.md): the in-game "Measure detail" metric, ported from janblade's fork.
 - [pulse-metric.md](design/pulse-metric.md): the light step per frame, model frames against carried ones: model cadence's pulse as a number.
 - [zero-motion-detection.md](design/zero-motion-detection.md): the game's motion vectors read all zero in a moving scene, found by a sparse probe and treated as zero guides under `ZeroGuideReset`.

@@ -194,6 +194,22 @@ elif dejitter_cpp != dejitter_cb:
 if len(failures) == before:
     print(f'PASS: {len(dejitter_cpp)} ordered 4-byte constants match between DlssNr_Dejitter_Dx12::Constants and its cbuffer')
 
+before = len(failures)
+post_adjust_pass = (nr / 'shaders/dlssnr/DlssNr_PostAdjust_Dx12.h').read_text()
+post_adjust_hlsl = (nr / 'shaders/dlssnr/precompile/dlssnr_post_adjust.hlsl').read_text()
+post_adjust_cpp = [(t.replace('uint32_t', 'uint'), n.lower()) for t, n in
+                   re.findall(r'\b(uint32_t|float)\s+(\w+)\s*(?:=[^;]*)?;',
+                              re.sub(r'//[^\n]*', '', body(post_adjust_pass, 'struct alignas(256) Constants')))]
+post_adjust_cb = [(t, n[1:].lower() if n.startswith('g') else n.lower()) for t, n in
+                  re.findall(r'\b(uint|float)\s+(\w+)\s*;', re.sub(r'//[^\n]*', '', body(post_adjust_hlsl, 'cbuffer Params')))]
+if not post_adjust_cpp:
+    fail('no fields parsed from DlssNr_PostAdjust_Dx12::Constants')
+elif post_adjust_cpp != post_adjust_cb:
+    fail(f'DlssNr_PostAdjust_Dx12::Constants {post_adjust_cpp} and the Params cbuffer of dlssnr_post_adjust.hlsl '
+         f'{post_adjust_cb} differ')
+if len(failures) == before:
+    print(f'PASS: {len(post_adjust_cpp)} ordered 4-byte constants match between DlssNr_PostAdjust_Dx12::Constants and its cbuffer')
+
 # Vulkan uses the same four scalars, packed to 16 bytes and placed at aligned dynamic offsets.
 hdr_vk = (nr / 'shaders/dlssnr/DlssNr_PresentHdr_Vk.h').read_text()
 hdr_vk_fields = [(t.replace('uint32_t', 'uint'), n.lower()) for t, n in
@@ -300,6 +316,12 @@ if (precompile / 'DlssNr_Dejitter_Shader.cso').exists():
     targets.append(('DlssNr_Dejitter_Shader.cso', 'DlssNr_Dejitter_Shader.h', 'DlssNr_Dejitter_cso', b'DXBC'))
 elif (precompile / 'DlssNr_Dejitter_Shader.h').exists():
     fail('DlssNr_Dejitter_Shader.h is committed without DlssNr_Dejitter_Shader.cso beside it')
+# Post-NR picture adjustments (post-adjust.md). Optional bytecode like the de-jitter pass: without it the pass is
+# unavailable and the menu offers nothing.
+if (precompile / 'DlssNr_PostAdjust_Shader.cso').exists():
+    targets.append(('DlssNr_PostAdjust_Shader.cso', 'DlssNr_PostAdjust_Shader.h', 'DlssNr_PostAdjust_cso', b'DXBC'))
+elif (precompile / 'DlssNr_PostAdjust_Shader.h').exists():
+    fail('DlssNr_PostAdjust_Shader.h is committed without DlssNr_PostAdjust_Shader.cso beside it')
 # Detail stats (detail-measure.md). Optional bytecode like cadence: without the bytecode the pass is unavailable.
 if (precompile / 'DlssNr_DetailStats_Shader.cso').exists():
     targets.append(('DlssNr_DetailStats_Shader.cso', 'DlssNr_DetailStats_Shader.h', 'DlssNr_DetailStats_cso', b'DXBC'))

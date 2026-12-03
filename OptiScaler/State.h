@@ -424,6 +424,11 @@ class State
     // Spoofing
     // For DXVK, it calls DXGI which cause softlock
     bool skipDxgiLoadChecks = false;
+    // The same for this thread only (ScopedSkipDxgiLoadChecksThisThread), for background work: the global flag above
+    // is saved and restored without locks by the game's threads, so a background thread must not touch it.
+    static inline thread_local int skipDxgiLoadChecksThisThread = 0;
+
+    bool SkipDxgiLoadChecks() const { return skipDxgiLoadChecks || skipDxgiLoadChecksThisThread > 0; }
     bool skipParentWrapping = false;
 
     // quirks
@@ -764,6 +769,16 @@ class ScopedSkipDxgiLoadChecks
     }
 
     ~ScopedSkipDxgiLoadChecks() { State::Instance().skipDxgiLoadChecks = previousState; }
+};
+
+// ScopedSkipDxgiLoadChecks for the calling thread only (a worker thread: see State::skipDxgiLoadChecksThisThread)
+class ScopedSkipDxgiLoadChecksThisThread
+{
+  public:
+    ScopedSkipDxgiLoadChecksThisThread() { ++State::skipDxgiLoadChecksThisThread; }
+    ~ScopedSkipDxgiLoadChecksThisThread() { --State::skipDxgiLoadChecksThisThread; }
+    ScopedSkipDxgiLoadChecksThisThread(const ScopedSkipDxgiLoadChecksThisThread&) = delete;
+    ScopedSkipDxgiLoadChecksThisThread& operator=(const ScopedSkipDxgiLoadChecksThisThread&) = delete;
 };
 
 class ScopedSkipParentWrapping

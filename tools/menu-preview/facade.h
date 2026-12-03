@@ -3,9 +3,11 @@
 #include <misc/Localization.h>
 #include <dlssnr/DlssNr_AdvisorRuntime.h>
 #include <dlssnr/DlssNr_AdvisorPolicy.h>
+#include <dlssnr/DlssNr_CostAlert.h>
 #include <dlssnr/DlssNr_PassSettings.h>
 #include <dlssnr/DlssNr_PassClamp.h>
 #include <dlssnr/DlssNr_Dejitter.h>
+#include <dlssnr/DlssNr_PostAdjust.h>
 #include <shaders/dlssnr/DlssNr_Common.h>
 #include <shaders/dlssnr/DlssNr_Periphery.h>
 #include <dlssnr/DlssNr_Cadence.h>
@@ -182,6 +184,7 @@ inline const char* CadenceStatus() { return ""; }
 inline bool CadenceAvailable() { return true; }
 inline bool PassClampAvailable() { return true; }
 inline bool DejitterAvailable() { return true; }
+inline bool PostAdjustAvailable() { return true; }
 inline std::atomic_bool g_presentSyncWaits { false };
 inline const char* HookStatus() { return hdr.converted ? "Present: active (fixture)" : "Upscaled: active (fixture)"; }
 inline std::string PresentGuidesLine() { return {}; }

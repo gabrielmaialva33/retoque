@@ -4,6 +4,7 @@
 // lock ownership, function-local statics and release ordering are unchanged.
 #include "DlssNr_Dx12_Internal.h"
 #include <dlssnr/DlssNr_ReplayClock.h>
+#include <dlssnr/DlssNr_MemoryRelease.h>
 #include <dlssnr/DlssNr_Chain.h>
 #include <State.h>
 #include <dxgi1_4.h>
@@ -20,6 +21,7 @@
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_PassClamp_Dx12.h"
 #include "DlssNr_Dejitter_Dx12.h"
+#include "DlssNr_PostAdjust_Dx12.h"
 #include <dlssnr/DlssNr_UntrackedRetire.h>
 #include <dlssnr/DlssNr_ModelStats.h>
 #include <algorithm>
@@ -125,7 +127,22 @@ bool PausedWithoutFrameGen(const Config& cfg)
     return now;
 }
 
-void AdvanceNrClock() { DlssNr::Submission::Advance(++g_nrTicks); }
+namespace
+{
+// [DlssNr] ReleaseWhenOff (docs/dlssnr/design/release-when-off.md). The tracker is touched only under g_nrMutex
+// (AdvanceNrClock's callers and TickNrReleaseWhenOff). The drain flag goes out through an atomic read: the
+// present-fence notifier must not take the NR lock to ask it.
+DlssNr::MemoryRelease::Tracker s_releaseWhenOff;
+std::atomic<bool> s_releaseDrainPending { false };
+} // namespace
+
+void AdvanceNrClock()
+{
+    DlssNr::Submission::Advance(++g_nrTicks);
+    // A frame NR ran on (Dispatch, or the before-upscale scope's tracking block; both hold g_nrMutex): the
+    // release-while-off timer starts only once NR stays off. Cheap on the ReleaseWhenOff=auto default too.
+    s_releaseWhenOff.Reset();
+}
 
 const char* AdmissionRefusal(DlssNr::Submission::Detail::Admission admission)
 {
@@ -260,11 +277,26 @@ static void ParkUntrackedGeneration(bool migrating = true)
     ParkNrFeature(g_nr.feature);
     for (void*& feature : g_nr.passFeature)
         ParkNrFeature(feature);
-    for (ID3D12Resource** resource :
-         { &g_nr.colorCopy, &g_nr.output, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative, &g_nr.passPing,
-           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.heldColor, &g_nr.meter, &g_nr.calib, &g_nr.depthClone,
-           &g_nr.motionClone, &g_nr.depthConstant, &g_nr.depthMatched, &g_nr.motionMatched, &g_nr.motionDejittered,
-           &g_nr.unpackedProxy, &g_nr.unpackedAnswer })
+    for (ID3D12Resource** resource : { &g_nr.colorCopy,
+                                       &g_nr.output,
+                                       &g_nr.hdrCopy,
+                                       &g_nr.colorSmall,
+                                       &g_nr.outputNative,
+                                       &g_nr.passPing,
+                                       &g_nr.passClampScratch,
+                                       &g_nr.passClampScratch2,
+                                       &g_nr.postAdjustScratch,
+                                       &g_nr.heldColor,
+                                       &g_nr.meter,
+                                       &g_nr.calib,
+                                       &g_nr.depthClone,
+                                       &g_nr.motionClone,
+                                       &g_nr.depthConstant,
+                                       &g_nr.depthMatched,
+                                       &g_nr.motionMatched,
+                                       &g_nr.motionDejittered,
+                                       &g_nr.unpackedProxy,
+                                       &g_nr.unpackedAnswer })
         ParkNrResource(*resource);
     for (auto& resource : g_nr.meterReadback)
         ParkNrResource(resource);
@@ -289,6 +321,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
     shaders.periphery = std::exchange(g_nr.periphery, nullptr);
     shaders.passClamp = std::exchange(g_nr.passClamp, nullptr);
     shaders.dejitterPass = std::exchange(g_nr.dejitterPass, nullptr);
+    shaders.postAdjust = std::exchange(g_nr.postAdjust, nullptr);
     g_nrRetired.push_back(shaders);
     // Also protect objects parked before the request, without inventing tracked usage for them.
     if (migrating)
@@ -406,6 +439,73 @@ void RetainUntrackedGeneration(ID3D12GraphicsCommandList* cmd)
         device->Release();
     }
     LOG_INFO("{}", DlssNr::ModelStats::RetainedLine(modelBytes, surfaceBytes, surfaces));
+}
+
+bool OffReleaseDrainPending() { return s_releaseDrainPending.load(std::memory_order_acquire); }
+
+// [DlssNr] ReleaseWhenOff, default off (docs/dlssnr/design/release-when-off.md): called from the D3D12 entry
+// points' NR-off branches (they run every frame while NR is off), with no lock held. The default is one
+// config read and out; the NR-disabled path otherwise does what it always did. Never waits on the GPU; the
+// retire goes through the same park the migration/rebuild teardowns use, and the drain steps the same
+// collector. Opting in while a tracking transition drains leaves that drain to finish instead.
+void TickNrReleaseWhenOff()
+{
+    if (!Config::Instance()->DlssNrReleaseWhenOff.value_or_default())
+        return;
+    if (State::Instance().isShuttingDown)
+        return;
+
+    const uint64_t nowMs = DlssNr::MemoryRelease::NowMs();
+    std::lock_guard<std::mutex> nrLock(g_nrMutex);
+
+    // A flip between the caller's gate and this lock must not retire the generation of a frame NR ran on.
+    if (Config::Instance()->DlssNrEnabled.value_or_default())
+    {
+        s_releaseWhenOff.Reset();
+        return;
+    }
+    // The live opt-in's transition already parks and drains the generation; never stack a second park onto it.
+    if (s_trackingTransition)
+        return;
+
+    const bool resident = g_compose != nullptr;
+    if (s_releaseWhenOff.Due(true, resident, nowMs) && resident)
+    {
+        DXGI_QUERY_VIDEO_MEMORY_INFO memory {};
+        std::optional<uint64_t> headroom;
+        if (g_nrDeviceOwner.device != nullptr && VideoMemory(g_nrDeviceOwner.device, memory))
+            headroom = DlssNr::MemoryRelease::Headroom(memory.Budget, memory.CurrentUsage);
+        const auto reason = DlssNr::MemoryRelease::Decide(headroom, DlssNr::MemoryRelease::SinceOutOfVram(nowMs));
+        if (reason != DlssNr::MemoryRelease::Reason::Keep)
+        {
+            constexpr double MiB = 1024.0 * 1024.0;
+            if (headroom)
+                LOG_INFO("DLSS-NR release-while-off: NR off for {:.1f} s and {} ({:.0f} MB used of a {:.0f} MB "
+                         "budget); the resident model and textures now retire, and re-enabling NR rebuilds them",
+                         s_releaseWhenOff.OffForMs(nowMs) / 1000.0, DlssNr::MemoryRelease::Describe(reason),
+                         memory.CurrentUsage / MiB, memory.Budget / MiB);
+            else
+                LOG_INFO("DLSS-NR release-while-off: NR off for {:.1f} s and {} (budget read unavailable); the "
+                         "resident model and textures now retire, and re-enabling NR rebuilds them",
+                         s_releaseWhenOff.OffForMs(nowMs) / 1000.0, DlssNr::MemoryRelease::Describe(reason));
+            // The migration's detach, without its present-fence upgrade: the entries drain on the rule a
+            // resolution-change or rebuild teardown already uses (32 evaluations, plus the present fence where
+            // one exists; tracked snapshots on their usage plus 32 ticks).
+            ParkUntrackedGeneration(false);
+            s_releaseDrainPending.store(true, std::memory_order_release);
+            s_releaseWhenOff.Reset();
+        }
+    }
+
+    // While a released generation drains, NR stays off and nothing else steps the collector: do it here, as if
+    // NR were on, so the memory actually returns to the budget while off. The untracked side's present fence
+    // keeps being signalled because NoteSwapchainPresented proceeds while this flag is set.
+    if (s_releaseDrainPending.load(std::memory_order_relaxed))
+    {
+        AdvanceNrClock();
+        TickNrRetired();
+        s_releaseDrainPending.store(!g_nrRetired.empty(), std::memory_order_release);
+    }
 }
 
 bool WantsTrackedRecording(const DlssNrPassSnapshot& requested, bool mandatory)
@@ -816,6 +916,7 @@ void TickNrRetired(bool shutdown)
         delete retired.periphery;
         delete retired.passClamp;
         delete retired.dejitterPass;
+        delete retired.postAdjust;
 
         if (retired.enlarger != nullptr)
             enlargers.push_back(retired.enlarger);
@@ -933,9 +1034,10 @@ bool MakeRoomForGeneration()
         park(f);
     for (auto& reset : g_nr.passReset)
         reset = true;
-    for (ID3D12Resource** r : { &g_nr.output, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative,
-                                &g_nr.passPing, &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.depthMatched,
-                                &g_nr.motionMatched, &g_nr.motionDejittered })
+    for (ID3D12Resource** r :
+         { &g_nr.output, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative, &g_nr.passPing,
+           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.postAdjustScratch, &g_nr.depthMatched,
+           &g_nr.motionMatched, &g_nr.motionDejittered })
     {
         parked |= *r != nullptr;
         ParkNrResource(*r);

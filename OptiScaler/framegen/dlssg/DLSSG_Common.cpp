@@ -4,6 +4,7 @@
 
 #include <hooks/Reflex_Hooks.h>
 #include <hooks/Streamline_Hooks.h>
+#include <dlssnr/DlssNr_MemoryRelease.h>
 #include <framegen/nvngx/Nvngx_FG.h>
 
 #include <magic_enum.hpp>
@@ -187,6 +188,9 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
 
         if (dlssgSetOptionsResult != sl::Result::eOk)
         {
+            // Feeds [DlssNr] ReleaseWhenOff's release decision (DlssNr_MemoryRelease.h); the refusal still fails.
+            if (dlssgSetOptionsResult == sl::Result::eWarnOutOfVRAM)
+                DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
             LOG_ERROR("Couldn't set DLSSG options, error: {}", magic_enum::enum_name(dlssgSetOptionsResult));
         }
         else

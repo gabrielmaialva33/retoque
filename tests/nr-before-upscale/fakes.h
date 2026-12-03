@@ -471,6 +471,9 @@ namespace DlssNr
 {
 inline void SessionGuardOff() {}
 inline void SessionGuardEvaluated() {}
+// [DlssNr] ReleaseWhenOff's off-frame tick (Dx12Internal in production); a no-op here — the rule runs pure in
+// tests/nr-memory-release, and its call sites' placement is source-guarded there.
+inline void TickNrReleaseWhenOff() {}
 } // namespace DlssNr
 // The replay recorder is never asked for here: Poll is the idle relaxed load and the frame is never described.
 namespace DlssNr::ReplayRecorder

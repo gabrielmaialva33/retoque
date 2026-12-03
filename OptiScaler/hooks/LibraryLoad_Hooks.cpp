@@ -108,7 +108,7 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
         return dllModule;
     }
 
-    if ((State::Instance().workingMode != WorkingMode::Dxgi || !State::Instance().skipDxgiLoadChecks) &&
+    if ((State::Instance().workingMode != WorkingMode::Dxgi || !State::Instance().SkipDxgiLoadChecks()) &&
         CheckDllNameW(&libName, &dllNamesW))
     {
         // A load by system directory path wants the system dll. When the chained original is not the system one
@@ -539,7 +539,7 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
         return module;
     }
 
-    if (!State::Instance().skipDxgiLoadChecks && CheckDllNameW(&libName, &dxgiNamesW))
+    if (!State::Instance().SkipDxgiLoadChecks() && CheckDllNameW(&libName, &dxgiNamesW))
     {
         auto module = NtdllProxy::LoadLibraryExW_Ldr(libName.c_str(), NULL, 0);
 
