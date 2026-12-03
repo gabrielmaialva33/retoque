@@ -422,6 +422,14 @@ tier = "host"
 timeout = 60
 summary = "PauseWithoutFrameGen config, arm/debounce/menu-exclusion rule and placement."
 
+[nr-memory-release]
+path = "nr-memory-release"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "ReleaseWhenOff (release-while-off): the pure release rule with boundary values, tracker timing and 10 mutants under ASan/UBSan; config round trip; tick lock order and reuse of ParkUntrackedGeneration/TickNrRetired; the five NR-off call sites and the present-fence drain gate; DLSS-G eWarnOutOfVRAM notes passed through unchanged; no menu or Vulkan control. No GPU."
+
 [nr-pass-config]
 path = "nr-pass-config"
 domain = "nr"
@@ -974,7 +982,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Production common DLSS-G option caching, failed-write retries, generation invalidation, MFG restart and menu interlock with real SDK types."
+summary = "Production common DLSS-G option caching, failed-write retries, generation invalidation, MFG restart and menu interlock with real SDK types, and the eWarnOutOfVRAM note for [DlssNr] ReleaseWhenOff on a refused write."
 
 [fg-provider-d3d12]
 path = "fg-provider-d3d12"

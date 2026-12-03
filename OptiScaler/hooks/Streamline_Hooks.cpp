@@ -14,6 +14,7 @@
 #include <dlssnr/DlssNr_SlTagInventory.h>
 #include <dlssnr/DlssNr_PresentReset.h>
 #include <dlssnr/DlssNr_SlPresentGuides.h>
+#include <dlssnr/DlssNr_MemoryRelease.h>
 #include <hooks/DetourRecord.h>
 #include <dlssnr/DlssNr_VkPresentHost.h>
 #include <hooks/Streamline_DlssgRequest.h>
@@ -1715,6 +1716,11 @@ sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewpo
     const bool gameRequestsFg = newOptions.mode != sl::DLSSGMode::eOff;
     const auto recordGameRequest = [&viewport, gameRequestsFg](sl::Result result)
     {
+        // DLSS-G refusing its options for lack of video memory feeds [DlssNr] ReleaseWhenOff's release decision
+        // (DlssNr_MemoryRelease.h). The result is passed through unchanged.
+        if (result == sl::Result::eWarnOutOfVRAM)
+            DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
+
         if (result == sl::Result::eOk && !replayingDlssgOptions &&
             StreamlineDlssgRequest::Accept(State::Instance().dlssgGameViewports, (uint32_t) viewport))
             State::Instance().dlssgGameRequestsFg.store(gameRequestsFg, std::memory_order_relaxed);

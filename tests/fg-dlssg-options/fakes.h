@@ -1,5 +1,8 @@
 #include <sl_dlss_g.h>
 #include <sl_reflex.h>
+// The production SetOptions notes DLSS-G eWarnOutOfVRAM refusals for [DlssNr] ReleaseWhenOff; the rule is
+// stdlib-only, so this harness compiles the real header and the out-of-vram-note case checks production marks it.
+#include <dlssnr/DlssNr_MemoryRelease.h>
 
 #include <algorithm>
 #include <concepts>

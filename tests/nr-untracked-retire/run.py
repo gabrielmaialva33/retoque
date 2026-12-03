@@ -170,7 +170,7 @@ assert uses == ['std::vector<NrRetired> s_leftBehind;',
                 'for (size_t i = before; i < s_leftBehind.size(); ++i)',
                 'const auto& retired = s_leftBehind[i];'], uses
 assert lifetime.count('LeaveUntrackedBehind()') == 2 and lifetime.count('RetainUntrackedGeneration(cmd)') == 1
-assert lifetime.count('ParkUntrackedGeneration(') == 3  # definition, the migration, the live opt-in
+assert lifetime.count('ParkUntrackedGeneration(') == 4  # definition, the migration, the live opt-in, the release-while-off tick (release-when-off.md)
 fits = body(lifetime, 'bool SecondGenerationFits(ID3D12GraphicsCommandList* cmd)')
 assert 'VideoMemory(device, budget)' in fits and 'DlssNr::Chain::AdmitBesideRetained(' in fits
 assert 'DlssNr::Chain::GenerationSurfaceBytes(g_nr.width, g_nr.height, g_nr.workWidth, g_nr.workHeight, gridPixels)' in fits
@@ -227,8 +227,9 @@ assert '!UntrackedPresentFenceMatches(s_legacyQueue)' in body(lifetime, 'void Ti
 
 print('PASS: untracked -> tracked production admission, pending-list/queue evidence and complete generation inventory')
 
-# 2. Source guards: every ParkNr* helper stamps presentSerial on untracked entries, NR-disabled path does no
-#    present-fence work, and all four D3D12 Present sites notify on SUCCEEDED non-test presents.
+# 2. Source guards: every ParkNr* helper stamps presentSerial on untracked entries, the NR-disabled path does no
+#    present-fence work unless a release-while-off drain is waiting on exactly that fence (release-when-off.md),
+#    and all four D3D12 Present sites notify on SUCCEEDED non-test presents.
 park_signatures = (
     'void ParkNrFeature(void*& feature)',
     'void ParkNrResource(ID3D12Resource*& res)',
@@ -250,6 +251,8 @@ for sig in park_signatures:
 note = body(dx12, 'void NoteSwapchainPresented(ID3D12CommandQueue* queue, PresentSignalSource source)')
 first_com = note.index('NrRealObject(')
 assert note.index('!cfg.DlssNrEnabled.value_or_default()') < first_com, 'NR-off check must precede any COM/hook work'
+assert 'if (!cfg.DlssNrEnabled.value_or_default() && !OffReleaseDrainPending())' in note, \
+    'NR off skips the fence unless a release-while-off drain (release-when-off.md) is waiting on it'
 assert note.index('State::Instance().isShuttingDown') < first_com, 'shutdown check must precede any COM/hook work'
 assert note.index('Consumers::HandOverIfCompeting()') < first_com, 'competing-consumer check must precede COM work'
 

@@ -368,6 +368,11 @@ class Config
     // docs/dlssnr/design/pause-without-frame-gen.md: skip the pass while the game has turned its own DLSS-G off
     // (menus, cutscenes), once it was seen on. Never while our menu is open.
     CustomOptional<bool> DlssNrPauseWithoutFrameGen { false };
+    // docs/dlssnr/design/release-when-off.md: with NR switched off, retire the model feature and textures still in
+    // video memory once NR has been off 3 s and memory is tight (under 1 GiB of DXGI budget headroom, or DLSS-G
+    // reported eWarnOutOfVRAM in the last 10 s), through the retirement path a rebuild already uses; re-enabling
+    // NR rebuilds them on the next frame. Quick toggles never free. D3D12 only; native Vulkan stays resident.
+    CustomOptional<bool> DlssNrReleaseWhenOff { false };
     // Toggles the pass in game. Unbound by default -- a key that does something unexpected is worse
     // than one that does nothing.
     CustomOptional<int> DlssNrToggleKey { UnboundKey };

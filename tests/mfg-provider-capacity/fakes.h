@@ -13,6 +13,9 @@
 #include <utility>
 #include <string>
 #include <hooks/Streamline_DlssgRequest.h>
+// The production hkslDLSSGSetOptions notes eWarnOutOfVRAM results for [DlssNr] ReleaseWhenOff; the pure rule is
+// stdlib-only, so this harness compiles the real header (release-when-off.md).
+#include <dlssnr/DlssNr_MemoryRelease.h>
 #define SI_NO_CONVERSION
 #include <SimpleIni.h>
 #define LOG_INFO(...) ((void) 0)

@@ -1119,6 +1119,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\dlssnr\DlssNr_ReplayRecorderDx12.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_WindowHost.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_UntrackedRetire.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_MemoryRelease.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Enlarge.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_FormatTwin.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_FenceProgress.h" />

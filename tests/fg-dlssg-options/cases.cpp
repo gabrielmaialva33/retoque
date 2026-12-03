@@ -271,6 +271,26 @@ static void fgEnabledToggles()
     require(config.FGDLSSGForceDMFG.value_or_default(), "off/on must preserve dynamic mode preference");
 }
 
+static void outOfVramNote()
+{
+    // A DLSS-G options refusal with eWarnOutOfVRAM is noted for [DlssNr] ReleaseWhenOff's release decision
+    // (docs/dlssnr/design/release-when-off.md). The refusal still fails the write and retries as any failed
+    // write does.
+    DLSSG_Common output;
+    require(output.SetOptions(true), "first frame must dispatch");
+    const auto before = DlssNr::MemoryRelease::lastOutOfVramMs.load(std::memory_order_relaxed);
+    ++StreamlineHooks::dlssgGeneration; // an identical write is cached out; a game override forces the resend
+    StreamlineProxy::dlssgResult = sl::Result::eWarnOutOfVRAM;
+    output.SetOptions(true);
+    const auto noted = DlssNr::MemoryRelease::lastOutOfVramMs.load(std::memory_order_relaxed);
+    require(noted != 0 && noted != before, "an eWarnOutOfVRAM refusal must be noted");
+    require(DlssNr::MemoryRelease::SinceOutOfVram(DlssNr::MemoryRelease::NowMs()).has_value(),
+            "the note must read as recent on the same clock");
+    StreamlineProxy::dlssgResult = sl::Result::eOk;
+    require(output.SetOptions(true), "the next frame must retry and succeed");
+    require(StreamlineProxy::dlssgCalls.size() == 3, "the refused options were consumed anyway");
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -307,6 +327,8 @@ int main(int argc, char** argv)
             fgEnabledMatrix();
         else if (name == "fg-enabled-toggles")
             fgEnabledToggles();
+        else if (name == "out-of-vram-note")
+            outOfVramNote();
         else
             throw std::runtime_error("unknown case");
         std::cout << "PASS " << name << '\n';

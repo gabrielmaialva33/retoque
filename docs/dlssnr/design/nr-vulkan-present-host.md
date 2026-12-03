@@ -1536,6 +1536,30 @@ taken under the gate, as it already is under `g_vkMutex` without it). The game's
 OptiScaler's upscaler backends is not gated: the evidence names the model's. Needs a game run (the Odyssey case on
 DXVK, a DXVK/vkd3d-proton title with the present host) and a native Windows run.
 
+#### A new `g_nrMutex` acquisition site reviewed against this order (2026-12-03)
+
+`[DlssNr] ReleaseWhenOff` ([release-when-off](release-when-off.md)) adds the first `g_nrMutex` acquisition inside
+`DlssNr_Dx12_Lifetime.cpp`, in `Dx12Internal::TickNrReleaseWhenOff()`. Against the order above:
+
+1. **Where it runs.** Only from the NR-off fast paths of the five D3D12 entry points whose NR-on branches already
+   take `g_nrMutex`: `RunPresentPass`, `EvaluateAfterUpscale`, `EvaluateAtPresent` and the `ScopedPreUpscale`
+   constructor (each reaches `Dispatch`'s `lock_guard(g_nrMutex)` when on, the scope also its own block at render
+   admission), plus `EvaluateDx11SceneFrame`'s disabled check (which forwards to `EvaluateAtPresent`). None is a
+   hook a driver or NGX call can reach; they are the game-facing present/evaluate seams. `tests/nr-memory-release`
+   source-guards that these five are the only callers.
+2. **What is taken under it.** Nothing but `g_nrMutex` itself: pure config/clock/policy reads, the pure
+   `VideoMemory()` DXGI query (the same `CreateDXGIFactory1`/`EnumAdapterByLuid`/`QueryVideoMemoryInfo` chain the
+   chain admission already makes under `g_nrMutex` from `TrackNrRecording` -> `SecondGenerationFits`,
+   `DlssNr_Dx12_Lifetime.cpp`), `ParkUntrackedGeneration(false)` and `TickNrRetired()` — both already run under
+   `g_nrMutex` from the tracking migration and `RetiredCapacity`. No `g_preMutex`, `g_vkMutex`, `g_presentNgxMutex`
+   and no driver-init gate: the tick creates no device, initialises no NGX and creates no feature.
+3. **Order.** The tick is never called with `g_preMutex` held (the scope's off branch precedes its `g_preMutex`
+   acquisition), and it holds no lock alongside `g_nrMutex`; `Dispatch` takes `g_nrMutex` alone, so no new nesting
+   order exists. The gate's "no hook a driver or NGX call can reach takes them" is preserved.
+
+`tests/nr-driver-init-gate` therefore allows `g_nrMutex` in exactly `TickNrReleaseWhenOff` within that unit, and
+checks no other acquisition there exists.
+
 ### The stall watchdog
 
 A host thread, started by `Install` after its gate (so it does not exist with `VulkanPresentHost` off), wakes every

@@ -5181,7 +5181,9 @@ void NoteSwapchainPresented(ID3D12CommandQueue* queue, PresentSignalSource sourc
         return;
 
     const Config& cfg = *Config::Instance();
-    if (!cfg.DlssNrEnabled.value_or_default())
+    // NR off: no present-fence work, except while a release-while-off drain is outstanding
+    // (release-when-off.md): the fence is that drain's GPU-completion evidence, so it keeps moving.
+    if (!cfg.DlssNrEnabled.value_or_default() && !OffReleaseDrainPending())
         return;
 
     if (DlssNr::Consumers::HandOverIfCompeting())
@@ -5343,6 +5345,7 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         return;
     }
 
@@ -6265,6 +6268,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     {
         g_resetOnReturn = true;
         GpuTiming::SetEnabled(false);
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         ReportSkipOnce(handedOver ? "it is handed to another neural add-on in this process ([DlssNr] YieldToAddons)"
                                   : "it is switched off");
         return;
@@ -6871,7 +6875,10 @@ bool EvaluateDx11SceneFrame(ID3D12GraphicsCommandList* list, ID3D12Resource* col
                             ID3D12Resource* motion, const DlssNrFrameInfo& frame, ID3D12CommandQueue* queue,
                             const char** reason)
 {
-    if (!frame.NativeDx11Scene || !Config::Instance()->DlssNrEnabled.value_or_default())
+    const bool nrEnabled = Config::Instance()->DlssNrEnabled.value_or_default();
+    if (!nrEnabled)
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
+    if (!frame.NativeDx11Scene || !nrEnabled)
         return false;
     ++g_upscaleRenders;
     if (g_sourceIsPresent.exchange(false))
@@ -6903,6 +6910,7 @@ bool EvaluateAtPresent(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colou
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
         return answer(false, "the pass is disabled");
     }
 
@@ -6973,6 +6981,7 @@ ScopedPreUpscale::ScopedPreUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX
     {
         g_resetOnReturn = true;
         DlssNr::SessionGuardOff();
+        TickNrReleaseWhenOff(); // [DlssNr] ReleaseWhenOff; a config read and out at the default
     }
 
     if (!enabled || stage != 1)

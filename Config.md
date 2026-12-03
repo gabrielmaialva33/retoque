@@ -436,6 +436,13 @@ YieldToAddons=auto
 ; and OPTISCALER_DRED=1 are aliases for the same recorder. Native Windows only (docs/dlssnr/design/dred.md).
 ; true or false - Default (auto) is false
 Dred=auto
+; While NR is switched off, free the model and textures it keeps resident once it has been off for
+; 3 seconds and video memory is tight (under 1 GiB of DXGI budget headroom, or DLSS-G reported it is out
+; of video memory in the last 10 seconds), through the same deferred retirement a rebuild uses. Off keeps
+; them for an instant re-enable; on, re-enabling rebuilds them on the next frame. Quick toggles never
+; free. D3D12 only; native Vulkan is unchanged (docs/dlssnr/design/release-when-off.md).
+; true or false - Default (auto) is false
+ReleaseWhenOff=auto
 
 ; Apply the model's edit. Off shows the clean upscaler frame while the NR pass keeps running,
 ; so ApplyModel can be toggled with HoldFrame for a frozen-frame comparison.

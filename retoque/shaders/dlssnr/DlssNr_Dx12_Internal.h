@@ -952,6 +952,10 @@ void ParkNrUiMask(DlssNr_UiMask_Dx12*& uiMask);
 void ParkNrDetailStability(DlssNr_DetailStability_Dx12*& detailStability);
 void ParkNrCadence(DlssNr_Cadence_Dx12*& cadence);
 void TickNrRetired(bool shutdown = false);
+// [DlssNr] ReleaseWhenOff (docs/dlssnr/design/release-when-off.md): the D3D12 entry points' NR-off branches call
+// the tick; the present-fence notifier reads the drain flag without the lock. Both are inert at the default.
+void TickNrReleaseWhenOff();
+bool OffReleaseDrainPending();
 void ForgetCalibration();
 bool MakeRoomForGeneration();
 void ParkAltSurfaces();

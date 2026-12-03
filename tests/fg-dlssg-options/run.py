@@ -51,14 +51,16 @@ unit += '\n' + function('bool DLSSG_Common::SetOptions(', source)
 unit += '\n' + (here / 'cases.cpp').read_text()
 cases = ('unchanged', 'dlssg-retry', 'reflex-retry', 'generations', 'dlssg-generation-retry',
          'reflex-generation-retry', 'mfg-transition', 'mfg-off-retry', 'mfg-count-reversal', 'mfg-latest-count-retry',
-         'mfg-menu-transition', 'menu', 'dynamic-reflex', 'fg-enabled-matrix', 'fg-enabled-toggles')
+         'mfg-menu-transition', 'menu', 'dynamic-reflex', 'fg-enabled-matrix', 'fg-enabled-toggles',
+         'out-of-vram-note')
 with tempfile.TemporaryDirectory(prefix='retoque-fg-dlssg-options-') as directory:
     cpp, binary = Path(directory) / 'test.cpp', Path(directory) / 'test'
     cpp.write_text(unit)
     subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                     '-Wno-unused-parameter', '-Wno-unused-variable',
                     '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-                    '-I', str(repo / 'external/streamline'), str(cpp), '-o', str(binary)], check=True)
+                    '-I', str(repo / 'external/streamline'), '-I', str(repo / 'retoque'), str(cpp), '-o',
+                    str(binary)], check=True)
     results = [subprocess.run([str(binary), case]).returncode for case in cases]
     if any(results):
         sys.exit(1)
