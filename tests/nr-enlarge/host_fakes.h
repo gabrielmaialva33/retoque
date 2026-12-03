@@ -103,6 +103,35 @@ struct State
     }
 };
 
+struct Config
+{
+    struct
+    {
+        bool value_or_default() const { return false; }
+    } DlssNrLeanBarriers;
+    static Config* Instance()
+    {
+        static Config c;
+        return &c;
+    }
+};
+
+// The real DlssNr_Dx12_LeanBarriers.h under the default config (LeanBarriers off) records each
+// transition through Barrier(); the batching logic itself is tests/nr-lean-barriers' subject.
+namespace DlssNr::Dx12Internal
+{
+struct BarrierBatch
+{
+    ID3D12GraphicsCommandList* cmd;
+    explicit BarrierBatch(ID3D12GraphicsCommandList* cmdList, bool) : cmd(cmdList) {}
+    void Transition(ID3D12Resource* res, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
+    {
+        Barrier(cmd, res, from, to);
+    }
+    void Flush() {}
+};
+} // namespace DlssNr::Dx12Internal
+
 // The driver core's getters: null while the core is not initialised, as NVNGXProxy's are.
 struct NVNGXProxy
 {

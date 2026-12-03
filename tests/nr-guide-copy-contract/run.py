@@ -19,6 +19,21 @@ def function(signature):
     raise AssertionError('unterminated production function: '+signature)
 
 unit = (HERE / "fakes.h").read_text()
+# ReadableGuide records through [DlssNr] LeanBarriers; the fake Config ships the default (off).
+unit += '''
+struct Config
+{
+    struct
+    {
+        bool value_or_default() const { return false; }
+    } DlssNrLeanBarriers;
+    static Config* Instance()
+    {
+        static Config c;
+        return &c;
+    }
+};
+'''
 # The resource overload (2026-10-30, a resource under a wrapper layer) is taken when present, so a source without it
 # fails the wrapper cases on behaviour rather than on a missing anchor.
 RESOURCE_RULE = 'bool DeviceChildBelongsTo(ID3D12Device* device, ID3D12Resource* resource)'

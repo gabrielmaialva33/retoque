@@ -9,7 +9,7 @@
     "IsTypeless": "3d88470f95bd3dab462f553042f423721386472df9ff01fd9d2bb0c914631fee",
     "CreateGuideClone": "dc01b8998bf1ae9ff869b36f32c5cfa826b449d23f08aeb75e354c18cb18507b",
     "ExposureTextureUsable": "cecc4d996beb84691592fcd3f06e1984a4e22f8d3c0ba49f0589065be7383ca0",
-    "ReadableGuide": "ac1cc09316d945e54ad116c5fd1368bcbc421f2a5d1e9b7e8a7f7647e803b612",
+    "ReadableGuide": "2d6b5fafb0ace9760a1af4d89bd84b9f518d39b6d8aff86cd632435a3e61af10",
     "FormatCanHoldLinearHdr": "e91b8547dbadb4b6e7ce6c80927543ced0e5cd09e0e3ac8bdd47201fc0940f7c",
     "GetResource": "6f8d570c6591846259c8da786362c7cfe1ce873a01fcd7a2fa403026aaa7baa2",
     "DeviceChildBelongsTo": "f817a4c99ca4dbb51b61193c4591b4fea2e118436c11fedae70bca7ee82a8ea2",
@@ -20,7 +20,7 @@
   "updates": {
     "CreateScratch": "2026-11-19: the allocation is made inside ScopedInternalResourceCreation (State.h), so the DLSS-NR exposure scan neither reports nor adopts the pass's own scratch; nothing else in the body changed. Guarded by nr-exposure-scan.",
     "CreatePreUpscaleScratch": "2026-11-19: the allocation is made inside ScopedInternalResourceCreation (State.h), as CreateScratch; nothing else in the body changed. Behavioral RED/GREEN: nr-before-upscale.",
-    "ReadableGuide": "2026-10-23: full CopyResource shape checks; behavior exercised by nr-guide-copy-contract; 2026-10-27: source/list/clone device checks, family-aware cache reuse and explicit full-copy compatibility before recording; nr-guide-copy-contract.",
+    "ReadableGuide": "2026-10-23: full CopyResource shape checks; behavior exercised by nr-guide-copy-contract; 2026-10-27: source/list/clone device checks, family-aware cache reuse and explicit full-copy compatibility before recording; nr-guide-copy-contract. 2026-12-03: the post-copy pair goes through [DlssNr] LeanBarriers' BarrierBatch; default off records each barrier as before, and tests/nr-lean-barriers proves the equivalence. Behavioral RED/GREEN: nr-guide-copy-contract.",
     "CreateGuideClone": "2026-10-27: refuse foreign owner and incompatible family/planes/sample descriptor; remove packed-depth-to-R32_FLOAT fallbacks. Behavioral RED/GREEN: nr-guide-copy-contract."
   },
   "extensions": {

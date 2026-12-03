@@ -54,6 +54,14 @@ tier = "host"
 timeout = 240
 summary = "Light limiter at any cadence (LightLimiter): the gate, the shader's regional rule over a CPU model of the dispatches, mutants, and wiring guards."
 
+[nr-lean-barriers]
+path = "nr-lean-barriers"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "LeanBarriers equivalence against the live sources: the verbatim D3D12 BarrierBatch header and extracted Vulkan Transition/TransitionBatch bodies record the legacy barrier list byte-for-byte when off, and the same ordered list merged at flush points when on, with capacity and destructor flushes."
+
 [nr-detail-stability]
 path = "nr-detail-stability"
 domain = "nr"

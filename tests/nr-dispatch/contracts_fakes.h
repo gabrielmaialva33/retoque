@@ -60,6 +60,21 @@ void ParkNrResource(ID3D12Resource*& r)
     r = nullptr;
 }
 void Barrier(void*, ID3D12Resource*, int, int) { ++barriers; }
+// The real DlssNr_Dx12_LeanBarriers.h under the default config (LeanBarriers off) records each
+// transition through Barrier(); the batching logic itself is tests/nr-lean-barriers' subject.
+namespace DlssNr::Dx12Internal
+{
+struct BarrierBatch
+{
+    explicit BarrierBatch(void*, bool) {}
+    void Transition(ID3D12Resource* res, int from, int to)
+    {
+        if (from != to)
+            Barrier(nullptr, res, from, to);
+    }
+    void Flush() {}
+};
+} // namespace DlssNr::Dx12Internal
 struct DlssNr_GuideMatch_Dx12
 {
     bool init;
@@ -93,6 +108,7 @@ struct Option
 struct Config
 {
     Option DlssNrMatchGuides;
+    Option DlssNrLeanBarriers;
 } cfg;
 std::string reason;
 void reportSkip(const char* why) { reason = why; }

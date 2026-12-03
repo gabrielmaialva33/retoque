@@ -6,6 +6,7 @@
 // statics are unchanged. The state they read and write is still defined in DlssNr_Dx12.cpp.
 
 #include "DlssNr_Dx12_Internal.h"
+#include "DlssNr_Dx12_LeanBarriers.h"
 #include <dlssnr/DlssNr.h>
 #include <dlssnr/DlssNr_Capture.h>
 #include <dlssnr/DlssNr_PairCaptureDx12.h>
@@ -344,8 +345,10 @@ void DetailMeasureCopy(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device,
 
     Barrier(cmdList, from, fromState, D3D12_RESOURCE_STATE_COPY_SOURCE);
     cmdList->CopyResource(copy, from);
-    Barrier(cmdList, from, D3D12_RESOURCE_STATE_COPY_SOURCE, fromState);
-    Barrier(cmdList, copy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    DlssNr::Dx12Internal::BarrierBatch copyDone(cmdList, Config::Instance()->DlssNrLeanBarriers.value_or_default());
+    copyDone.Transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE, fromState);
+    copyDone.Transition(copy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    copyDone.Flush();
     readable = true;
 }
 
