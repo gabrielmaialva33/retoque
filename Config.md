@@ -429,6 +429,14 @@ SessionGuard=auto
 ; true or false - Default (auto) is true
 YieldToAddons=auto
 
+; Records what the GPU was doing when a D3D12 device is removed (DRED), once per removal: unfinished
+; command lists with the operations around where each stopped and, on a page fault, the allocations at
+; the faulting address. Armed before device creation, so changing it needs a restart; costs a little on
+; every command list, only for chasing a removal. This is the canonical key; [Log] D3D12DRED (upstream)
+; and OPTISCALER_DRED=1 are aliases for the same recorder. Native Windows only (docs/dlssnr/design/dred.md).
+; true or false - Default (auto) is false
+Dred=auto
+
 ; Apply the model's edit. Off shows the clean upscaler frame while the NR pass keeps running,
 ; so ApplyModel can be toggled with HoldFrame for a frozen-frame comparison.
 ; true or false - Default (auto) is true
@@ -1017,6 +1025,13 @@ LogToFile=auto
 ; Log to NVNGX API
 ; true or false - Default (auto) is false
 LogToNGX=auto
+
+; D3D12 Device Removed Extended Data: opt-in record of what the GPU was doing when the device is removed
+; (auto breadcrumbs and page-fault tracking, logged once the device goes). Alias of the canonical
+; [DlssNr] Dred key; either spelling arms the same recorder, as does OPTISCALER_DRED=1.
+; Costs some GPU time on every command list, only for chasing a device removal; needs a restart.
+; true or false - Default (auto) is false
+D3D12DRED=auto
 
 ; Open console window for logs
 ; true or false - Default (auto) is false

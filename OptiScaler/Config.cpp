@@ -388,6 +388,10 @@ bool Config::Reload(std::filesystem::path iniPath)
             if (FGFlipMeterInterpolationCount.has_value() &&
                 (FGFlipMeterInterpolationCount.value() < 1 || FGFlipMeterInterpolationCount.value() > 5))
                 FGFlipMeterInterpolationCount.reset();
+
+            FGFlipMeterTargetFps.set_from_config(readFloat("FlipMeter", "TargetFps"));
+            if (FGFlipMeterTargetFps.has_value() && FGFlipMeterTargetFps.value() < 0.0f)
+                FGFlipMeterTargetFps.reset();
         }
 
         {
@@ -753,6 +757,7 @@ bool Config::Reload(std::filesystem::path iniPath)
         // Logging
         {
             LogToFile.set_from_config(readBool("Log", "LogToFile"));
+            LogD3D12Dred.set_from_config(readBool("Log", "D3D12DRED"));
             LogLevel.set_from_config(readInt("Log", "LogLevel"));
             LogToConsole.set_from_config(readBool("Log", "LogToConsole"));
             LogToDebug.set_from_config(readBool("Log", "LogToDebug"));
@@ -1296,7 +1301,8 @@ static const OverlayIniKey overlayIniKeys[] = {
     { "FpsOverlayGraphColor", OverlayValueType::Color },  { "FpsOverlayBGColor", OverlayValueType::Color },
     { "FpsOverlayShadow", OverlayValueType::Index },      { "FpsOverlayShadowStrength", OverlayValueType::Float },
     { "FpsOverlayShadowColor", OverlayValueType::Color }, { "FpsOverlayRounding", OverlayValueType::Float },
-    { "FpsOverlayHideAverages", OverlayValueType::Bool },
+    { "FpsOverlayHideAverages", OverlayValueType::Bool }, { "FpsOverlayHideApi", OverlayValueType::Bool },
+    { "FpsOverlayHideUpscaler", OverlayValueType::Bool },
 };
 
 void Config::ReadOverlaySettings(bool assign)
@@ -1328,6 +1334,8 @@ void Config::ReadOverlaySettings(bool assign)
     apply(FpsOverlayShowRatio, readBool("Menu", "FpsOverlayShowRatio"));
     apply(FpsOverlayCompactLabels, readBool("Menu", "FpsOverlayCompactLabels"));
     apply(FpsOverlayHideAverages, readBool("Menu", "FpsOverlayHideAverages"));
+    apply(FpsOverlayHideApi, readBool("Menu", "FpsOverlayHideApi"));
+    apply(FpsOverlayHideUpscaler, readBool("Menu", "FpsOverlayHideUpscaler"));
     apply(FpsOverlayRows, readString("Menu", "FpsOverlayRows", true));
     apply(FpsOverlayFpsRowType, readIndex("FpsOverlayFpsRow", FpsOverlayFpsRow_COUNT)
                                     .transform([](uint32_t value) { return (FpsOverlayFpsRow) value; }));
@@ -1363,6 +1371,8 @@ void Config::WriteOverlaySettings()
     ini.SetValue("Menu", "FpsOverlayShowRatio", GetBoolValue(FpsOverlayShowRatio.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayCompactLabels", GetBoolValue(FpsOverlayCompactLabels.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideAverages", GetBoolValue(FpsOverlayHideAverages.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayHideApi", GetBoolValue(FpsOverlayHideApi.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayHideUpscaler", GetBoolValue(FpsOverlayHideUpscaler.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayRows", FpsOverlayRows.value_for_config_or("auto").c_str());
     ini.SetValue("Menu", "FpsOverlayFpsRow", GetIntValue(FpsOverlayFpsRowType.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayRowSpacing", GetFloatValue(FpsOverlayRowSpacing.value_for_config()).c_str());
@@ -1827,6 +1837,8 @@ bool Config::SaveIni()
     {
         ini.SetValue("FlipMeter", "InterpolationCount",
                      GetIntValue(Instance()->FGFlipMeterInterpolationCount.value_for_config()).c_str());
+        ini.SetValue("FlipMeter", "TargetFps",
+                     GetFloatValue(Instance()->FGFlipMeterTargetFps.value_for_config()).c_str());
     }
 
     {
@@ -2495,6 +2507,7 @@ bool Config::SaveIni()
     // Logging
     {
         ini.SetValue("Log", "LogToFile", GetBoolValue(Instance()->LogToFile.value_for_config()).c_str());
+        ini.SetValue("Log", "D3D12DRED", GetBoolValue(Instance()->LogD3D12Dred.value_for_config()).c_str());
         ini.SetValue("Log", "LogLevel", GetIntValue(Instance()->LogLevel.value_for_config()).c_str());
         ini.SetValue("Log", "LogToConsole", GetBoolValue(Instance()->LogToConsole.value_for_config()).c_str());
         ini.SetValue("Log", "LogToDebug", GetBoolValue(Instance()->LogToDebug.value_for_config()).c_str());

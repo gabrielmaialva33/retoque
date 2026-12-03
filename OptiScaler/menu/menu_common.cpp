@@ -3276,6 +3276,8 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
             const bool compact = config->FpsOverlayCompactLabels.value_or_default();
             auto L = [compact](const char* full, const char* shorter) { return std::string(compact ? shorter : full); };
             const bool averages = !config->FpsOverlayHideAverages.value_or_default();
+            const bool hideApi = config->FpsOverlayHideApi.value_or_default();
+            const bool hideUpscaler = config->FpsOverlayHideUpscaler.value_or_default();
 
             std::string featureText;
 
@@ -3386,7 +3388,7 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
             else
             {
                 OverlayLine line;
-                line.Label(api + L(" | FPS: ", " | FPS ")).Value("fps", fpsValue);
+                line.Label((hideApi ? std::string() : api + " | ") + L("FPS: ", "FPS ")).Value("fps", fpsValue);
 
                 if (fpsRow == FpsOverlayFpsRow_FrameTime)
                     line.Label(", ").Value("fpsFrameTime", StrFmt("%.2f ms", shown.frameTime));
@@ -3397,7 +3399,7 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                 if (!fgText.empty())
                     line.Label(" (" + fgText + ")");
 
-                if (!featureText.empty())
+                if (!featureText.empty() && !hideUpscaler)
                     line.Label(" | " + featureText);
 
                 rows[OverlayRow_Fps] = std::move(line);
@@ -6400,8 +6402,28 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
         auto flipMeter = dynamic_cast<FlipMeterFG_Dx12*>(state.CurrentFG());
         auto swapChain = flipMeter != nullptr ? flipMeter->SwapChain() : nullptr;
 
+        float targetFps = config->FGFlipMeterTargetFps.value_or_default();
+        const bool constantSupported = Nvngx_FG::supportsInterpolationTime();
+
+        ImGui::BeginDisabled(targetFps > 0.0f && constantSupported);
         RenderFGModeSlider(ctx, "Frame Gen##flipmeter", flipMeter != nullptr ? flipMeter->MaxInterpolationCount() : 1,
                            &config->FGFlipMeterInterpolationCount);
+        ImGui::EndDisabled();
+
+        ImGui::BeginDisabled(!constantSupported);
+
+        if (ImGui::SliderFloat("Constant FPS##flipmeter", &targetFps, 0.0f, 480.0f, targetFps > 0.0f ? "%.0f" : "Off"))
+        {
+            config->FGFlipMeterTargetFps = std::max(targetFps, 0.0f);
+        }
+
+        ImGui::EndDisabled();
+
+        ShowTooltip("Fixed output frame rate: frame generation adds as many frames\n"
+                    "as needed, also while the game's frame rate changes.\n"
+                    "Works best with DLSS Enabler as the FG replacement.\n"
+                    "Needs VRR, set it a bit below the display's refresh rate.\n"
+                    "Replaces the Frame Gen multiplier while on.");
 
         if (swapChain != nullptr)
         {
@@ -6438,6 +6460,15 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
                     ImGui::TextWrapped("The driver hasn't reported on the flips yet.");
                     break;
                 }
+            }
+            else if (targetFps > 0.0f && constantSupported)
+            {
+                ImGui::TextColored(StatusOk(), "Constant %.0f FPS, paced by %s", targetFps,
+                                   status.metering ? "the driver" : "OptiScaler");
+
+                ImGui::Text("Latency: %.1f ms", status.latencyMs);
+                ShowTooltip("Time from when the game started a frame until it's shown.\n"
+                            "Rises after a hitch and comes back down within seconds.");
             }
             else if (status.metering)
             {
@@ -9179,6 +9210,11 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
 
             ImGui::EndDisabled();
 
+            optionCheckbox("Hide API", config->FpsOverlayHideApi, "Hide API in front of the FPS row");
+            ImGui::SameLine(0.0f, 6.0f);
+            optionCheckbox("Hide Upscaler", config->FpsOverlayHideUpscaler,
+                           "Hide upscaler info at the end of the FPS row");
+
             ImGui::BeginDisabled(custom);
             optionCheckbox("Upscale Ratio in Presets", config->FpsOverlayShowRatio,
                            "The Upscale Ratio row in the presets from Simple on, Custom has it in its rows");
@@ -9209,6 +9245,8 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
                 {
                     config->FpsOverlayRows.reset();
                     config->FpsOverlayFpsRowType.reset();
+                    config->FpsOverlayHideApi.reset();
+                    config->FpsOverlayHideUpscaler.reset();
                 }
 
                 config->FpsOverlayRowSpacing.reset();
