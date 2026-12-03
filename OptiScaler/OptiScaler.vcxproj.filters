@@ -2583,6 +2583,15 @@
     <ClCompile Include="..\retoque\framegen\dlssg\MfgProbe.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\retoque\nvapi\NvApiCuModuleBridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModuleBridge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModulePolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_ProcessEnd.h">
       <Filter>Header Files</Filter>
     </ClInclude>

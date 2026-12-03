@@ -1113,6 +1113,14 @@ tier = "host"
 timeout = 120
 summary = "Unreal Engine games: nvngx_dlss/dlssd/dlssg.dll missed by the existing searches are looked for in fixed DLSS*/Streamline* plugin folders under the nearest Engine root (project before engine, no recursion); a path already found is kept unchanged."
 
+[fg-cumodule-bridge]
+path = "fg-cumodule-bridge"
+domain = "fg"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "The Linux/vkd3d-proton D3D12 CuModule bridge for DLSS-G (retoque/nvapi/): SM retarget policy, fatbin PTX and cubin-ELF twin rewrites over synthetic binaries, gating (never shadows a real NVAPI answer, never on Windows/non-NVIDIA/without vkd3d), the launch-failure log throttle, interface IDs against the vendored NVAPI header, the [DLSSG] LinuxCuModuleBridge round trip (default off), and the NvApiHooks coexistence guards (bridge consulted after the real query, NR kernel profiler still wrapping). Runs no game, DLL or GPU."
+
 [fg-dlssg-backbuffer-index]
 path = "fg-dlssg-backbuffer-index"
 domain = "fg"

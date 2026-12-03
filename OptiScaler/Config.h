@@ -1348,6 +1348,11 @@ class Config
     // With AdaMfgUnlock under Proton: answer the driver's Wine DLSS-G with the game's newer copy
     // (retoque/framegen/dlssg/ProtonDlssgProvider.h)
     CustomOptional<bool> FGDLSSGAdaPreferGameProvider { true };
+    // Linux/vkd3d-proton D3D12 CUDA-module bridge for DLSS-G (retoque/nvapi/NvApiCuModuleBridge.cpp,
+    // docs/linux-proton/cumodule-bridge-20261203.md). off by default: the cubin-retarget half wraps
+    // functions the real NVAPI does answer, so an auto-on bridge cannot be shown inert where
+    // dxvk-nvapi already works. Read when the game queries NVAPI: restart to change.
+    CustomOptional<bool> FGDLSSGLinuxCuModuleBridge { false };
 
     // Flip Meter
     CustomOptional<int> FGFlipMeterInterpolationCount { 1 };

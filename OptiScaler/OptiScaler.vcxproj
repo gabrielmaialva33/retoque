@@ -222,6 +222,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\framegen\dlssg\MfgUnlock.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\ProtonDlssgProvider.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\MfgPatchPlan.h" />
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModuleBridge.h" />
+    <ClInclude Include="..\retoque\nvapi\NvApiCuModulePolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\MfgWrapperPolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\DlssgPresetPolicy.h" />
     <ClInclude Include="..\retoque\framegen\dlssg\DlssgPresetDrs.h" />
@@ -714,6 +716,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="framegen\dlssg\DLSSG_Common.cpp" />
     <ClCompile Include="framegen\dlssg\DLSSG_Dx12.cpp" />
     <ClCompile Include="..\retoque\framegen\dlssg\MfgUnlock.cpp" />
+    <ClCompile Include="..\retoque\nvapi\NvApiCuModuleBridge.cpp" />
     <ClCompile Include="framegen\dlssg\DLSSG_Vk.cpp" />
     <ClCompile Include="framegen\ffx\FSRFG_Dx12.cpp" />
     <ClCompile Include="framegen\ffx\FSRFG_Vk.cpp" />
