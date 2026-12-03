@@ -208,6 +208,18 @@ void Barrier(ID3D12GraphicsCommandList* cmd, ID3D12Resource* r, int from, int to
 }
 bool IsTypeless(int format) { return format == 99; }
 int TypedGuideFormat(int) { return 1; }
+// The real DlssNr_Dx12_LeanBarriers.h under the default config (LeanBarriers off) records each
+// transition through Barrier(); the batching logic itself is tests/nr-lean-barriers' subject.
+namespace DlssNr::Dx12Internal
+{
+struct BarrierBatch
+{
+    ID3D12GraphicsCommandList* cmd;
+    explicit BarrierBatch(ID3D12GraphicsCommandList* cmdList, bool) : cmd(cmdList) {}
+    void Transition(ID3D12Resource* res, int from, int to) { Barrier(cmd, res, from, to); }
+    void Flush() {}
+};
+} // namespace DlssNr::Dx12Internal
 ID3D12Resource* CreateGuideClone(ID3D12Device* device, ID3D12Resource* source)
 {
     if (device->allocationFails)
@@ -274,7 +286,7 @@ template <typename T> struct Option : std::optional<T>
 struct Config
 {
     Option<float> DlssNrWorkingScale, DlssNrRRWorkingScale;
-    Option<bool> DlssNrEnabled, DlssNrHoldFrame, DlssNrUseProxy, DlssNrApplyAfterRR;
+    Option<bool> DlssNrEnabled, DlssNrHoldFrame, DlssNrUseProxy, DlssNrApplyAfterRR, DlssNrLeanBarriers;
     Option<unsigned> DlssNrStage, DlssNrRRPasses;
     Option<uint32_t> DlssNrHookMethod;
     Option<int> ColorResourceBarrier, DepthResourceBarrier, MVResourceBarrier, ExposureResourceBarrier;

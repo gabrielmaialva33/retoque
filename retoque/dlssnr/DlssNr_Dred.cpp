@@ -36,7 +36,21 @@ constexpr uint32_t kOpsAfter = 2;
 constexpr unsigned kMaxAllocationsShown = 8;
 constexpr uint32_t kMaxContextsRead = 4096;
 
-bool On() { return Config::Instance()->DlssNrDred.value_or_default(); }
+// Three switches, one recorder: [DlssNr] Dred is the canonical key; [Log] D3D12DRED (upstream cf60956b) and
+// OPTISCALER_DRED=1 in the environment are aliases, kept so upstream configurations still ask. Upstream's own
+// enable/report code was folded into this module, so either spelling reaches the one recorder above (with
+// breadcrumb contexts and the device factory's settings, which the upstream form did not set).
+bool On()
+{
+    static const bool enabledByEnvironment = []
+    {
+        wchar_t value[2] {};
+        return GetEnvironmentVariableW(L"OPTISCALER_DRED", value, _countof(value)) == 1 && value[0] == L'1';
+    }();
+
+    return enabledByEnvironment || Config::Instance()->DlssNrDred.value_or_default() ||
+           Config::Instance()->LogD3D12Dred.value_or_default();
+}
 
 // D3D12_AUTO_BREADCRUMB_OP by value, as d3d12.h of SDK 10.0.26100 numbers it. Written as a table rather
 // than a switch on the enumerators so an older SDK, which lacks the late ones, still compiles this; an
@@ -461,6 +475,11 @@ void DlssNr::Dred::Report(ID3D12Device* device)
               dred2 != nullptr
                   ? std::format(", state {}", DeviceStateName(static_cast<uint32_t>(dred2->GetDeviceState())))
                   : "");
+
+    // A removal's usual suspects, while their modules are known loaded (folded in from upstream cf60956b).
+    LOG_ERROR("DLSS-NR DRED: rtss loaded: {}, Steam overlay loaded: {}",
+              GetModuleHandleW(L"RTSSHooks64.dll") != nullptr,
+              GetModuleHandleW(L"gameoverlayrenderer64.dll") != nullptr);
 
     ReportBreadcrumbs(dred, dred1);
     ReportPageFault(dred);

@@ -156,15 +156,29 @@ uintptr_t GetFunctionStart(uintptr_t) { return 0x30000; }
 } // namespace scanner
 bool inlined = false, viewHelper = true;
 bool StoresThroughRdx(uintptr_t) { return inlined; }
-uintptr_t CallAfterName(uintptr_t, bool& argument)
+// Upstream 3323e847 walks from the wrapper's start: (start, nameReference, nameArgument). A found
+// flattening with the name argument is hooked and the function returns; only the inlined case finds one
+// here, the wrapper case falls through to the flattening/function and helper lookup.
+uintptr_t CallAfterName(uintptr_t, uintptr_t, bool& argument)
 {
-    argument = true;
-    return 0x40000;
+    argument = inlined;
+    return inlined ? 0x40000 : 0;
 }
 void FindViewSizeAccess(uintptr_t, uintptr_t, uintptr_t& helper, int32_t& offset)
 {
     helper = viewHelper ? 0x50000 : 0;
     offset = viewHelper ? 0x280 : 0;
+}
+// The helper is only hooked when it lives outside the plugin's own module (3323e847): LTCG-inlined
+// callers keep values in registers the detour does not preserve. helperModule is what the lookup says.
+using LPCWSTR = const wchar_t*;
+constexpr unsigned GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS = 0x4;
+constexpr unsigned GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT = 0x2;
+HMODULE helperModule = (HMODULE) 0x60000; // some other module by default
+int GetModuleHandleExW(unsigned, LPCWSTR, HMODULE* out)
+{
+    *out = helperModule;
+    return 1;
 }
 struct Option
 {
@@ -285,6 +299,19 @@ int main()
             CHECK(XeSSUnreal::Hooked());
             CHECK(inlineCase ? _xessVelocityName != nullptr : (o_GetSecondaryViewRectSize != nullptr) == helper);
         }
+    // A helper reported inside the plugin's own module is refused: LTCG callers keep values in registers a
+    // detour does not preserve. The flattening hook still goes in; motion vectors stay at display resolution.
+    {
+        clear();
+        inlined = false;
+        viewHelper = true;
+        helperModule = nullptr; // the module HookModule was asked to hook
+        CHECK(HookModule(nullptr));
+        CHECK(XeSSUnreal::Hooked());
+        CHECK(o_AddVelocityFlatteningXeSSPass != nullptr);
+        CHECK(o_GetSecondaryViewRectSize == nullptr && _viewRectOffset == 0);
+        helperModule = (HMODULE) 0x60000;
+    }
     clear();
     CHECK(RequestCopy(&list, &layout) != nullptr);
     CHECK(_requests.contains(&list));

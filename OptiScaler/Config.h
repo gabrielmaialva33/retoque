@@ -319,6 +319,7 @@ class Config
 
     // Logging
     CustomOptional<bool> LogToFile { false };
+    CustomOptional<bool> LogD3D12Dred { false };
     CustomOptional<bool> LogToConsole { false };
     CustomOptional<bool> LogToDebug { false };
     CustomOptional<bool> LogToNGX { false };
@@ -506,6 +507,13 @@ class Config
     // alternation is counted and logged either way. D3D12 only. Off by default, which changes nothing. See
     // docs/dlssnr/design/frame-breaks.md.
     CustomOptional<bool> DlssNrSkipStandDown { false };
+
+    // Batched resource barriers in the NR passes (docs/dlssnr/design/lean-barriers.md). On, adjacent D3D12
+    // transition barriers are issued as one ResourceBarrier(count, barriers) call and adjacent Vulkan image
+    // layout transitions as one vkCmdPipelineBarrier call, with the same barriers, states, order and
+    // synchronisation stages as the single calls. Off (the default) each barrier is recorded exactly as
+    // before, so the default path is byte-identical; the key exists to A/B the recording-side saving in game.
+    CustomOptional<bool> DlssNrLeanBarriers { false };
 
     // The most the pass may multiply or divide a pixel by. A detail pass has no business restyling a
     // light source, whatever the model returns.
@@ -944,6 +952,8 @@ class Config
     CustomOptional<bool> FpsOverlayShowRatio { false };
     CustomOptional<bool> FpsOverlayCompactLabels { false };
     CustomOptional<bool> FpsOverlayHideAverages { false };
+    CustomOptional<bool> FpsOverlayHideApi { false };
+    CustomOptional<bool> FpsOverlayHideUpscaler { false };
     // Rows of the Custom overlay type in their order, comma separated keys, hidden ones start with -.
     // No value means the default overlay type's rows
     CustomOptional<std::string, NoDefault> FpsOverlayRows;
@@ -1319,6 +1329,7 @@ class Config
 
     // Flip Meter
     CustomOptional<int> FGFlipMeterInterpolationCount { 1 };
+    CustomOptional<float> FGFlipMeterTargetFps { 0.0f }; // Constant frame rate output, 0 = off
     // Reprojection
     CustomOptional<ReprojectionFill> ReprojectionFillMode { ReprojectionFill::Dithering };
     CustomOptional<float> ReprojectionDepthCutoff { 0.1f };

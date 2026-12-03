@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "DlssNr_Dx12_Internal.h"
+#include "DlssNr_Dx12_LeanBarriers.h"
 #include <Logger.h>
 #include <dlssnr/DlssNr_DeviceMatch.h>
 
@@ -446,8 +447,10 @@ ID3D12Resource* ReadableGuide(ID3D12Device* device, ID3D12GraphicsCommandList* c
 
     Barrier(cmdList, source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
     cmdList->CopyResource(*clone, source);
-    Barrier(cmdList, source, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    Barrier(cmdList, *clone, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    DlssNr::Dx12Internal::BarrierBatch copyDone(cmdList, Config::Instance()->DlssNrLeanBarriers.value_or_default());
+    copyDone.Transition(source, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    copyDone.Transition(*clone, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    copyDone.Flush();
     return *clone;
 }
 

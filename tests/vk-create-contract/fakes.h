@@ -107,6 +107,14 @@ struct ScopedSkipSpoofingGlobal
     ~ScopedSkipSpoofingGlobal() {}
 };
 
+// Since upstream 0e9fa56c the creation sites in the excerpt use the thread-scoped form; the global one
+// above remains for the other production lines that still use it.
+struct ScopedSkipSpoofingThread
+{
+    ScopedSkipSpoofingThread() {}
+    ~ScopedSkipSpoofingThread() {}
+};
+
 // ---- What the hook calls around the create, all inert -------------------------------------------------------
 
 inline HMODULE vulkanModule = nullptr;

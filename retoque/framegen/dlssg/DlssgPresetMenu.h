@@ -9,7 +9,9 @@
 namespace DlssgPresetPolicy
 {
 // A setting for a real native DLSS-G route only. Replacement FSR/XeFG and absent DRS expose no control.
-inline void RenderMenu(bool nativeDlssg)
+// disabled greys the combo while HAGS is off or unsupported (DLSS FG cannot run then); the saved value is
+// left untouched, and the caller shows the warning.
+inline void RenderMenu(bool nativeDlssg, bool disabled = false)
 {
     auto config = Config::Instance();
     if (!Available(config->FGDLSSGAdaMfgUnlock.value_or_default(), nativeDlssg && MfgUnlock::PresetProviderObserved(),
@@ -17,6 +19,7 @@ inline void RenderMenu(bool nativeDlssg)
         return;
     const auto preset = Parse(config->FGDLSSGAdaMfgPreset.value_or_default()).value_or(Preset::Auto);
     const char* labels[] = { "Auto (game / driver)", "Preset A", "Preset B", "Preset C" };
+    ImGui::BeginDisabled(disabled);
     if (ImGui::BeginCombo("DLSS-G preset", labels[static_cast<unsigned>(preset)]))
     {
         for (unsigned i = 0; i < 4; ++i)
@@ -28,6 +31,7 @@ inline void RenderMenu(bool nativeDlssg)
         }
         ImGui::EndCombo();
     }
+    ImGui::EndDisabled();
     ImGui::TextWrapped("Save settings and restart to apply the preset. The saved NVIDIA profile is unchanged.");
     if (preset == Preset::C && MfgUnlock::PresetRuntimeVersion() < Version(310, 9, 16))
         ImGui::TextWrapped(

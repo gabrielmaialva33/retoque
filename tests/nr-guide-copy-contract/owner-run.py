@@ -33,7 +33,7 @@ if 'bool PresentGuideCopyCompatible(' in resources:
     unit+=function(resources,'bool PresentGuideCopyCompatible(')
 unit+='''
 std::mutex g_nrMutex;
-struct Config { struct { bool value_or_default() const { return true; } } DlssNrEnabled; struct { bool value_or_default() const { return false; } } DlssNrSkipStandDown; std::optional<std::string> DlssNrMaskInspection;
+struct Config { struct { bool value_or_default() const { return true; } } DlssNrEnabled; struct { bool value_or_default() const { return false; } } DlssNrSkipStandDown; struct { bool value_or_default() const { return false; } } DlssNrLeanBarriers; std::optional<std::string> DlssNrMaskInspection;
                 static Config* Instance() { static Config c; return &c; } };
 struct { bool failed=false; bool reset=false; } g_nr;
 struct DlssNrFrameInfo { bool GameGuides=false; unsigned RenderSubrectWidth=1, RenderSubrectHeight=1; void* ExposureTexture=nullptr; uint64_t PictureEpoch=0;

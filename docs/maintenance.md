@@ -73,6 +73,7 @@ Do not assume the main branch still points where another session left it; inspec
 | [2026-11-11](linux-proton/upstream-20261111.md) | Menu input hand-back, custom DLSSD, shared NGX exports, FG stop on DLSSG off |
 | [2026-11-19](linux-proton/upstream-20261119.md) | Streamline/ReShade device selection, OptiSharpen, redirected NVAPI log filtering; host qualification only |
 | [2026-11-26](linux-proton/upstream-20261126.md) | Custom D3D11 providers, Vulkan/DXVK guards, FG ownership, XeLL/XeFG fixes and per-preset OptiSharpen; runtime qualification pending |
+| [2026-12-03](linux-proton/upstream-20261203.md) | FSR4 INT8 clamp, XeSS UE, HUDFix instance tracking, game quirks, DRED folded into the fork's module, FSR2 Vk device, overlay hide options, Agility version from the supplied dll, constant-rate Flip Meter; runtime qualification pending |
 
 The archived [patch table](history/maintainer-notes-20261029.md#linux--proton-patches-this-forks-own-layer)
 preserves earlier decisions, including ports deliberately not taken. Check current source before reusing its

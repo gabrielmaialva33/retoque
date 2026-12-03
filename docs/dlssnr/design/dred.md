@@ -4,6 +4,9 @@ Status: implemented, **off by default** (`[DlssNr] Dred`), built and not yet run
 Proton it only logs that vkd3d-proton does not implement DRED; the first real run has to be on native Windows
 (Rafael's RTX 3060).
 
+Three switches arm the one recorder: the canonical `[DlssNr] Dred`, upstream's `[Log] D3D12DRED` (cf60956b, an
+alias kept so upstream configurations still ask) and `OPTISCALER_DRED=1` in the environment.
+
 ## The problem
 
 A device removal on native Windows reaches us as one HRESULT. The guide resample that removed Rafael's device at
@@ -101,6 +104,22 @@ this key and folded the other one in:
 
 A build from that branch needs the marker; a build from the default branch needs `[DlssNr] Dred=true` instead, and
 ignores the marker.
+
+## Folded in from upstream cf60956b (2026-12-03)
+
+Upstream added its own opt-in DRED log the same week (`Util::EnableD3D12FaultDiagnostics` plus a reporter inside
+`Util::GetDeviceRemovedReason`, switched by `[Log] D3D12DRED` or `OPTISCALER_DRED=1`). Two arms for one recorder
+break "one quantity, one control" (`DEVELOPMENT.md` §1), so the 2026-12-03 integration kept this module and folded
+the upstream one in:
+
+- **Taken:** the aliases — `[Log] D3D12DRED` reads and saves as before, `OPTISCALER_DRED=1` still asks — and the
+  removal's RTSS/Steam-overlay presence line, which this report did not have. Either switch arms the same settings
+  and the same once-per-process report; nothing is enabled twice.
+- **Dropped:** `Util::EnableD3D12FaultDiagnostics` and `Util`'s own reporter. The module's enablement also covers
+  an Agility SDK `ID3D12DeviceFactory`'s private configuration (which the process-wide settings do not reach, and
+  which matters more since 734a21d8 accepts a user-supplied newer `D3D12Core.dll`) and forces breadcrumb contexts
+  where the runtime has `Settings1`; its report names the operations around the stop and their context strings,
+  which the upstream dump's operation numbers alone do not.
 
 ## Validation
 

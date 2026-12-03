@@ -7,7 +7,9 @@ struct ID3D12GraphicsCommandList;
 
 namespace DlssNr::Dred
 {
-// D3D12 Device Removed Extended Data, opt-in through [DlssNr] Dred (docs/dlssnr/design/dred.md).
+// D3D12 Device Removed Extended Data, opt-in through [DlssNr] Dred (docs/dlssnr/design/dred.md). Three switches,
+// this one recorder: the canonical [DlssNr] Dred, upstream's [Log] D3D12DRED alias (cf60956b) and the
+// OPTISCALER_DRED=1 environment variable.
 //
 // On native Windows a device removal reaches us as one HRESULT. The guide resample that removed Rafael's
 // RTX 3060 at its first frame (13f10d60) said only DXGI_ERROR_DEVICE_REMOVED; finding the 48-byte

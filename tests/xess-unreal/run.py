@@ -52,6 +52,7 @@ if __name__ == '__main__':
             'view helper rollback': ('        o_GetSecondaryViewRectSize = nullptr;', ''),
             'view offset rollback': ('        _viewRectOffset = 0;', ''),
             'foreign device admitted': ('if (device != _device)', 'if (false && device != _device)'),
+            'own-module helper admitted': ('sizeModule == module', 'false && sizeModule == module'),
             'off switch ignored': ('if (!Config::Instance()->XeSSUnrealDepth.value_or_default())',
                                    'if (false && !Config::Instance()->XeSSUnrealDepth.value_or_default())'),
         }

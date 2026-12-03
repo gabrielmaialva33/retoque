@@ -429,6 +429,14 @@ SessionGuard=auto
 ; true or false - Default (auto) is true
 YieldToAddons=auto
 
+; Records what the GPU was doing when a D3D12 device is removed (DRED), once per removal: unfinished
+; command lists with the operations around where each stopped and, on a page fault, the allocations at
+; the faulting address. Armed before device creation, so changing it needs a restart; costs a little on
+; every command list, only for chasing a removal. This is the canonical key; [Log] D3D12DRED (upstream)
+; and OPTISCALER_DRED=1 are aliases for the same recorder. Native Windows only (docs/dlssnr/design/dred.md).
+; true or false - Default (auto) is false
+Dred=auto
+
 ; Apply the model's edit. Off shows the clean upscaler frame while the NR pass keeps running,
 ; so ApplyModel can be toggled with HoldFrame for a frozen-frame comparison.
 ; true or false - Default (auto) is true
@@ -771,6 +779,14 @@ DetailStabilityHold=auto
 ; true or false - Default (auto) is false
 SkipStandDown=auto
 
+; Batched resource barriers in the NR passes (docs/dlssnr/design/lean-barriers.md). On, adjacent D3D12 transition
+; barriers are issued as one ResourceBarrier call and adjacent Vulkan layout transitions as one vkCmdPipelineBarrier
+; call, with the same barriers, order and synchronisation stages; off (the default) records each barrier exactly as
+; before, byte-identical. The recording-side A/B arm for the wilsjo2 v0.10.2 barrier batching; it does not change what
+; the GPU is told to wait on, and no speed-up is claimed without in-game timing.
+; true or false - Default (auto) is false
+LeanBarriers=auto
+
 ; Compare the clean upscaler frame with the NR edit: 0 off, 1 side by side, 2 wipe.
 ; Both comparison modes keep working with the menu closed.
 ; 0 to 2 - Default (auto) is 0 (off)
@@ -1018,6 +1034,13 @@ LogToFile=auto
 ; true or false - Default (auto) is false
 LogToNGX=auto
 
+; D3D12 Device Removed Extended Data: opt-in record of what the GPU was doing when the device is removed
+; (auto breadcrumbs and page-fault tracking, logged once the device goes). Alias of the canonical
+; [DlssNr] Dred key; either spelling arms the same recorder, as does OPTISCALER_DRED=1.
+; Costs some GPU time on every command list, only for chasing a device removal; needs a restart.
+; true or false - Default (auto) is false
+D3D12DRED=auto
+
 ; Open console window for logs
 ; true or false - Default (auto) is false
 OpenConsole=auto
@@ -1071,3 +1094,20 @@ Preset C is answered only when all observed provider versions are known and at l
 An old or unknown provider keeps the original answer. The menu control appears only on a native
 DLSS-G route with the unlock enabled, a provider observed and the DRS hook available; C is disabled until its version
 gate is satisfied. This adds neither an RTX 20/30 loader nor another multiplier control.
+
+### DLSS Frame Generation and HAGS (Retoque)
+
+DLSS Frame Generation needs Windows hardware-accelerated GPU scheduling (HAGS). With it off, a game can
+hide DLSS FG or crash when it is turned on (Resident Evil Requiem), and `[Spoofing] SpoofHAGS` only changes
+what the game reads: it cannot turn HAGS on for the real DLSS-G runtime the MFG unlockers use. Adapted from
+shyvortex/OptiScaler-NR-PreSR-MFG PR #46 (GPL-3.0).
+
+On Windows, Retoque reads the real HAGS state at startup (through the D3DKMT trampoline, so the spoof is
+never mistaken for HAGS being on) and always logs it as `HAGS (hardware-accelerated GPU scheduling): on /
+off / not supported / unknown`. When the Ada MFG unlock (`[DLSSG] AdaMfgUnlock`) or the sm86/RTX 20-30 route
+(real DLSS-G with `[DLSSG] OverrideInterpolationCount`) is driving the real DLSS-G runtime and HAGS is off or
+not available, the frame generation menu shows an amber warning and greys the `Override DLSSG Ratio` slider
+and the `DLSS-G preset` combo; the saved values are untouched. Turn HAGS on in Windows Settings > System >
+Display > Graphics, then restart Windows.
+
+Under Wine/Proton there is no HAGS, so nothing is read, warned or hidden there.

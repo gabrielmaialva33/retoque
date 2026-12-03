@@ -7,10 +7,12 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 BODIES = (
     ('retoque/dlssnr/DlssNrFeature_Vk.cpp', 'EvaluateAfterUpscaleVk',
-     # Reviewed through 542f9339: the only delta from 8dce1c21 is the Passes>1
-     # ChainRecordingAllowed preflight after the recording gate. Refusal retains one/master;
-     # history_contracts.py exercises that boundary and the unchanged one-pass path.
-     '90e4cd1c8d23f030bd683360e7c9aee8d447281d8bd0406aac8bdc02bab770d1'),
+     # Reviewed through the LeanBarriers port: the only delta from 542f9339 is the [DlssNr] LeanBarriers
+     # TransitionBatch call sites. Same barriers, same order, same ALL_COMMANDS stages and masks; the
+     # merge happens only when the opt-in key is on, and the default (off) records each barrier exactly
+     # as before. The batch helper itself lives outside this body; tests/nr-lean-barriers proves the
+     # barrier-list equivalence.
+     '056b4fcbb0a9669f113717f86672486f42643cbbf8578eebc56e4056776f0ae0'),
 )
 
 
