@@ -1754,6 +1754,70 @@ void CheckMemoryForProxies()
     NVNGXProxy::InitNVNGX();
 }
 
+// Whether a DLSS-G MFG unlocker is driving the real DLSS-G runtime this session (so it needs HAGS):
+//  - Ada MFG unlock ([DLSSG] AdaMfgUnlock, retoque/framegen/dlssg/MfgUnlock.cpp), which patches the
+//    game's nvngx_dlssg.dll to raise the MFG ceiling, and
+//  - the sm86 / RTX 20-30 route: the game's real DLSS-G (FGNvngxReplacement=None) with a count override
+//    ([DLSSG] OverrideInterpolationCount, the "Override DLSSG Ratio" menu).
+static bool MfgUnlockerActive()
+{
+    const auto config = Config::Instance();
+    if (config->FGDLSSGAdaMfgUnlock.value_or_default())
+        return true;
+
+    return State::Instance().activeFgNvngx == FGNvngxReplacement::None &&
+           config->FGDLSSGOverrideInterpolationCount.has_value();
+}
+
+// Real HAGS state of the primary NVIDIA adapter, read through the D3DKMT trampoline so SpoofHAGS never
+// hides it. hookGdi32 detours D3DKMTQueryAdapterInfo and stores the original in o_D3DKMTQueryAdapterInfo;
+// when the hook is not attached, the export itself is the real function. Windows only; Wine has no HAGS.
+static HagsPolicy::HagsState ReadRealHagsState()
+{
+    HMODULE gdi32 = GetModuleHandleW(L"gdi32.dll");
+    if (gdi32 == nullptr)
+        return HagsPolicy::HagsState::Unknown;
+
+    using PfnOpenAdapterFromLuid = decltype(&D3DKMTOpenAdapterFromLuid);
+
+    auto openAdapter = reinterpret_cast<PfnOpenAdapterFromLuid>(
+        KernelBaseProxy::GetProcAddress_()(gdi32, "D3DKMTOpenAdapterFromLuid"));
+    auto closeAdapter =
+        reinterpret_cast<PFN_D3DKMTCloseAdapter>(KernelBaseProxy::GetProcAddress_()(gdi32, "D3DKMTCloseAdapter"));
+    auto queryAdapterInfo = o_D3DKMTQueryAdapterInfo != nullptr
+                                ? o_D3DKMTQueryAdapterInfo
+                                : reinterpret_cast<PFN_D3DKMTQueryAdapterInfo>(
+                                      KernelBaseProxy::GetProcAddress_()(gdi32, "D3DKMTQueryAdapterInfo"));
+
+    if (openAdapter == nullptr || closeAdapter == nullptr || queryAdapterInfo == nullptr)
+        return HagsPolicy::HagsState::Unknown;
+
+    const auto gpu = IdentifyGpu::getPrimaryGpu();
+    if (gpu.vendorId != VendorId::Nvidia)
+        return HagsPolicy::HagsState::Unknown;
+
+    D3DKMT_OPENADAPTERFROMLUID open {};
+    open.AdapterLuid = gpu.luid;
+    if (openAdapter(&open) != 0)
+        return HagsPolicy::HagsState::Unknown;
+
+    D3DKMT_WDDM_2_7_CAPS caps {};
+    D3DKMT_QUERYADAPTERINFO query {};
+    query.hAdapter = open.hAdapter;
+    query.Type = KMTQAITYPE_WDDM_2_7_CAPS;
+    query.pPrivateDriverData = &caps;
+    query.PrivateDriverDataSize = sizeof(caps);
+
+    const bool queried = queryAdapterInfo(&query) == 0;
+    const auto state = HagsPolicy::FromCaps(queried, queried && caps.HwSchSupported, queried && caps.HwSchEnabled);
+
+    D3DKMT_CLOSEADAPTER close {};
+    close.hAdapter = open.hAdapter;
+    closeAdapter(&close);
+
+    return state;
+}
+
 DWORD WINAPI getGpuInfo(LPVOID hModuleVoid)
 {
     RunAgilityUpgradeOnce();
@@ -1788,6 +1852,17 @@ DWORD WINAPI getGpuInfo(LPVOID hModuleVoid)
     // If DX12 already loaded then grab the full GPU info right away
     if (hModuleVoid)
         IdentifyGpu::updateD3d12Capabilities();
+
+    // DLSS FG needs HAGS; the unlockers run the real DLSS-G runtime, which SpoofHAGS cannot help. Read the
+    // real state (never the spoofed caps) and warn while an MFG unlocker drives it. Windows only.
+    auto& state = State::Instance();
+    if (!state.isRunningOnLinux)
+        state.hagsState = ReadRealHagsState();
+
+    state.hagsWarning = HagsPolicy::ShouldWarn(state.isRunningOnLinux, state.hagsState, MfgUnlockerActive());
+    LOG_INFO("HAGS (hardware-accelerated GPU scheduling): {}", HagsPolicy::StateName(state.hagsState));
+    if (state.hagsWarning)
+        LOG_WARN("DLSS FG unlocker: {}", HagsPolicy::WarningText(state.hagsState));
 
     return 0;
 }

@@ -1086,3 +1086,20 @@ Preset C is answered only when all observed provider versions are known and at l
 An old or unknown provider keeps the original answer. The menu control appears only on a native
 DLSS-G route with the unlock enabled, a provider observed and the DRS hook available; C is disabled until its version
 gate is satisfied. This adds neither an RTX 20/30 loader nor another multiplier control.
+
+### DLSS Frame Generation and HAGS (Retoque)
+
+DLSS Frame Generation needs Windows hardware-accelerated GPU scheduling (HAGS). With it off, a game can
+hide DLSS FG or crash when it is turned on (Resident Evil Requiem), and `[Spoofing] SpoofHAGS` only changes
+what the game reads: it cannot turn HAGS on for the real DLSS-G runtime the MFG unlockers use. Adapted from
+shyvortex/OptiScaler-NR-PreSR-MFG PR #46 (GPL-3.0).
+
+On Windows, Retoque reads the real HAGS state at startup (through the D3DKMT trampoline, so the spoof is
+never mistaken for HAGS being on) and always logs it as `HAGS (hardware-accelerated GPU scheduling): on /
+off / not supported / unknown`. When the Ada MFG unlock (`[DLSSG] AdaMfgUnlock`) or the sm86/RTX 20-30 route
+(real DLSS-G with `[DLSSG] OverrideInterpolationCount`) is driving the real DLSS-G runtime and HAGS is off or
+not available, the frame generation menu shows an amber warning and greys the `Override DLSSG Ratio` slider
+and the `DLSS-G preset` combo; the saved values are untouched. Turn HAGS on in Windows Settings > System >
+Display > Graphics, then restart Windows.
+
+Under Wine/Proton there is no HAGS, so nothing is read, warned or hidden there.

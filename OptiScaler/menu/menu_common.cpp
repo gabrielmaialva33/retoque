@@ -5389,14 +5389,27 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
                                         state.gameDlssgReplacedByOwnFg.load(std::memory_order_relaxed);
 
         DlssgPresetPolicy::RenderMenu(state.activeFgOutput == FGOutput::DLSSG ||
-                                      (!dlssgInputOrOutput && state.dlssgMfgMax.value_or(0) >= 1));
+                                          (!dlssgInputOrOutput && state.dlssgMfgMax.value_or(0) >= 1),
+                                      state.hagsWarning);
+
+        // DLSS FG needs HAGS; the state is read at startup from the real caps, never the spoofed ones
+        // (ShyVortex PR #46). Retoque greys the count-override slider instead of hiding it: this menu has no
+        // single "DLSS MFG" section, and hiding would also block switching to a FSR3 replacement; the saved
+        // value is left untouched.
+        if (state.hagsWarning)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, StatusWarn());
+            ImGui::TextWrapped("%s", HagsPolicy::WarningText(state.hagsState));
+            ImGui::PopStyleColor();
+        }
 
         // The ratio combo and the DMFG checkbox share a line. With SameLine when the combo is not drawn, the checkbox
         // followed the FG selection table past the column edge, clipped out of sight (found by ShyVortex, 86054259)
         const bool ratioComboShown =
             state.dlssgMfgMax.has_value() && state.dlssgMfgMax.value() >= 1 && !dlssgInputOrOutput;
 
-        ImGui::BeginDisabled(state.dlssgGameDMFGSupported && config->FGDLSSGOverrideForceDMFG.value_or_default());
+        ImGui::BeginDisabled(state.hagsWarning ||
+                             (state.dlssgGameDMFGSupported && config->FGDLSSGOverrideForceDMFG.value_or_default()));
         if (ratioComboShown)
         {
             ImGui::PushItemWidth(150.0f * menuResScale);

@@ -121,6 +121,7 @@ Related, outside that sequence:
   offline inventory of what ten provider builds ship for sm_86 and sm_75, NeuRotic's unqualified experiment and
   `dlssg_for_sm86` as prior art, and a default-off, Ampere-first plan (design; step 0, log only, proposed).
 - [dlssg-options-via-slsetdata.md](design/dlssg-options-via-slsetdata.md): reaching DLSS-G options through `slSetData` (premise withdrawn, see the note).
+- [hags-warning.md](design/hags-warning.md): DLSS FG needs HAGS; read the real state through the D3DKMT trampoline, log it, and warn (grey, not hide) while a DLSS-G MFG unlocker drives the real runtime (adapted from ShyVortex PR #46).
 
 ## NGX and driver
 
