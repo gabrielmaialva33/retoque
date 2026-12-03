@@ -6,6 +6,8 @@ namespace ImGui
 inline unsigned combos = 0;
 inline bool cDisabled = false;
 inline int choose = -1;
+inline void BeginDisabled(bool) {}
+inline void EndDisabled() {}
 inline bool BeginCombo(const char*, const char*)
 {
     ++combos;

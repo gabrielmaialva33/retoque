@@ -366,6 +366,14 @@ tier = "host"
 timeout = 300
 summary = "Under Proton, with the Ada MFG unlock on, the driver's Wine nvngx_dlssg.dll is answered with the game's newer copy: the rule on real paths and every input (seven mutants must fail), the load hook's wiring and the AdaPreferGameProvider round trip read off the source. Not run under Wine."
 
+[hags-warning]
+path = "hags-warning"
+domain = "fg"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 300
+summary = "DLSS FG needs HAGS: the pure rules (on/off/unknown/Wine/unlocker gate, five mutants must fail) plus source guards that getGpuInfo reads the real state through the D3DKMT trampoline (never the spoofed export), Windows only, logs it and warns while a DLSS-G MFG unlocker drives the real runtime; the menu warns and greys the count override and Ada preset; SpoofHAGS's default unchanged. Not run in a game."
+
 [sl-own-fg-swapchain]
 path = "sl-own-fg-swapchain"
 domain = "fg"

@@ -5,6 +5,7 @@
 #include "misc/SkipSpoof.h"
 #include "framegen/IFGFeature_Dx12.h"
 #include "framegen/IFGFeature_Vk.h"
+#include <framegen/dlssg/HagsPolicy.h>
 #include <inputs/FG/Streamline_Inputs.h>
 #include <inputs/FG/Streamline_Inputs_Sl1_Dx12.h>
 
@@ -301,6 +302,12 @@ class State
 
     // Has value when Opti was able to hook sl and the game set DLSSG options
     std::optional<int> dlssgMfgMax = std::nullopt;
+
+    // Real HAGS state of the NVIDIA adapter (read at startup through the D3DKMT trampoline, never the
+    // spoofed value) and whether the menu warns / greys the DLSS-G MFG unlockers. Windows only; Wine has
+    // no HAGS, so both stay at their defaults there.
+    HagsPolicy::HagsState hagsState = HagsPolicy::HagsState::Unknown;
+    bool hagsWarning = false;
 
     API api = API::NotSelected;
     API swapchainApi = API::NotSelected;
