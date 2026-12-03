@@ -508,6 +508,13 @@ class Config
     // docs/dlssnr/design/frame-breaks.md.
     CustomOptional<bool> DlssNrSkipStandDown { false };
 
+    // Batched resource barriers in the NR passes (docs/dlssnr/design/lean-barriers.md). On, adjacent D3D12
+    // transition barriers are issued as one ResourceBarrier(count, barriers) call and adjacent Vulkan image
+    // layout transitions as one vkCmdPipelineBarrier call, with the same barriers, states, order and
+    // synchronisation stages as the single calls. Off (the default) each barrier is recorded exactly as
+    // before, so the default path is byte-identical; the key exists to A/B the recording-side saving in game.
+    CustomOptional<bool> DlssNrLeanBarriers { false };
+
     // The most the pass may multiply or divide a pixel by. A detail pass has no business restyling a
     // light source, whatever the model returns.
     CustomOptional<float> DlssNrMaxRatio { 2.0f };

@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "DlssNr_Dx12_Internal.h"
+#include "DlssNr_Dx12_LeanBarriers.h"
 #include "DlssNr_GuideMatch_Dx12.h"
 #include <dlssnr/DlssNr_ReplayClock.h>
 #include <dlssnr/DlssNr_DriverInitGate.h>
@@ -264,10 +265,13 @@ ID3D12Resource* EnlargeEdit(DlssNr_Dx12& pass, ID3D12GraphicsCommandList* cmdLis
                                       f.depthHeight, f.motionBaseX, f.motionBaseY, f.motionWidth, f.motionHeight,
                                       e.depth, e.motion, f.workWidth, f.workHeight))
         {
-            Barrier(cmdList, e.depth, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            Barrier(cmdList, e.motion, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            DlssNr::Dx12Internal::BarrierBatch resampledRead(cmdList,
+                                                             Config::Instance()->DlssNrLeanBarriers.value_or_default());
+            resampledRead.Transition(e.depth, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                     D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            resampledRead.Transition(e.motion, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                     D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            resampledRead.Flush();
             depth = e.depth;
             motion = e.motion;
             resampled = true;
@@ -301,8 +305,12 @@ ID3D12Resource* EnlargeEdit(DlssNr_Dx12& pass, ID3D12GraphicsCommandList* cmdLis
         pass.DispatchPass(cmdList, carrier, f.proxy, f.answer, nullptr, nullptr, nullptr, e.carrier, nullptr) &&
         pass.DispatchPass(cmdList, unit, f.proxy, nullptr, nullptr, nullptr, nullptr, e.exposure, nullptr);
 
-    Barrier(cmdList, e.carrier, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    Barrier(cmdList, e.exposure, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    DlssNr::Dx12Internal::BarrierBatch carrierRead(cmdList, Config::Instance()->DlssNrLeanBarriers.value_or_default());
+    carrierRead.Transition(e.carrier, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                           D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    carrierRead.Transition(e.exposure, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                           D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    carrierRead.Flush();
 
     // The frame time handed to the enlargement model: recorded time under an offline replay (offline-replay-seam.md).
     const auto now = DlssNr::ReplayClock::Now();
@@ -324,15 +332,23 @@ ID3D12Resource* EnlargeEdit(DlssNr_Dx12& pass, ID3D12GraphicsCommandList* cmdLis
 
     const auto result = prepared ? e.feature.Evaluate(PrivateSrApi(), cmdList, sr) : NVSDK_NGX_Result_Fail;
 
-    Barrier(cmdList, e.carrier, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    Barrier(cmdList, e.exposure, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    DlssNr::Dx12Internal::BarrierBatch carrierRestore(cmdList,
+                                                      Config::Instance()->DlssNrLeanBarriers.value_or_default());
+    carrierRestore.Transition(e.carrier, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                              D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    carrierRestore.Transition(e.exposure, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                              D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    carrierRestore.Flush();
 
     if (resampled)
     {
-        Barrier(cmdList, e.depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        Barrier(cmdList, e.motion, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        DlssNr::Dx12Internal::BarrierBatch resampledRestore(cmdList,
+                                                            Config::Instance()->DlssNrLeanBarriers.value_or_default());
+        resampledRestore.Transition(e.depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        resampledRestore.Transition(e.motion, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        resampledRestore.Flush();
     }
 
     g_enlarge.lastHold = f.hold;

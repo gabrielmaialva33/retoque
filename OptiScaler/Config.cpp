@@ -646,6 +646,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrDetailStabilityBlend.set_from_config(readFloat("DlssNr", "DetailStabilityBlend"));
             DlssNrDetailStabilityHold.set_from_config(readBool("DlssNr", "DetailStabilityHold"));
             DlssNrSkipStandDown.set_from_config(readBool("DlssNr", "SkipStandDown"));
+            DlssNrLeanBarriers.set_from_config(readBool("DlssNr", "LeanBarriers"));
             UseGenericAppIdWithDlss.set_from_config(readBool("DLSS", "UseGenericAppIdWithDlss"));
 
             RenderPresetOverride.set_from_config(readBool("DLSS", "RenderPresetOverride"));
@@ -2190,6 +2191,7 @@ bool Config::SaveIni()
                      GetBoolValue(Instance()->DlssNrDetailStabilityHold.value_for_config()).c_str());
         ini.SetValue("DlssNr", "SkipStandDown",
                      GetBoolValue(Instance()->DlssNrSkipStandDown.value_for_config()).c_str());
+        ini.SetValue("DlssNr", "LeanBarriers", GetBoolValue(Instance()->DlssNrLeanBarriers.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetOverride",
                      GetBoolValue(Instance()->RenderPresetOverride.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetForAll",

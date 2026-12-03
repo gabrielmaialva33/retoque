@@ -779,6 +779,14 @@ DetailStabilityHold=auto
 ; true or false - Default (auto) is false
 SkipStandDown=auto
 
+; Batched resource barriers in the NR passes (docs/dlssnr/design/lean-barriers.md). On, adjacent D3D12 transition
+; barriers are issued as one ResourceBarrier call and adjacent Vulkan layout transitions as one vkCmdPipelineBarrier
+; call, with the same barriers, order and synchronisation stages; off (the default) records each barrier exactly as
+; before, byte-identical. The recording-side A/B arm for the wilsjo2 v0.10.2 barrier batching; it does not change what
+; the GPU is told to wait on, and no speed-up is claimed without in-game timing.
+; true or false - Default (auto) is false
+LeanBarriers=auto
+
 ; Compare the clean upscaler frame with the NR edit: 0 off, 1 side by side, 2 wipe.
 ; Both comparison modes keep working with the menu closed.
 ; 0 to 2 - Default (auto) is 0 (off)

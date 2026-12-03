@@ -817,6 +817,57 @@ void TransitionForeign(VkCommandBuffer cmd, VkImage image, VkImageSubresourceRan
                          nullptr, 1, &barrier);
 }
 
+// Merged layout transitions, behind [DlssNr] LeanBarriers (docs/dlssnr/design/lean-barriers.md).
+// Ported from wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass, NR v0.10.2 (commit fbe0009f, GPL-3.0), where
+// adjacent transitions were issued as one vkCmdPipelineBarrier call. The barriers, their order, stages
+// and access masks are exactly what the single Transition() calls would have recorded; only the number
+// of driver calls shrinks. Off (the default), each entry is recorded by Transition() as before.
+//
+// Entries must be adjacent in the command stream: the merged call is recorded where the last entry's
+// single call would have been. Every Transition() barrier uses ALL_COMMANDS stages and the same
+// read/write masks on both sides, so one call with the same ordered array is equivalent.
+struct TransitionBatchItem
+{
+    OwnedImage* image;
+    VkImageLayout to;
+};
+
+void TransitionBatch(VkCommandBuffer cmd, bool lean, std::initializer_list<TransitionBatchItem> items)
+{
+    if (!lean)
+    {
+        for (const auto& item : items)
+            Transition(cmd, *item.image, item.to);
+        return;
+    }
+
+    VkImageMemoryBarrier barriers[8] {};
+    uint32_t count = 0;
+    for (const auto& item : items)
+    {
+        OwnedImage& img = *item.image;
+        if (img.image == VK_NULL_HANDLE || img.layout == item.to)
+            continue;
+
+        VkImageMemoryBarrier& barrier = barriers[count++];
+        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout = img.layout;
+        barrier.newLayout = item.to;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = img.image;
+        barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+
+        img.layout = item.to;
+    }
+
+    if (count > 0)
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr,
+                             0, nullptr, count, barriers);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Bring-up
 // ---------------------------------------------------------------------------------------------
@@ -2556,8 +2607,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
 
     // The game's colour is read here and written at the end. Its layout on arrival is GENERAL, which
     // is what NGX requires of a resource it is handed, so it is left alone.
-    Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL);
-    Transition(cmdBuffer, g_vk.keep, VK_IMAGE_LAYOUT_GENERAL);
+    TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { &g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL }, { &g_vk.keep, VK_IMAGE_LAYOUT_GENERAL } });
 
     // Read in GENERAL, which is the layout it is actually in.
     //
@@ -2587,8 +2638,9 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         {
             // Both scalers were prepared before the generation was pinned and before the frame's first command.
 
-            Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            Transition(cmdBuffer, g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL);
+            TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                            { { &g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                              { &g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL } });
 
             VkImageInfo upin = ImageInfoOf(g_vk.proxy);
             VkImageInfo upout = ImageInfoOf(g_vk.proxySmall);
@@ -2613,8 +2665,9 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
             down.Width = workWidth;
             down.Height = workHeight;
 
-            Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            Transition(cmdBuffer, g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL);
+            TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                            { { &g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                              { &g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL } });
 
             if (!g_vk.pass->Dispatch(cmdBuffer, *composition, down, workWidth, workHeight, g_vk.proxy.view,
                                      VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_vk.proxySmall.view,
@@ -2806,8 +2859,9 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
 
     if (superDownBatch)
     {
-        Transition(cmdBuffer, g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        Transition(cmdBuffer, g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL);
+        TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                        { { &g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                          { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
 
         VkImageInfo dsin = ImageInfoOf(g_vk.output);
         VkImageInfo dsout = ImageInfoOf(g_vk.outputNative);
@@ -2819,9 +2873,10 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         }
     }
 
-    Transition(cmdBuffer, *resolveProxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmdBuffer, *resolveAnswer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmdBuffer, g_vk.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { resolveProxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { resolveAnswer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &g_vk.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
 
     if (!g_vk.pass->Dispatch(cmdBuffer, *composition, resolve, width, height, resolveProxy->view, resolveAnswer->view,
                              g_vk.keep.view, VK_NULL_HANDLE, colour->Resource.ImageViewInfo.ImageView, VK_NULL_HANDLE,
@@ -3579,8 +3634,8 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
             return false;
     }
 
-    Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL);
-    Transition(cmdBuffer, g_vk.keep, VK_IMAGE_LAYOUT_GENERAL);
+    TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { &g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL }, { &g_vk.keep, VK_IMAGE_LAYOUT_GENERAL } });
     if (!g_vk.pass->Dispatch(cmdBuffer, *composition, encode, width, height, colour->Resource.ImageViewInfo.ImageView,
                              VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_vk.proxy.view, g_vk.keep.view,
                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
@@ -3597,8 +3652,9 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
         if (workScale > 1.0f)
         {
 
-            Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            Transition(cmdBuffer, g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL);
+            TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                            { { &g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                              { &g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL } });
 
             VkImageInfo upin = ImageInfoOf(g_vk.proxy);
             VkImageInfo upout = ImageInfoOf(g_vk.proxySmall);
@@ -3623,8 +3679,9 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
             down.Width = workWidth;
             down.Height = workHeight;
 
-            Transition(cmdBuffer, g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            Transition(cmdBuffer, g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL);
+            TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                            { { &g_vk.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                              { &g_vk.proxySmall, VK_IMAGE_LAYOUT_GENERAL } });
 
             if (!g_vk.pass->Dispatch(cmdBuffer, *composition, down, workWidth, workHeight, g_vk.proxy.view,
                                      VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_vk.proxySmall.view,
@@ -3768,8 +3825,9 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
 
     if (superDownBatch)
     {
-        Transition(cmdBuffer, g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        Transition(cmdBuffer, g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL);
+        TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                        { { &g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                          { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
 
         VkImageInfo dsin = ImageInfoOf(g_vk.output);
         VkImageInfo dsout = ImageInfoOf(g_vk.outputNative);
@@ -3781,11 +3839,11 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
         }
     }
 
-    Transition(cmdBuffer, *resolveProxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmdBuffer, *resolveAnswer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmdBuffer, g_vk.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-    Transition(cmdBuffer, g_vk.preScratch, VK_IMAGE_LAYOUT_GENERAL);
+    TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { resolveProxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { resolveAnswer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &g_vk.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &g_vk.preScratch, VK_IMAGE_LAYOUT_GENERAL } });
     if (!g_vk.pass->Dispatch(cmdBuffer, *composition, resolve, width, height, resolveProxy->view, resolveAnswer->view,
                              g_vk.keep.view, VK_NULL_HANDLE, g_vk.preScratch.view, VK_NULL_HANDLE,
                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
@@ -5660,8 +5718,8 @@ bool VkPresentModel::Record(const VkPresentNrFrame& input)
     encode.ResidualLimit = DlssNr::ResidualLimitStops(cfg.DlssNrResidualLimit.value_or_default());
     encode.MinRatio = DlssNr::MinimumRatio(cfg.DlssNrMinRatio.value_or_default());
 
-    Transition(cmd, m.proxy, VK_IMAGE_LAYOUT_GENERAL);
-    Transition(cmd, m.keep, VK_IMAGE_LAYOUT_GENERAL);
+    TransitionBatch(cmd, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { &m.proxy, VK_IMAGE_LAYOUT_GENERAL }, { &m.keep, VK_IMAGE_LAYOUT_GENERAL } });
 
     ++m.dispatches;
     if (!m.pass->Dispatch(cmd, *composition, encode, m.width, m.height, frame.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
@@ -5677,8 +5735,9 @@ bool VkPresentModel::Record(const VkPresentNrFrame& input)
         down.Width = m.workWidth;
         down.Height = m.workHeight;
 
-        Transition(cmd, m.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        Transition(cmd, m.proxySmall, VK_IMAGE_LAYOUT_GENERAL);
+        TransitionBatch(
+            cmd, cfg.DlssNrLeanBarriers.value_or_default(),
+            { { &m.proxy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { &m.proxySmall, VK_IMAGE_LAYOUT_GENERAL } });
 
         ++m.dispatches;
         if (!m.pass->Dispatch(cmd, *composition, down, m.workWidth, m.workHeight, m.proxy.view, VK_NULL_HANDLE,
@@ -5749,9 +5808,10 @@ bool VkPresentModel::Record(const VkPresentNrFrame& input)
     DlssNrConstants resolve = encode;
     resolve.Mode = DlssNrMode_Resolve;
 
-    Transition(cmd, *modelInput, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmd, m.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Transition(cmd, m.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    TransitionBatch(cmd, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { modelInput, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &m.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &m.keep, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
 
     ++m.dispatches;
     if (!m.pass->Dispatch(cmd, *composition, resolve, m.width, m.height, modelInput->view, m.output.view, m.keep.view,

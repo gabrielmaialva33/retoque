@@ -6,6 +6,7 @@
 #include <dlssnr/DlssNr_Dx11Scene.h>
 
 #include "DlssNr_Dx12_Internal.h"
+#include "DlssNr_Dx12_LeanBarriers.h"
 
 #include <dlssnr/DlssNr.h>
 
@@ -2658,10 +2659,12 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
         if (guideChoice == DlssNr::GuideMatch::Guides::Matched)
         {
-            Barrier(cmdList, g_nr.depthMatched, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            Barrier(cmdList, g_nr.motionMatched, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            DlssNr::Dx12Internal::BarrierBatch matchedRead(cmdList, cfg.DlssNrLeanBarriers.value_or_default());
+            matchedRead.Transition(g_nr.depthMatched, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                   D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            matchedRead.Transition(g_nr.motionMatched, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                   D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            matchedRead.Flush();
 
             depthForModel = g_nr.depthMatched;
             motionForModel = g_nr.motionMatched;
@@ -2732,12 +2735,18 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
                 if (g_nr.heldColor != nullptr)
                 {
-                    Barrier(cmdList, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    Barrier(cmdList, g_nr.heldColor, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                            D3D12_RESOURCE_STATE_COPY_DEST);
+                    DlssNr::Dx12Internal::BarrierBatch holdOn(cmdList, cfg.DlssNrLeanBarriers.value_or_default());
+                    holdOn.Transition(target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    holdOn.Transition(g_nr.heldColor, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                      D3D12_RESOURCE_STATE_COPY_DEST);
+                    holdOn.Flush();
                     copyHeld(g_nr.heldColor, target);
-                    Barrier(cmdList, g_nr.heldColor, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    DlssNr::Dx12Internal::BarrierBatch holdOnDone(cmdList, cfg.DlssNrLeanBarriers.value_or_default());
+                    holdOnDone.Transition(g_nr.heldColor, D3D12_RESOURCE_STATE_COPY_DEST,
+                                          D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    holdOnDone.Transition(target, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    holdOnDone.Flush();
 
                     g_nr.heldActive = true;
                     g_nr.heldWidth = (unsigned int) td.Width;
@@ -2819,11 +2828,14 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                      g_nr.hdrCopy, originalInTarget);
     }
 
-    if (sourceIsTarget)
-        Barrier(cmdList, target, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     // The transitions double as the wait for the encode's writes.
-    Barrier(cmdList, g_nr.colorCopy, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    DlssNr::Dx12Internal::BarrierBatch postEncode(cmdList, cfg.DlssNrLeanBarriers.value_or_default());
+    if (sourceIsTarget)
+        postEncode.Transition(target, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                              D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    postEncode.Transition(g_nr.colorCopy, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    postEncode.Flush();
     RestoreResourceState colorRead { cmdList, g_nr.colorCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                                      D3D12_RESOURCE_STATE_UNORDERED_ACCESS };
     // Measure the buffer's scale from the copy the encode just kept -- untouched, so there is no path

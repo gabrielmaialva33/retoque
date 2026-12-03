@@ -213,3 +213,19 @@ void ParkNrResource(ID3D12Resource*& clone)
     clone = nullptr;
 }
 void Barrier(ID3D12GraphicsCommandList* cmd, ID3D12Resource*, int, int) { ++cmd->barriers; }
+// The real DlssNr_Dx12_LeanBarriers.h under the default config (LeanBarriers off) records each
+// transition through Barrier(); the batching logic itself is tests/nr-lean-barriers' subject.
+namespace DlssNr::Dx12Internal
+{
+struct BarrierBatch
+{
+    ID3D12GraphicsCommandList* cmd;
+    explicit BarrierBatch(ID3D12GraphicsCommandList* cmdList, bool) : cmd(cmdList) {}
+    void Transition(ID3D12Resource* res, int from, int to)
+    {
+        if (from != to)
+            Barrier(cmd, res, from, to);
+    }
+    void Flush() {}
+};
+} // namespace DlssNr::Dx12Internal
