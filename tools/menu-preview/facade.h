@@ -3,6 +3,7 @@
 #include <misc/Localization.h>
 #include <dlssnr/DlssNr_AdvisorRuntime.h>
 #include <dlssnr/DlssNr_AdvisorPolicy.h>
+#include <dlssnr/DlssNr_CostAlert.h>
 #include <dlssnr/DlssNr_PassSettings.h>
 #include <dlssnr/DlssNr_PassClamp.h>
 #include <dlssnr/DlssNr_Dejitter.h>

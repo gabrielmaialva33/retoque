@@ -950,6 +950,15 @@ class Config
     CustomOptional<int> FpsCycleShortcutKey { VK_NEXT };
     CustomOptional<bool> FpsOverlayHorizontal { false };
     CustomOptional<bool> FpsOverlayShowRatio { false };
+    // Extra hardware rows in the FPS overlay (Simple and above), off by default. Each hides itself when its sensor
+    // source is unavailable; under Proton a missing Windows sensor reads as no value rather than zeros.
+    CustomOptional<bool> FpsOverlayShowGpuTemp { false };
+    CustomOptional<bool> FpsOverlayShowGpuHotspot { false };
+    CustomOptional<bool> FpsOverlayShowGpuPower { false };
+    CustomOptional<bool> FpsOverlayShowGpuUsage { false };
+    CustomOptional<bool> FpsOverlayShowCpuTemp { false };
+    CustomOptional<bool> FpsOverlayShowCpuHotspot { false };
+    CustomOptional<bool> FpsOverlayShowCpuUsage { false };
     CustomOptional<bool> FpsOverlayCompactLabels { false };
     CustomOptional<bool> FpsOverlayHideAverages { false };
     CustomOptional<bool> FpsOverlayHideApi { false };

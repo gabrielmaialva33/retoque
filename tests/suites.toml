@@ -1459,3 +1459,19 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
 summary = "Streamline DisableOTA flag clearing in hkslInit runs before every return path (including DLSS-G feature stripping), exercised across all FGInput/FGOutput/flag combinations and GameConfigs volatile defaults, with seven runtime and seven source mutants."
+
+[overlay-sensor-parsers]
+path = "overlay-sensor-parsers"
+domain = "tooling"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "FPS overlay telemetry sensor parsers (retoque/menu/overlay_sensor_parsers.h): the HWiNFO64 and MSI Afterburner shared-memory parsers on good, cut short and hostile blocks under ASan/UBSan (named-GPU vs iGPU, hot spot by name, watts vs percents, bounded View reads, fields never matched across their boundary, implausible/NaN values rejected); source guards for stdlib-only and project registration. No Windows, no sensor, no GPU."
+
+[nr-cost-alert]
+path = "nr-cost-alert"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "The 'NR cannot keep up' notice's pure trigger rule (retoque/dlssnr/DlssNr_CostAlert.h): sustained cost above the frame budget triggers only after the full window, a bounded per-tick credit, no trigger on unknown/stale/non-finite data, hysteresis in the 0.9-1.0 budget band, once per session or until a settings (contract generation) change; source guards for stdlib-only, notice wording naming Working Scale/Cadence/Passes, project registration and the shell/panel wiring. No GPU, no timing collector."

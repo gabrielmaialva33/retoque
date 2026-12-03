@@ -1288,22 +1288,45 @@ struct OverlayIniKey
 
 // FPS overlay settings, in the Menu section. Codes refer to a key by its place here, so new keys go at the end.
 static const OverlayIniKey overlayIniKeys[] = {
-    { "OverlaysUseTheme", OverlayValueType::Bool },       { "FpsOverlayPos", OverlayValueType::Index },
-    { "FpsOverlayType", OverlayValueType::Index },        { "FpsOverlayHorizontal", OverlayValueType::Bool },
-    { "FpsOverlayShowRatio", OverlayValueType::Bool },    { "FpsOverlayCompactLabels", OverlayValueType::Bool },
-    { "FpsOverlayRows", OverlayValueType::Text },         { "FpsOverlayFpsRow", OverlayValueType::Index },
-    { "FpsOverlayRowSpacing", OverlayValueType::Float },  { "FpsOverlayUpdateInterval", OverlayValueType::Float },
-    { "FpsOverlayAlpha", OverlayValueType::Float },       { "FpsScale", OverlayValueType::Float },
-    { "FpsOverlayGraphHeight", OverlayValueType::Float }, { "FpsOverlayPosX", OverlayValueType::Float },
-    { "FpsOverlayPosY", OverlayValueType::Float },        { "FpsOverlayFont", OverlayValueType::Text },
-    { "FpsOverlayFontSize", OverlayValueType::Float },    { "FpsOverlayLetterSpacing", OverlayValueType::Float },
-    { "FpsOverlayLabelScale", OverlayValueType::Float },  { "FpsOverlayValueScale", OverlayValueType::Float },
-    { "FpsOverlayLabelColor", OverlayValueType::Color },  { "FpsOverlayValueColor", OverlayValueType::Color },
-    { "FpsOverlayGraphColor", OverlayValueType::Color },  { "FpsOverlayBGColor", OverlayValueType::Color },
-    { "FpsOverlayShadow", OverlayValueType::Index },      { "FpsOverlayShadowStrength", OverlayValueType::Float },
-    { "FpsOverlayShadowColor", OverlayValueType::Color }, { "FpsOverlayRounding", OverlayValueType::Float },
-    { "FpsOverlayHideAverages", OverlayValueType::Bool }, { "FpsOverlayHideApi", OverlayValueType::Bool },
+    { "OverlaysUseTheme", OverlayValueType::Bool },
+    { "FpsOverlayPos", OverlayValueType::Index },
+    { "FpsOverlayType", OverlayValueType::Index },
+    { "FpsOverlayHorizontal", OverlayValueType::Bool },
+    { "FpsOverlayShowRatio", OverlayValueType::Bool },
+    { "FpsOverlayCompactLabels", OverlayValueType::Bool },
+    { "FpsOverlayRows", OverlayValueType::Text },
+    { "FpsOverlayFpsRow", OverlayValueType::Index },
+    { "FpsOverlayRowSpacing", OverlayValueType::Float },
+    { "FpsOverlayUpdateInterval", OverlayValueType::Float },
+    { "FpsOverlayAlpha", OverlayValueType::Float },
+    { "FpsScale", OverlayValueType::Float },
+    { "FpsOverlayGraphHeight", OverlayValueType::Float },
+    { "FpsOverlayPosX", OverlayValueType::Float },
+    { "FpsOverlayPosY", OverlayValueType::Float },
+    { "FpsOverlayFont", OverlayValueType::Text },
+    { "FpsOverlayFontSize", OverlayValueType::Float },
+    { "FpsOverlayLetterSpacing", OverlayValueType::Float },
+    { "FpsOverlayLabelScale", OverlayValueType::Float },
+    { "FpsOverlayValueScale", OverlayValueType::Float },
+    { "FpsOverlayLabelColor", OverlayValueType::Color },
+    { "FpsOverlayValueColor", OverlayValueType::Color },
+    { "FpsOverlayGraphColor", OverlayValueType::Color },
+    { "FpsOverlayBGColor", OverlayValueType::Color },
+    { "FpsOverlayShadow", OverlayValueType::Index },
+    { "FpsOverlayShadowStrength", OverlayValueType::Float },
+    { "FpsOverlayShadowColor", OverlayValueType::Color },
+    { "FpsOverlayRounding", OverlayValueType::Float },
+    { "FpsOverlayHideAverages", OverlayValueType::Bool },
+    { "FpsOverlayHideApi", OverlayValueType::Bool },
     { "FpsOverlayHideUpscaler", OverlayValueType::Bool },
+    // Hardware rows, off by default. New keys stay at the end so existing codes keep their place.
+    { "FpsOverlayShowGpuTemp", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuHotspot", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuPower", OverlayValueType::Bool },
+    { "FpsOverlayShowGpuUsage", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuTemp", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuHotspot", OverlayValueType::Bool },
+    { "FpsOverlayShowCpuUsage", OverlayValueType::Bool },
 };
 
 void Config::ReadOverlaySettings(bool assign)
@@ -1333,6 +1356,13 @@ void Config::ReadOverlaySettings(bool assign)
           readIndex("FpsOverlayType", FpsOverlay_COUNT).transform([](uint32_t value) { return (FpsOverlay) value; }));
     apply(FpsOverlayHorizontal, readBool("Menu", "FpsOverlayHorizontal"));
     apply(FpsOverlayShowRatio, readBool("Menu", "FpsOverlayShowRatio"));
+    apply(FpsOverlayShowGpuTemp, readBool("Menu", "FpsOverlayShowGpuTemp"));
+    apply(FpsOverlayShowGpuHotspot, readBool("Menu", "FpsOverlayShowGpuHotspot"));
+    apply(FpsOverlayShowGpuPower, readBool("Menu", "FpsOverlayShowGpuPower"));
+    apply(FpsOverlayShowGpuUsage, readBool("Menu", "FpsOverlayShowGpuUsage"));
+    apply(FpsOverlayShowCpuTemp, readBool("Menu", "FpsOverlayShowCpuTemp"));
+    apply(FpsOverlayShowCpuHotspot, readBool("Menu", "FpsOverlayShowCpuHotspot"));
+    apply(FpsOverlayShowCpuUsage, readBool("Menu", "FpsOverlayShowCpuUsage"));
     apply(FpsOverlayCompactLabels, readBool("Menu", "FpsOverlayCompactLabels"));
     apply(FpsOverlayHideAverages, readBool("Menu", "FpsOverlayHideAverages"));
     apply(FpsOverlayHideApi, readBool("Menu", "FpsOverlayHideApi"));
@@ -1370,6 +1400,20 @@ void Config::WriteOverlaySettings()
     ini.SetValue("Menu", "FpsOverlayType", GetIntValue(FpsOverlayType.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHorizontal", GetBoolValue(FpsOverlayHorizontal.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayShowRatio", GetBoolValue(FpsOverlayShowRatio.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuTemp",
+                 GetBoolValue(FpsOverlayShowGpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuHotspot",
+                 GetBoolValue(FpsOverlayShowGpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuPower",
+                 GetBoolValue(FpsOverlayShowGpuPower.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuUsage",
+                 GetBoolValue(FpsOverlayShowGpuUsage.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuTemp",
+                 GetBoolValue(FpsOverlayShowCpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuHotspot",
+                 GetBoolValue(FpsOverlayShowCpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuUsage",
+                 GetBoolValue(FpsOverlayShowCpuUsage.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayCompactLabels", GetBoolValue(FpsOverlayCompactLabels.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideAverages", GetBoolValue(FpsOverlayHideAverages.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideApi", GetBoolValue(FpsOverlayHideApi.value_for_config()).c_str());

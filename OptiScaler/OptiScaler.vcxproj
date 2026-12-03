@@ -636,6 +636,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="menu\menu_common.h" />
     <ClInclude Include="..\retoque\menu\DlssgExternalTelemetry.h" />
     <ClInclude Include="..\retoque\menu\frame_telemetry_api.h" />
+    <ClInclude Include="..\retoque\menu\overlay_telemetry.h" />
+    <ClInclude Include="..\retoque\menu\overlay_sensor_parsers.h" />
     <ClInclude Include="plugins\PluginApi.h" />
     <ClInclude Include="..\plugin_sdk\optiscaler_plugin.h" />
     <ClInclude Include="menu\menu_dx11.h" />
@@ -1056,6 +1058,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\misc\Localization.h" />
     <ClInclude Include="..\retoque\misc\MenuFonts.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTiming.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_CostAlert.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTimingModel.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PresentCpuTiming.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Submission.h" />
@@ -1119,6 +1122,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\with_dx12\Dx11wDx12_Window.h" />
     <ClCompile Include="..\retoque\misc\Localization.cpp" />
     <ClCompile Include="..\retoque\misc\MenuFonts.cpp" />
+    <ClCompile Include="..\retoque\menu\overlay_telemetry.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_GpuTiming.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_Submission.cpp" />
     <ClCompile Include="..\retoque\dlssnr\DlssNr_PresentDepthDx12.cpp" />

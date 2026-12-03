@@ -8,6 +8,7 @@ Enable Neural Rendering	Neural Rendering を有効にする
 Apply the model	モデルを適用する
 Reset	リセット
 Retry	再試行
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	キーで切り替えられます。キー割り当ての「Neural Rendering」で設定してください。
 Off. The model stays loaded, so turning this back on is immediate.	オフ。モデルは読み込まれたままなので、再びオンにするとすぐに有効になります。
 Off for this session: %s.	このセッションではオフ: %s。

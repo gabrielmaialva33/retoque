@@ -8,6 +8,7 @@ Enable Neural Rendering	Activar Neural Rendering
 Apply the model	Aplicar el modelo
 Reset	Restablecer
 Retry	Reintentar
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	Se puede alternar con una tecla: asígnala en Atajos, "Neural Rendering".
 Off. The model stays loaded, so turning this back on is immediate.	Desactivado. El modelo sigue cargado, así que volver a activarlo es inmediato.
 Off for this session: %s.	Desactivado para esta sesión: %s.

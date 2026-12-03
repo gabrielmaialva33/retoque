@@ -8,6 +8,7 @@ Enable Neural Rendering	启用神经渲染
 Apply the model	应用模型
 Reset	重置
 Retry	重试
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	可用按键切换：在“快捷键”中绑定 "Neural Rendering"。
 Off. The model stays loaded, so turning this back on is immediate.	已关闭。模型仍保持加载，因此重新开启会立即生效。
 Off for this session: %s.	本次会话已关闭：%s。

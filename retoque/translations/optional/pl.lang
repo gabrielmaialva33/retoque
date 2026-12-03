@@ -8,6 +8,7 @@ Enable Neural Rendering	Włącz Neural Rendering
 Apply the model	Zastosuj model
 Reset	Zresetuj
 Retry	Ponów
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	Można przełączać klawiszem -- przypisz go w Skrótach, "Neural Rendering".
 Off. The model stays loaded, so turning this back on is immediate.	Wył. Model pozostaje załadowany, więc ponowne włączenie działa natychmiast.
 Off for this session: %s.	Wył. w tej sesji: %s.

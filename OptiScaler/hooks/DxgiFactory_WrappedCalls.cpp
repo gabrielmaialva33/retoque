@@ -1031,7 +1031,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForCoreWindow(IDXGIFactory2* rea
 
 HRESULT DxgiFactoryWrappedCalls::EnumAdapters(IDXGIFactory* realFactory, UINT Adapter, IDXGIAdapter** ppAdapter)
 {
-    if (State::Instance().skipDxgiLoadChecks)
+    if (State::Instance().SkipDxgiLoadChecks())
         return realFactory->EnumAdapters(Adapter, ppAdapter);
 
     HRESULT result = S_FALSE;
@@ -1090,7 +1090,7 @@ HRESULT DxgiFactoryWrappedCalls::EnumAdapters(IDXGIFactory* realFactory, UINT Ad
 
 HRESULT DxgiFactoryWrappedCalls::EnumAdapters1(IDXGIFactory1* realFactory, UINT Adapter, IDXGIAdapter1** ppAdapter)
 {
-    if (State::Instance().skipDxgiLoadChecks)
+    if (State::Instance().SkipDxgiLoadChecks())
         return realFactory->EnumAdapters1(Adapter, ppAdapter);
 
     HRESULT result = S_FALSE;

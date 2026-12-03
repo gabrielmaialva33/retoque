@@ -9,6 +9,7 @@
 
 #include "DlssNr.h"
 #include "DlssNr_Cadence.h"
+#include "DlssNr_CostAlert.h"
 #include "DlssNr_LightLimit.h"
 #include "DlssNr_PassClamp.h"
 #include "DlssNr_Dejitter.h"
@@ -883,6 +884,40 @@ void AdvisorMenuTick(Config* config, bool visible)
                               gate != AdvisorPolicy::Gate::TimingDisabled && gate != AdvisorPolicy::Gate::TimingSparse,
                               gate == AdvisorPolicy::Gate::Ready, hostRoute);
 }
+
+// The "NR cannot keep up" notice (DlssNr_CostAlert.h): one Rules instance per process, ticked every menu frame and
+// read only when the panel draws. Its trigger is built solely on GpuTiming's confirmed, fresh samples.
+static CostAlert::Rules gCostAlert;
+
+void CostAlertTick(Config* config, bool visible, double frameTimeMs, double baseFrameTimeMs, double nowMs)
+{
+    const auto& state = ::State::Instance();
+    const bool nativeVulkan =
+        IsRunningVk() || (state.api == API::Vulkan && (!state.currentFeature || !state.currentFeature->IsWithDx12()));
+    // Only when NR and GPU timing are both on, and the route has timing at all. Anything else is an unknown
+    // observation, which never triggers and resets the window.
+    const bool eligible = config->DlssNrEnabled.value_or_default() && !nativeVulkan &&
+                          !config->DlssNrUseProxy.value_or_default() &&
+                          config->GetDlssNrGpuTimingSettings().Enabled;
+
+    const auto sample = GpuTiming::GetSnapshot();
+    const double budget = baseFrameTimeMs > 0.0 ? baseFrameTimeMs : frameTimeMs;
+
+    CostAlert::Observation observation;
+    observation.nowMs = nowMs;
+    observation.generation = sample.valid ? sample.metadata.settingsGeneration : 0;
+    if (eligible && sample.valid && sample.sampleAgeMs <= CostAlert::Rules::kMaxSampleAgeMs && sample.totalMs > 0.0)
+    {
+        observation.costMs = sample.totalMs;
+        observation.frameBudgetMs = budget;
+        observation.fresh = true;
+    }
+    gCostAlert.Tick(observation);
+}
+
+bool CostAlertShown() { return gCostAlert.Shown(); }
+
+void CostAlertDismiss() { gCostAlert.Dismiss(); }
 
 // Temporary cost trials; all overrides live in AdvisorRuntime, never in Config.
 static void RenderAdvisor(Config* config, bool nativeVulkan)
@@ -1864,6 +1899,18 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
             ImGui::TextWrapped("%s", Localization::Tr(DlssNr::SlNativeNr::kMenuLine));
             ImGui::PopStyleColor();
+        }
+
+        // NR's confirmed GPU cost stayed above the frame budget (DlssNr_CostAlert.h, docs/dlssnr/design/nr-cost-alert.md).
+        // A statement plus a Dismiss button: one notice per session (or until the settings change), never a control
+        // that lowers anything on its own.
+        if (CostAlertShown())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+            ImGui::TextWrapped("%s", Localization::Tr(CostAlert::kNoticeText));
+            ImGui::PopStyleColor();
+            if (ImGui::SmallButton(Localization::Label("Dismiss###nrCostAlertDismiss")))
+                CostAlertDismiss();
         }
 
         // What the game profile set at start-up, so a key the ini does not show is not a mystery.

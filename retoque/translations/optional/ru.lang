@@ -8,6 +8,7 @@ Enable Neural Rendering	Включить Neural Rendering
 Apply the model	Применить модель
 Reset	Сбросить
 Retry	Повторить
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	Можно переключать клавишей: назначьте "Neural Rendering" в разделе "Горячие клавиши".
 Off. The model stays loaded, so turning this back on is immediate.	Выключено. Модель остается загруженной, поэтому повторное включение происходит мгновенно.
 Off for this session: %s.	Выключено для этого сеанса: %s.

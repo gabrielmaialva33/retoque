@@ -8,6 +8,7 @@ Enable Neural Rendering	뉴럴 렌더링 활성화
 Apply the model	모델 적용
 Reset	초기화
 Retry	다시 시도
+Dismiss	Dismiss
 Can be toggled with a key -- bind it under Keybinds, "Neural Rendering".	키로 전환할 수 있습니다 -- 단축키에서 "Neural Rendering"에 키를 지정하세요.
 Off. The model stays loaded, so turning this back on is immediate.	꺼짐. 모델은 로드된 상태로 유지되므로 다시 켜면 즉시 적용됩니다.
 Off for this session: %s.	이 세션에서 꺼짐: %s.
