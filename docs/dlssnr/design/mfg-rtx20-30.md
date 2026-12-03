@@ -785,3 +785,13 @@ remains the sole multiplier control; no RTX 20/30 loader or unified hardware swi
 Evidence: [host policies](../../../tests/mfg-wrapper-preset/README.md) exercise synthetic
 reload/section/ceiling and preset-answer cases. Pending: MSVC DLL build, real module load/unload,
 Proton/game/GPU behavior and native Windows validation. No runtime qualification is implied.
+
+## External observation: NGX OTA can replace the provider (2026-12-03)
+
+dashdogy/RTX40MFG-Unlock v1.7.3 (`7539537`, MIT) now sets Streamline's `eAllowOTA` on RTX 30/20 when a
+title ships no usable `nvngx_dlssg.dll`, so NGX maps its newest signed provider instead. This is the
+opposite of Retoque's `DisableOTA` with DLSS-G (`6df2626a`), recorded here as a caveat, not a shared bug:
+whenever OTA is allowed, by that tool, the NVIDIA App or the game, the provider NGX maps may not be the
+build a patch or a field record was made against, so a result names the provider version it actually
+loaded (the unlock already logs the mapped image). Read in their release notes and
+`streamline_ota_policy.h`; nothing measured here.
