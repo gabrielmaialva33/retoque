@@ -687,10 +687,15 @@ static void Names(const fs::path& out)
     CHECK(FileName(stem, Part::Original, IF::FileKind::Png8) == stem + ".original.png");
     CHECK(FileName(stem, Part::Processed, IF::FileKind::Pfm) == stem + ".processed.pfm");
     CHECK(FileName(stem, Part::Sidecar, IF::FileKind::Png16) == stem + ".json");
+    CHECK(FileName(stem, Part::OriginalPreview, IF::FileKind::Pfm) == stem + ".original.preview.png");
+    CHECK(FileName(stem, Part::ProcessedPreview, IF::FileKind::Pfm) == stem + ".processed.preview.png");
 
     std::string parsed;
     CHECK(ParseName(stem + ".original.png", &parsed) && parsed == stem);
     CHECK(ParseName(stem + ".processed.pfm.tmp", &parsed) && parsed == stem);
+    CHECK(ParseName(stem + ".original.preview.png", &parsed) && parsed == stem);
+    CHECK(ParseName(stem + ".processed.preview.png.tmp", &parsed) && parsed == stem);
+    CHECK(!ParseName(stem + ".preview.png") && !ParseName(stem + ".original.preview.jpg"));
     CHECK(ParseName("20261013-123456-a.b-c_d-1234.json", &parsed) && parsed == "20261013-123456-a.b-c_d-1234");
     for (const char* foreign :
          { "notes.txt", "20261013-123456-Game-007.png", "20261013-123456-Game-07.json", "2026101-123456-Game-007.json",
@@ -873,9 +878,14 @@ static void Folders(const fs::path& out)
         for (const Part part : { Part::Original, Part::Processed, Part::Sidecar })
             std::ofstream(rot / FileName(stem, part, IF::FileKind::Png8)) << "x";
     }
+    // made[1] is a PFM pair with its two previews: they go with it.
+    for (const Part part : { Part::OriginalPreview, Part::ProcessedPreview })
+        std::ofstream(rot / FileName(made[1], part, IF::FileKind::Pfm)) << "x";
     std::ofstream(rot / "notes.txt") << "x";
     std::ofstream(rot / "20261015-000000-G\xc3\xa4me-001.json") << "x";
-    CHECK(RotateFolder(rot, 2, made[0]) == 6); // made[1] and made[2], three files each
+    CHECK(RotateFolder(rot, 2, made[0]) == 8); // made[1] (five files) and made[2] (three)
+    CHECK(!fs::exists(rot / (made[1] + ".original.preview.png")) &&
+          !fs::exists(rot / (made[1] + ".processed.preview.png")));
     CHECK(fs::exists(rot / (made[0] + ".json")) && fs::exists(rot / (made[3] + ".json")) &&
           !fs::exists(rot / (made[1] + ".json")) && !fs::exists(rot / (made[2] + ".original.png")));
     CHECK(fs::exists(rot / "notes.txt") && fs::exists(rot / "20261015-000000-G\xc3\xa4me-001.json"));
@@ -1039,6 +1049,9 @@ static void RecordExact(const fs::path& out)
     WriteRecordInputs hdrWrite = write;
     hdrWrite.pfm = true;
     hdrWrite.means[1].Add(std::numeric_limits<float>::infinity());
+    hdrWrite.previews[0] = "x.original.preview.png";
+    hdrWrite.previews[1] = "x.processed.preview.png";
+    hdrWrite.previewExposure = 2.5f;
     Record h;
     FillFrameRecord(h, hdr);
     FillWriteRecord(h, hdrWrite);
@@ -1084,8 +1097,19 @@ static void RecordExact(const fs::path& out)
                                                     "seq",
                                                     "original_file",
                                                     "processed_file",
-                                                    "sidecar" };
+                                                    "sidecar",
+                                                    "preview_original_file",
+                                                    "preview_processed_file",
+                                                    "preview_exposure",
+                                                    "preview_tonemap" };
     CHECK(keys == expectedKeys);
+    CHECK(*h.Find("preview_original_file") == "x.original.preview.png" && *h.Find("preview_exposure") == "2.5" &&
+          *h.Find("preview_tonemap") == IF::kPreviewTonemap);
+    // An SDR pair has no preview keys.
+    Record sdr;
+    FillFrameRecord(sdr, frame);
+    FillWriteRecord(sdr, write);
+    CHECK(sdr.Find("preview_exposure") == nullptr && sdr.Find("preview_original_file") == nullptr);
 
     // Numbers are written as std::format("{:.6g}") wrote them before the builders existed, digit for digit, NaN and
     // infinities included.
@@ -1358,12 +1382,69 @@ static void ImageCase(const fs::path& out, std::ofstream& manifest, const Case& 
     std::ofstream(out / (c.name + ".src"), std::ios::binary)
         .write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
 
+    if (plan.kind == IF::FileKind::Pfm)
+    {
+        // The tone-mapped preview beside the PFM, checked pixel by pixel by run.py against its own curve.
+        const float exposure = IF::PreviewExposure(rows, plan);
+        CHECK(exposure >= IF::kPreviewMinExposure && exposure <= IF::kPreviewMaxExposure);
+        std::FILE* pf = std::fopen((out / (c.name + ".preview.png")).string().c_str(), "wb");
+        CHECK(pf != nullptr);
+        auto previewSink = [pf](const uint8_t* d, size_t n) { return std::fwrite(d, 1, n, pf) == n; };
+        CHECK(IF::WritePreview(previewSink, rows, plan, exposure, kTextKeyword, text));
+        CHECK(std::fclose(pf) == 0);
+        std::ofstream(out / "previews.txt", std::ios::app)
+            << c.name << ' ' << std::to_string(exposure) << ' ' << std::bit_cast<uint32_t>(exposure) << '\n';
+    }
+    else
+    {
+        // No preview for a surface that is already a PNG.
+        auto none = [](const uint8_t*, size_t) { return true; };
+        CHECK(!IF::WritePreview(none, rows, plan, 1.0f, kTextKeyword, text));
+        CHECK(IF::PreviewExposure(rows, plan) == 1.0f);
+    }
+
     const IF::Mean mean = IF::MeanOf(rows, plan);
     char line[512];
     std::snprintf(line, sizeof(line), "%s %s %u %u %u %u %u %s %d %.17g %llu\n", c.name.c_str(), fileName.c_str(),
                   c.format, c.width, c.height, pitch, offset, IF::FileKindName(plan.kind), plan.srgb ? 1 : 0,
                   mean.Value(), static_cast<unsigned long long>(mean.nonFinite));
     manifest << line;
+}
+
+static void PreviewRules()
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    // Not finite, or negative: black, decided on the bits.
+    for (const float bad : { nan, -nan, inf, -inf, -1.0f, -0.0f })
+        CHECK(IF::PreviewCode(bad, 1.0f) == 0);
+    CHECK(IF::PreviewCode(0.0f, 4.0f) == 0);
+    CHECK(IF::PreviewCode(1.0e6f, 1.0f) == 255);
+    // Monotonic in value and in exposure.
+    uint8_t last = 0;
+    for (float v = 0.0f; v < 32.0f; v += 0.01f)
+    {
+        const uint8_t code = IF::PreviewCode(v, 1.0f);
+        CHECK(code >= last);
+        last = code;
+    }
+    CHECK(IF::PreviewCode(0.1f, 2.0f) > IF::PreviewCode(0.1f, 1.0f));
+
+    // Exposure: middle grey stays put, nothing finite gives 1, and the clamps hold.
+    const auto exposureOf = [](float value)
+    {
+        const float px[4] = { value, value, value, 1.0f };
+        std::vector<uint8_t> buffer(256);
+        std::memcpy(buffer.data(), px, sizeof(px));
+        const IF::Plan plan = IF::PlanFor(IF::Dxgi::R32G32B32A32_FLOAT, true);
+        const IF::Rows rows { buffer.data(), 0, 256, 1, 1, buffer.size() };
+        return IF::PreviewExposure(rows, plan);
+    };
+    CHECK(std::fabs(exposureOf(0.18f) * (0.18f + IF::kPreviewLogFloor) - 0.18f) < 1.0e-5f);
+    CHECK(exposureOf(nan) == 1.0f && exposureOf(inf) == 1.0f);
+    CHECK(exposureOf(0.0f) == IF::kPreviewMaxExposure);
+    CHECK(exposureOf(1.0e6f) == IF::kPreviewMinExposure);
+    ++g_cases;
 }
 
 static void Images(const fs::path& out)
@@ -1415,6 +1496,7 @@ int main(int argc, char** argv)
     Provenance(out);
     RecordExact(out);
     Conversions(out);
+    PreviewRules();
     Images(out);
 
     std::printf("nr-capture: %d C++ case groups passed\n", g_cases);

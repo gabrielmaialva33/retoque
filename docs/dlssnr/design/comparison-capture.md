@@ -307,7 +307,8 @@ as good as public too.
   the game's directory in the prefix; the log says "retoque-captures beside OptiScaler" and the file names,
   never a path, and the menu shows the file stem only.
 - Names: `<yyyymmdd-hhmmss>-<exe>-<seq>.original.png` (`.pfm`), `<same stem>.processed.png`, `<same
-  stem>.json`. A pair shares a stem; a sort by name keeps pairs together.
+  stem>.json`. A pair shares a stem; a sort by name keeps pairs together. A PFM pair also has
+  `<same stem>.original.preview.png` and `.processed.preview.png` (section 12).
 - A cap of **64 pairs**. Once a new pair has been written, if more than 64 stems match exactly this pattern,
   the oldest *pairs* by name are deleted, never the one just written. Files that do not match the pattern are
   never touched (v1 deleted them before the write; section 10.1 says why that moved). The cap is a
@@ -663,6 +664,32 @@ non-monotonic backend that revokes `Ready` during hand-off; this is not a normal
 `tests/nr-capture` covers completion → replay before Reset → completion → retirement, no earlier hand-off,
 writer refusal, shutdown, both give-up cases and session lockout. Its runner compiles and individually rejects
 mutants that hand off on `Completed` again or release retained references before `Ready`.
+
+## 12. Tone-mapped previews beside a PFM pair (2026-12-03)
+
+Decision 4 of section 1 ("no tone-mapped preview in the first version") is lifted. A linear HDR pair -- Witcher 3
+after Ray Reconstruction is one, `R16G16B16A16_FLOAT` before the game's tonemapper -- is still written as two PFMs,
+the measurement. Almost no image viewer opens a PFM, so the player had to convert each pair by hand. The writer
+now also writes, for each PFM, an 8-bit sRGB PNG to look at:
+
+- `<stem>.original.preview.png` and `<stem>.processed.preview.png`, uncompressed like every PNG here, carrying
+  the record in their `tEXt` chunk.
+- One exposure for both, from the **original**: middle grey (0.18) over its log-average Rec. 709 luminance,
+  clamped to 1/256..256, so the two compare like for like. Pixels with a NaN or an infinity are left out of the
+  average; negative values count as zero. Each value is scaled, tone-mapped with the fitted ACES curve
+  (Narkowicz 2015), sRGB-encoded and quantised; NaN, infinities and negatives become 0.
+- The sidecar gains `preview_original_file`, `preview_processed_file`, `preview_exposure` and `preview_tonemap`
+  (PFM pairs only).
+- The previews are part of the pair: written after the PFMs and before the sidecar, removed with the rest on any
+  failure, and counted under the same stem by the 64-pair cap (a pair at 3440x1440 is now about 150 MB).
+- It is an **auto-exposed look at scene-referred data**, not the picture on screen: the game's tonemapper and
+  grading run after this surface. Measurements (`tools/nr_ab_compare.py`, the app's before/after view) keep
+  reading the PFMs through the sidecar, which still names them as `original_file` / `processed_file`.
+
+Code: `ImageFile::PreviewExposure` / `WritePreview` (`retoque/dlssnr/DlssNr_ImageFile.h`), `WritePair`
+(`DlssNr_PairCapture.cpp`). `tests/nr-capture` checks names, rotation, the record keys, the scalar rules, and every
+preview code of every float fixture against a float32 re-implementation of the curve in Python (within one code).
+Not yet run in a game.
 
 ## Native Vulkan extension (2026-11-04)
 

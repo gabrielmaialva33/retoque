@@ -233,6 +233,66 @@ def check_image(out, line):
     return None
 
 
+def preview_linear(bits):
+    if (bits & 0x7F800000) == 0x7F800000 or bits & 0x80000000:
+        return 0.0
+    return bits_to_float(bits)
+
+
+def preview_code(bits, exposure):
+    x = f32(preview_linear(bits) * exposure)
+    v = f32(f32(x * f32(f32(2.51 * x) + 0.03)) / f32(f32(x * f32(f32(2.43 * x) + 0.59)) + 0.14))
+    v = min(max(v, 0.0), 1.0)
+    e = f32(12.92 * v) if v <= f32(0.0031308) else f32(f32(1.055 * f32(math.pow(v, f32(1.0 / 2.4)))) - 0.055)
+    return quantise8(f32_bits(e))
+
+
+def check_preview(out, entry, manifest):
+    name, _, exposure_bits = entry.split()
+    exposure = bits_to_float(int(exposure_bits))
+    _, _, fmt, width, height, pitch, offset, *_ = manifest[name].split()
+    fmt, width, height, pitch, offset = int(fmt), int(width), int(height), int(pitch), int(offset)
+    source = SOURCES[fmt]
+    src = (out / f'{name}.src').read_bytes()
+    bpp = BPP[source]
+    values = []
+    for y in range(height):
+        row = src[offset + y * pitch:offset + y * pitch + width * bpp]
+        values.append([b for x in range(width) for b in pixel_float_bits(source, row[x * bpp:(x + 1) * bpp])])
+
+    # Exposure: middle grey over the log-average Rec. 709 luminance of the finite, non-negative values, clamped.
+    logs = []
+    for row in values:
+        for i in range(0, len(row), 3):
+            if any((bits & 0x7F800000) == 0x7F800000 for bits in row[i:i + 3]):
+                continue  # a pixel with a NaN or an infinity is left out of the average
+            r, g, b = (f32(preview_linear(bits)) for bits in row[i:i + 3])
+            lum = f32(f32(f32(0.2126 * r) + f32(0.7152 * g)) + f32(0.0722 * b))
+            logs.append(math.log(lum + f32(1.0e-4)))
+    expected = 1.0
+    if logs:
+        key = math.exp(sum(logs) / len(logs))
+        expected = min(max(0.18 / max(key, f32(1.0e-4)), 1.0 / 256.0), 256.0)
+    if not math.isclose(exposure, expected, rel_tol=1e-5):
+        raise AssertionError(f'{name}: preview exposure {exposure} against {expected}')
+
+    png = read_png(out / f'{name}.preview.png')
+    if (png['width'], png['height'], png['depth']) != (width, height, 8) or b'sRGB' not in png['kinds']:
+        raise AssertionError(f'{name}: preview IHDR {png["width"]}x{png["height"]}x{png["depth"]} or no sRGB chunk')
+    if png['text'] != {'Retoque.Provenance': f'record=fixture;case={name}'}:
+        raise AssertionError(f'{name}: preview tEXt {png["text"]}')
+    off_by_one = 0
+    for y in range(height):
+        got = png['rows'][y]
+        for i, bits in enumerate(values[y]):
+            want = preview_code(bits, exposure)
+            if abs(got[i] - want) > 1:
+                raise AssertionError(f'{name}: preview row {y} value {i}: {got[i]} against {want}')
+            off_by_one += got[i] != want
+    if off_by_one * 100 > width * height * 3:
+        raise AssertionError(f'{name}: {off_by_one} preview codes are one off')
+
+
 def privacy_patterns():
     # The suite's own list, so a pattern added there applies here too.
     source = (root / 'tests/repo-privacy/run.py').read_text()
@@ -272,6 +332,18 @@ with tempfile.TemporaryDirectory(prefix='nr-capture-') as temp:
             png = check_image(out, line)
             if png is not None:
                 pngs[line.split()[0]] = png
+        except AssertionError as error:
+            fail(str(error))
+
+    # The tone-mapped previews beside every PFM: same size, an sRGB chunk and the record, the exposure the sources
+    # give, and every code within one of the curve computed here (float32 at each step; powf may differ by an ulp).
+    previews = (out / 'previews.txt').read_text().splitlines() if (out / 'previews.txt').exists() else []
+    pfm_cases = [line.split()[0] for line in images if line.split()[7] == 'pfm']
+    if sorted(line.split()[0] for line in previews) != sorted(pfm_cases):
+        fail(f'previews written for {[l.split()[0] for l in previews]}, PFM cases are {pfm_cases}')
+    for entry in previews:
+        try:
+            check_preview(out, entry, {l.split()[0]: l for l in images})
         except AssertionError as error:
             fail(str(error))
 

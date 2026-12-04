@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -848,6 +849,106 @@ bool WriteImage(Sink& sink, const Rows& rows, const Plan& plan, std::string_view
         const bool converted = sixteen ? ToRgb16(plan.source, rows.Row(y), rows.width, row.data())
                                        : ToRgb8(plan.source, rows.Row(y), rows.width, row.data());
         if (!converted || !png.Row(row.data()))
+            return false;
+    }
+    return png.End();
+}
+
+// --- Tone-mapped preview of a linear HDR surface ---------------------------------------------------------------
+//
+// A PFM is the measurement; almost no image viewer opens it. Beside each PFM the capture also writes an 8-bit sRGB
+// PNG to look at: the linear values scaled by one exposure, tone-mapped with the fitted ACES curve (Narkowicz 2015)
+// and encoded with the sRGB transfer. Both images of a pair share the exposure, taken from the original, so the
+// two previews compare like for like. It is an auto-exposed look at scene-referred data -- the game's own tonemapper
+// and grading run after this surface -- never the picture on screen; the PFM stays the reference.
+
+inline constexpr const char* kPreviewTonemap =
+    "aces-fitted, srgb, exposure puts the original log-average luminance at 0.18";
+inline constexpr float kPreviewKey = 0.18f; // middle grey
+inline constexpr float kPreviewMinExposure = 1.0f / 256.0f;
+inline constexpr float kPreviewMaxExposure = 256.0f;
+inline constexpr float kPreviewLogFloor = 1.0e-4f; // keeps black pixels from sending the log-average to zero
+
+// 0 for NaN, infinities and anything negative, decided on the bits (/fp:fast); the value otherwise.
+inline float PreviewLinear(float value)
+{
+    const uint32_t bits = std::bit_cast<uint32_t>(value);
+    if ((bits & 0x7F800000u) == 0x7F800000u || (bits & 0x80000000u) != 0)
+        return 0.0f;
+    return value;
+}
+
+// The exposure that puts the surface's log-average luminance (Rec. 709 weights) at middle grey, clamped. Pixels with a
+// channel that is not finite are skipped. 1 when the plan is not a float surface or no pixel is finite.
+inline float PreviewExposure(const Rows& rows, const Plan& plan)
+{
+    if (plan.kind != FileKind::Pfm || !rows.Fits(plan.source))
+        return 1.0f;
+
+    double sumLog = 0.0;
+    uint64_t count = 0;
+    std::vector<float> row(static_cast<size_t>(rows.width) * 3);
+    for (uint32_t y = 0; y < rows.height; ++y)
+    {
+        if (!ToRgbF32(plan.source, rows.Row(y), rows.width, row.data()))
+            return 1.0f;
+        for (uint32_t x = 0; x < rows.width; ++x)
+        {
+            const float* px = row.data() + static_cast<size_t>(x) * 3;
+            // A pixel with a NaN or an infinity says nothing about the scene's brightness: it is left out, not
+            // counted as black (negative values are, as zero).
+            if (!FiniteBits(px[0]) || !FiniteBits(px[1]) || !FiniteBits(px[2]))
+                continue;
+            const float luminance =
+                0.2126f * PreviewLinear(px[0]) + 0.7152f * PreviewLinear(px[1]) + 0.0722f * PreviewLinear(px[2]);
+            sumLog += std::log(static_cast<double>(luminance) + kPreviewLogFloor);
+            ++count;
+        }
+    }
+    if (count == 0)
+        return 1.0f;
+
+    const double key = std::exp(sumLog / static_cast<double>(count));
+    const double exposure = static_cast<double>(kPreviewKey) / std::max(key, static_cast<double>(kPreviewLogFloor));
+    return static_cast<float>(
+        std::clamp(exposure, static_cast<double>(kPreviewMinExposure), static_cast<double>(kPreviewMaxExposure)));
+}
+
+inline float AcesFitted(float x)
+{
+    const float v = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+inline float SrgbEncode(float x) { return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
+
+// One linear channel to its preview code.
+inline uint8_t PreviewCode(float linear, float exposure)
+{
+    return Quantise8(SrgbEncode(AcesFitted(PreviewLinear(linear) * exposure)));
+}
+
+// The preview PNG of one float surface, into sink, carrying text in its tEXt chunk like the other PNGs. False on a
+// sink failure, a plan that is not a PFM, or rows that do not fit their buffer.
+template <class Sink>
+bool WritePreview(Sink& sink, const Rows& rows, const Plan& plan, float exposure, std::string_view keyword,
+                  std::string_view text)
+{
+    if (plan.kind != FileKind::Pfm || !rows.Fits(plan.source))
+        return false;
+
+    PngStream<Sink> png(sink);
+    if (!png.Begin(rows.width, rows.height, 8, true, keyword, text))
+        return false;
+    std::vector<float> linear(static_cast<size_t>(rows.width) * 3);
+    std::vector<uint8_t> row(png.RowBytes());
+    for (uint32_t y = 0; y < rows.height; ++y)
+    {
+        if (!ToRgbF32(plan.source, rows.Row(y), rows.width, linear.data()))
+            return false;
+        for (size_t i = 0; i < linear.size(); ++i)
+            row[i] = PreviewCode(linear[i], exposure);
+        if (!png.Row(row.data()))
             return false;
     }
     return png.End();
