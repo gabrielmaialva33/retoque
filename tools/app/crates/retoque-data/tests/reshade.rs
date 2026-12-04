@@ -158,7 +158,7 @@ fn injected_provider_rejects_hash_mismatch_and_oversize_before_publication() {
     struct Bad(bool);
     impl retoque_data::sm86::Fetcher for Bad {
         fn get(&self, url: &str, limit: u64, _: &mut dyn FnMut(u64)) -> std::io::Result<Vec<u8>> {
-            assert_eq!(url, URL);
+            assert!(url == MIRROR_URL || url == URL);
             assert_eq!(limit, SETUP_SIZE);
             Ok(vec![0; SETUP_SIZE as usize + usize::from(self.0)])
         }
@@ -168,4 +168,22 @@ fn injected_provider_rejects_hash_mismatch_and_oversize_before_publication() {
         assert!(download(t.path(), true, &Bad(oversized), &mut |_| {}).is_err());
         assert!(!t.path().join("reshade").exists());
     }
+}
+#[test]
+fn mirror_is_tried_first_and_a_bad_mirror_copy_falls_back_to_reshade_me() {
+    struct Order(std::cell::RefCell<Vec<String>>);
+    impl retoque_data::sm86::Fetcher for Order {
+        fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> std::io::Result<Vec<u8>> {
+            self.0.borrow_mut().push(url.to_owned());
+            Ok(b"not the pinned installer".to_vec())
+        }
+    }
+    let t = tempfile::tempdir().unwrap();
+    let fetcher = Order(Default::default());
+    assert!(download(t.path(), true, &fetcher, &mut |_| {}).is_err());
+    assert_eq!(*fetcher.0.borrow(), [MIRROR_URL, URL]);
+    assert_eq!(
+        MIRROR_URL,
+        retoque_data::mirror::asset_url("reshade-6.8.0", URL.rsplit('/').next().unwrap())
+    );
 }

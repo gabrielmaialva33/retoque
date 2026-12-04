@@ -1,4 +1,5 @@
-//! The only sm86 network source is the upstream GitHub release. No game-folder access here.
+//! sm86 network sources: Retoque's mirror (`mirror::REPO`, catalog-pinned version and SHA-256) first, then the
+//! upstream GitHub release. No game-folder access here.
 //! Callers must obtain consent before calling `latest`/`download`; tests inject a Fetcher.
 use crate::components::{self, Component, ComponentCatalog, HeldDir, open_regular};
 use cap_fs_ext::DirExt;
@@ -16,6 +17,13 @@ pub const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 8192;
 const ASSET_PREFIX: &str = "https://github.com/sdli1995/dlssg_for_sm86/releases/download/";
+/// The mirror's catalog naming the sm86 release Retoque offers.
+pub fn mirror_catalog_url() -> String {
+    crate::mirror::asset_url(crate::mirror::CATALOG_TAG, "components.json")
+}
+fn mirror_asset_url(version: &str, asset: &str) -> String {
+    crate::mirror::asset_url(&format!("sm86-{}", version.strip_prefix('v').unwrap_or(version)), asset)
+}
 fn invalid(s: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, s)
 }
@@ -49,7 +57,8 @@ impl Release {
         let number = self.version.strip_prefix('v').unwrap_or(&self.version);
         if !version_ok(&self.version)
             || self.asset != format!("dlssg-release-{number}-x64.zip")
-            || self.url != format!("{ASSET_PREFIX}{}/{}", self.version, self.asset)
+            || (self.url != format!("{ASSET_PREFIX}{}/{}", self.version, self.asset)
+                && self.url != mirror_asset_url(&self.version, &self.asset))
             || self.size == 0
             || self.size > MAX_DOWNLOAD
             || self.published_at.len() > 40
@@ -87,8 +96,13 @@ fn allowed_url(value: &str, redirected_asset: bool) -> bool {
     {
         return false;
     }
-    if value == LATEST {
+    if value == LATEST || value == mirror_catalog_url() {
         return true;
+    }
+    if let Some((tag, asset)) = crate::mirror::split_asset_url(value) {
+        return tag
+            .strip_prefix("sm86-")
+            .is_some_and(|v| version_ok(v) && asset == format!("dlssg-release-{v}-x64.zip"));
     }
     if u.host() == Some("github.com")
         && value.starts_with(ASSET_PREFIX)
@@ -113,14 +127,54 @@ impl Fetcher for GithubFetcher {
         if !allowed_url(url, false) {
             return Err(invalid("non-official sm86 URL"));
         }
-        let asset = url.starts_with(ASSET_PREFIX);
+        let asset = url.starts_with(ASSET_PREFIX) || url.starts_with(crate::mirror::ASSET_PREFIX);
         crate::fetch::get(url, limit, progress, |next, redirect| {
             (!redirect || asset) && allowed_url(next, asset && redirect)
         })
     }
 }
 
+/// The release Retoque offers: the mirror catalog's pinned version, else upstream's latest release.
 pub fn latest(fetcher: &dyn Fetcher) -> io::Result<Release> {
+    mirror_latest(fetcher).or_else(|_| upstream_latest(fetcher))
+}
+
+fn mirror_latest(fetcher: &dyn Fetcher) -> io::Result<Release> {
+    let bytes = fetcher.get(&mirror_catalog_url(), 1024 * 1024, &mut |_| {})?;
+    if bytes.len() > 1024 * 1024 {
+        return Err(invalid("mirror catalog exceeds size limit"));
+    }
+    #[derive(Deserialize)]
+    struct Catalog {
+        schema: u32,
+        sm86: Entry,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        version: String,
+        published_at: String,
+        asset: String,
+        size: u64,
+        sha256: String,
+    }
+    let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid mirror catalog"))?;
+    if catalog.schema != 1 || !hash_ok(&catalog.sm86.sha256) {
+        return Err(invalid("invalid mirror catalog"));
+    }
+    let e = catalog.sm86;
+    let release = Release {
+        url: mirror_asset_url(&e.version, &e.asset),
+        version: e.version,
+        published_at: e.published_at,
+        asset: e.asset,
+        size: e.size,
+        digest: Some(e.sha256.to_ascii_lowercase()),
+    };
+    release.validate()?;
+    Ok(release)
+}
+
+fn upstream_latest(fetcher: &dyn Fetcher) -> io::Result<Release> {
     let bytes = fetcher.get(LATEST, 1024 * 1024, &mut |_| {})?;
     if bytes.len() > 1024 * 1024 {
         return Err(invalid("release metadata exceeds size limit"));
@@ -562,6 +616,9 @@ mod tests {
     }
     impl Fetcher for Fixture {
         fn get(&self, url: &str, limit: u64, progress: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+            if url == mirror_catalog_url() {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "no mirror in this fixture"));
+            }
             let bytes = if url == LATEST {
                 &self.metadata
             } else {
@@ -726,6 +783,52 @@ mod tests {
         assert!(unpack(&corrupt, &dir).is_err());
     }
 
+    #[test]
+    fn mirror_catalog_pins_the_offered_release_and_falls_back_upstream() {
+        struct Mirror(Vec<u8>, Vec<u8>);
+        impl Fetcher for Mirror {
+            fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+                assert!(allowed_url(url, false), "{url}");
+                if url == mirror_catalog_url() {
+                    Ok(self.0.clone())
+                } else if url == LATEST {
+                    Ok(self.1.clone())
+                } else {
+                    Err(io::Error::other("unexpected"))
+                }
+            }
+        }
+        let digest = "ab".repeat(32);
+        let catalog = format!(
+            r#"{{"schema":1,"sm86":{{"version":"0.4.3","published_at":"2026-12-03T18:30:53Z","asset":"dlssg-release-0.4.3-x64.zip","size":145625189,"sha256":"{}"}}}}"#,
+            digest.to_uppercase()
+        );
+        let upstream = br#"{"tag_name":"0.4.2","published_at":"2026-11-14T02:34:49Z","draft":false,"prerelease":false,"assets":[{"name":"dlssg-release-0.4.2-x64.zip","browser_download_url":"https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.2/dlssg-release-0.4.2-x64.zip","size":10,"digest":null}]}"#.to_vec();
+        let r = latest(&Mirror(catalog.into_bytes(), upstream.clone())).unwrap();
+        assert_eq!(r.version, "0.4.3");
+        assert_eq!(
+            r.url,
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/sm86-0.4.3/dlssg-release-0.4.3-x64.zip"
+        );
+        assert_eq!(r.digest.as_deref(), Some(digest.as_str()));
+        assert!(allowed_url(&r.url, false));
+        // A mirror catalog without a hash, or naming another asset, is refused and upstream answers instead.
+        for bad in [
+            r#"{"schema":1,"sm86":{"version":"0.4.3","published_at":"2026-12-03T18:30:53Z","asset":"dlssg-release-0.4.3-x64.zip","size":1,"sha256":""}}"#,
+            r#"{"schema":1,"sm86":{"version":"0.4.3","published_at":"2026-12-03T18:30:53Z","asset":"evil.zip","size":1,"sha256":"abababababababababababababababababababababababababababababababab"}}"#,
+            "not json",
+        ] {
+            let r = latest(&Mirror(bad.as_bytes().to_vec(), upstream.clone())).unwrap();
+            assert_eq!(r.version, "0.4.2");
+        }
+        for url in [
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/sm86-0.4.3/other.zip",
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/0.4.3/dlssg-release-0.4.3-x64.zip",
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/dlss-310.9.16/nvngx_dlss.dll",
+        ] {
+            assert!(!allowed_url(url, false), "{url}");
+        }
+    }
     #[test]
     fn official_endpoints_only_and_no_api_redirects() {
         assert!(allowed_url(LATEST, false));

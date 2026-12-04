@@ -255,7 +255,9 @@ cargo run -p retoque-data --example prepare_lsfg -- '<Lossless Scaling folder>' 
 
 ## Official frame-generation cache and automatic review
 
-The frame-generation card gets `sdli1995/dlssg_for_sm86` from its official GitHub release after confirmation.
+The frame-generation card gets `sdli1995/dlssg_for_sm86` after confirmation from Retoque's component mirror (see
+[Component mirror](#component-mirror)): the version and SHA-256 pinned by the mirror's `components.json`, else the
+official GitHub release. Release 0.4.3 adds the optional `dlssg_sm86/rr` tree (ray reconstruction).
 A single detected RTX 20/30 gets this offer on first run. The download runs on the worker lane (synchronous
 ureq/rustls), follows only approved HTTPS GitHub asset redirects, and is capped at 256 MiB compressed,
 1 GiB expanded and 8192 entries. GitHub's SHA-256 digest is checked when present; the first accepted hash
@@ -392,11 +394,12 @@ against an explicit scratch catalog. These archives/runtimes are never committed
 
 ## Per-game NVIDIA DLSS updates
 
-The DLSS card downloads NVIDIA DLSS **310.9.16** SR/RR/FG directly from the official `NVIDIA/DLSS` tag after
-confirmation. Only a compiled pin table can introduce another version. SHA-256 and exact sizes are enforced for
+The DLSS card downloads NVIDIA DLSS **310.9.16** SR/RR/FG after confirmation from Retoque's component mirror
+(release `dlss-310.9.16`), falling back to the official `NVIDIA/DLSS` tag. Only a compiled pin table can introduce another version. SHA-256 and exact sizes are enforced for
 each DLL and `LICENSE.txt`; legal text, version, source URL and hashes remain in `dlss/310.9.16` under app data.
 These tag files are ordinary Git blobs, not LFS pointers. Redirects are restricted to approved GitHub raw/LFS/asset
-hosts, HTTPS only. No binaries are bundled or redistributed by Retoque. NVIDIA's separate license applies.
+hosts, HTTPS only. The app bundles no NVIDIA binary; the mirror hosts byte-identical copies. NVIDIA's separate
+license applies.
 
 The card reads bounded PE VERSIONINFO resources and shows each discovered path/version. Unknown PE versions stay
 unknown. The additive `retoque_discovery::find_dlss_paths` returns all copies under the known game installation,
@@ -461,11 +464,23 @@ The result stays open with each game's outcome; a refused or stale plan is never
 
 ## ReShade and add-ons
 
-The game page can prepare **ReShade 6.8.0 with full add-on support** from the official `reshade.me` installer,
-with confirmation before HTTPS access. Both installer and extracted x64 DLL have compiled SHA-256/size pins.
+The game page can prepare **ReShade 6.8.0 with full add-on support** from the official `reshade.me` installer
+(fetched from Retoque's component mirror first, same pins), with confirmation before HTTPS access. Both installer and extracted x64 DLL have compiled SHA-256/size pins.
 The content-addressed app cache reuses the component catalog's capability-relative I/O and keeps the upstream
 BSD-3-Clause license. A local DLL or appended-ZIP setup can also be imported; the standard limited build warns
-that it cannot load external add-ons. No ReShade binary is committed or bundled.
+that it cannot load external add-ons. No ReShade binary is committed or bundled in the app.
+
+## Component mirror
+
+Third-party downloads come first from release assets of `gabrielmaialva33/retoque-components`, kept apart from
+this repository. Each mirrored file is a byte-identical copy of its upstream release file, and the app keeps every
+upstream size/SHA-256 pin: a missing or altered mirror file falls back to the upstream URL and can never install
+something the upstream pin would refuse (`retoque-data/src/mirror.rs`). Releases: `dlss-<version>` (NVIDIA DLSS
+DLLs and `LICENSE.txt`), `reshade-<version>` (official installer), `sm86-<version>` (the official
+`dlssg-release-*.zip`), `dlssnr-*` (the rhi-repo NR model archives, same tag and file names) and `catalog`
+(`components.json` naming the offered sm86 release with its SHA-256, and `models.json`, a copy of
+ApolloF's catalog). `scripts/build-components-mirror.py` downloads, verifies and stages every asset; publishing is a
+separate manual `gh` step. Lossless Scaling files are never mirrored.
 
 Retoque keeps its proxy and loads `ReShade64.dll` using `[Plugins] LoadReshade=true`. Installation refuses separate
 proxy/executable directories, a remaining ReShade proxy (use the existing `keep_reshade` migration), and Special K.

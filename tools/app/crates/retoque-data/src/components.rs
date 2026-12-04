@@ -13,7 +13,7 @@ use std::{
 };
 
 const META: &str = "component.json";
-const TREES: [&str; 5] = ["backend", "kernels", "runtime", "xefg", "sr"];
+const TREES: [&str; 6] = ["backend", "kernels", "runtime", "xefg", "sr", "rr"];
 pub(crate) const REQUIRED: [&str; 6] = [
     "version.dll",
     "dlssg_sm86.ini",
@@ -221,8 +221,8 @@ fn members(dir: &Dir) -> io::Result<Vec<String>> {
     let mut names = HashSet::new();
     let tree = dir.open_dir_nofollow("dlssg_sm86")?;
     for name in TREES {
-        // SR is an optional runtime feature; old local FG-only imports remain supported.
-        if name == "sr" && !tree.try_exists(name)? {
+        // SR (0.4.0) and RR (0.4.3) are optional runtime features; older releases and FG-only imports remain supported.
+        if matches!(name, "sr" | "rr") && !tree.try_exists(name)? {
             continue;
         }
         walk(

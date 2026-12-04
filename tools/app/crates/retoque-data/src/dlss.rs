@@ -1,4 +1,5 @@
-//! NVIDIA's pinned DLSS SR/RR/FG catalog. Never ships DLLs; explicit consent precedes downloads.
+//! NVIDIA's pinned DLSS SR/RR/FG catalog. Explicit consent precedes downloads. Files come from Retoque's mirror
+//! (byte-identical, same pins) or, when it fails, from NVIDIA's own repository.
 use crate::components::{HeldDir, open_regular};
 pub use crate::sm86::Fetcher;
 use cap_fs_ext::DirExt;
@@ -55,8 +56,14 @@ fn url(asset: &Asset) -> String {
         asset.name
     )
 }
+pub fn mirror_tag() -> String {
+    format!("dlss-{VERSION}")
+}
+fn mirror_url(asset: &Asset) -> String {
+    crate::mirror::asset_url(&mirror_tag(), asset.name)
+}
 fn allowed(value: &str, redirect: bool) -> bool {
-    if ASSETS.iter().any(|a| value == url(a)) {
+    if ASSETS.iter().any(|a| value == url(a) || value == mirror_url(a)) {
         return true;
     }
     let Ok(u) = value.parse::<ureq::http::Uri>() else {
@@ -192,8 +199,12 @@ fn fetch_artifacts(
             .zip(&received)
             .map(|(a, counter)| {
                 scope.spawn(move || {
-                    let bytes = fetcher.get(&url(a), a.size, &mut |n| counter.store(n, Ordering::Relaxed))?;
-                    verify_bytes(&bytes, a)?;
+                    let bytes = crate::mirror::first_ok(&[mirror_url(a), url(a)], |u| {
+                        counter.store(0, Ordering::Relaxed);
+                        let bytes = fetcher.get(u, a.size, &mut |n| counter.store(n, Ordering::Relaxed))?;
+                        verify_bytes(&bytes, a)?;
+                        Ok(bytes)
+                    })?;
                     write_new(directory, a.name, &bytes)
                 })
             })
@@ -321,6 +332,41 @@ mod tests {
                 valid
             );
             assert_eq!(temp.path().join("nvngx_dlss.dll").exists(), valid);
+        }
+    }
+    #[test]
+    fn mirror_first_then_nvidia_when_the_mirror_copy_fails_its_pin() {
+        struct Fake(std::sync::Mutex<Vec<String>>, &'static [u8]);
+        impl Fetcher for Fake {
+            fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+                self.0.lock().unwrap().push(url.to_owned());
+                Ok(if url.starts_with(crate::mirror::ASSET_PREFIX) {
+                    self.1.to_vec()
+                } else {
+                    b"abc".to_vec()
+                })
+            }
+        }
+        let pins = [Asset {
+            name: "nvngx_dlss.dll",
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            size: 3,
+        }];
+        for (mirror_bytes, calls) in [(b"abc".as_slice(), 1), (b"evil".as_slice(), 2)] {
+            let temp = tempfile::tempdir().unwrap();
+            let fake = Fake(Default::default(), mirror_bytes);
+            fetch_artifacts(
+                &Dir::open_ambient_dir(temp.path(), cap_std::ambient_authority()).unwrap(),
+                &pins,
+                &fake,
+                &mut |_| {},
+            )
+            .unwrap();
+            let seen = fake.0.into_inner().unwrap();
+            assert_eq!(seen.len(), calls);
+            assert_eq!(seen[0], mirror_url(&pins[0]));
+            assert!(allowed(&seen[0], false));
+            assert_eq!(fs::read(temp.path().join("nvngx_dlss.dll")).unwrap(), b"abc");
         }
     }
     #[test]

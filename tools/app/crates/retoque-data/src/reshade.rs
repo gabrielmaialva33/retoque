@@ -11,6 +11,8 @@ use std::{
 };
 
 pub const URL: &str = "https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe";
+/// Byte-identical copy of `URL` on Retoque's mirror; tried first, same pins.
+pub const MIRROR_URL: &str = "https://github.com/gabrielmaialva33/retoque-components/releases/download/reshade-6.8.0/ReShade_Setup_6.8.0_Addon.exe";
 pub const SETUP_SHA: &str = "afe4c8f13048306307983b8b3d41d5bf00a86820440b0e57dea10950e1176445";
 pub const DLL_SHA: &str = "0cee63f9c9f13f3ac909c5b4903f4dbb4b719a7ab3b4f13b0deaf83c814b94f7";
 pub const SETUP_SIZE: u64 = 4_318_424;
@@ -40,7 +42,15 @@ pub fn verify(bytes: &[u8], size: u64, sha: &str) -> io::Result<()> {
 pub struct OfficialFetcher;
 impl crate::sm86::Fetcher for OfficialFetcher {
     fn get(&self, url: &str, limit: u64, progress: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
-        crate::fetch::get(url, limit, progress, |u, _| u == URL)
+        // Only the mirror's GitHub asset may redirect, and only to GitHub's blob hosts.
+        let mirror = url == MIRROR_URL;
+        crate::fetch::get(url, limit, progress, move |u, redirect| {
+            if redirect {
+                mirror && crate::mirror::allowed_redirect(u)
+            } else {
+                u == URL || u == MIRROR_URL
+            }
+        })
     }
 }
 pub fn extract(bytes: &[u8]) -> io::Result<Vec<u8>> {
@@ -221,8 +231,11 @@ pub fn download(
     if let Some(c) = cached(data, DLL_SHA)? {
         return Ok(c);
     }
-    let bytes = fetcher.get(URL, SETUP_SIZE, progress)?;
-    verify(&bytes, SETUP_SIZE, SETUP_SHA)?;
+    let bytes = crate::mirror::first_ok(&[MIRROR_URL.to_owned(), URL.to_owned()], |u| {
+        let bytes = fetcher.get(u, SETUP_SIZE, progress)?;
+        verify(&bytes, SETUP_SIZE, SETUP_SHA)?;
+        Ok(bytes)
+    })?;
     let dll = extract(&bytes)?;
     verify(&dll, DLL_SIZE, DLL_SHA)?;
     store(data, &dll)

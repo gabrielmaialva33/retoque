@@ -19,6 +19,23 @@ use std::{
 pub const CATALOG_URL: &str = "https://raw.githubusercontent.com/ApolloF/DLSS5-Updater-catalog/main/catalog.json";
 pub const ASSET_PREFIX: &str = "https://github.com/RankFTW/rhi-repo/releases/download/";
 pub const SOURCE_LABEL: &str = "RankFTW/rhi-repo (ApolloF/DLSS5-Updater-catalog)";
+
+/// Byte-identical copy of `CATALOG_URL` on Retoque's mirror; tried first.
+pub fn mirror_catalog_url() -> String {
+    crate::mirror::asset_url(crate::mirror::CATALOG_TAG, "models.json")
+}
+
+/// The mirror's copy of a rhi-repo asset keeps its tag and file name.
+pub fn mirror_of(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(ASSET_PREFIX)?;
+    let mirrored = format!("{}{rest}", crate::mirror::ASSET_PREFIX);
+    mirror_asset_url(&mirrored).then_some(mirrored)
+}
+
+fn mirror_asset_url(value: &str) -> bool {
+    crate::mirror::split_asset_url(value)
+        .is_some_and(|(tag, asset)| tag.starts_with("dlssnr-") && asset.ends_with(".zip"))
+}
 pub const MAX_CATALOG_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = MAX_MODEL_BYTES;
 pub const MAX_UNPACKED_BYTES: u64 = MAX_MODEL_BYTES;
@@ -92,7 +109,7 @@ pub fn allowed_url(value: &str, redirected_asset: bool) -> bool {
     if !redirected_asset && value == CATALOG_URL {
         return true;
     }
-    if allowed_asset_url(value) {
+    if allowed_asset_url(value) || mirror_asset_url(value) || value == mirror_catalog_url() {
         return true;
     }
     redirected_asset
@@ -324,7 +341,7 @@ impl Fetcher for CommunityFetcher {
         if !allowed_url(url, false) {
             return Err(invalid("non-rhi-repo model URL"));
         }
-        let asset = url.starts_with(ASSET_PREFIX);
+        let asset = url.starts_with(ASSET_PREFIX) || url.starts_with(crate::mirror::ASSET_PREFIX);
         let agent = crate::fetch::agent(limit, "Retoque-nr-model-fetch");
         let mut current = url.to_owned();
         for _ in 0..5 {
@@ -494,9 +511,12 @@ pub fn parse_catalog_json(bytes: &[u8]) -> io::Result<Vec<RemoteModel>> {
     Ok(merged)
 }
 
+/// The mirror's copy of the catalog first, then ApolloF's; both use the same format and checks.
 pub fn refresh_catalog(fetcher: &dyn Fetcher) -> io::Result<Vec<RemoteModel>> {
-    let bytes = fetcher.get(CATALOG_URL, MAX_CATALOG_BYTES, &mut |_| {})?;
-    parse_catalog_json(&bytes)
+    crate::mirror::first_ok(&[mirror_catalog_url(), CATALOG_URL.to_owned()], |url| {
+        let bytes = fetcher.get(url, MAX_CATALOG_BYTES, &mut |_| {})?;
+        parse_catalog_json(&bytes)
+    })
 }
 
 fn safe_zip_path(path: &str) -> bool {
@@ -658,8 +678,12 @@ pub fn download_and_import(
     progress: &mut dyn FnMut(u64),
 ) -> io::Result<Model> {
     entry.validate()?;
-    let bytes = fetcher.get(&entry.url, MAX_ARCHIVE_BYTES, progress)?;
-    import_archive(entry, &bytes, catalog)
+    let urls: Vec<String> = mirror_of(&entry.url).into_iter().chain([entry.url.clone()]).collect();
+    // The archive must hold the pinned DLL whichever host served it; a bad mirror copy falls back to rhi-repo.
+    crate::mirror::first_ok(&urls, |url| {
+        let bytes = fetcher.get(url, MAX_ARCHIVE_BYTES, progress)?;
+        import_archive(entry, &bytes, catalog)
+    })
 }
 
 /// Builds an in-memory `.zip` containing only `nvngx_dlssnr.dll` for offline test fixtures.
@@ -709,6 +733,9 @@ mod tests {
 
     impl Fetcher for MapFetcher {
         fn get(&self, url: &str, limit: u64, progress: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+            if url.starts_with(crate::mirror::ASSET_PREFIX) {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "no mirror in this fixture"));
+            }
             let data = if url == CATALOG_URL {
                 &self.catalog
             } else {
@@ -980,6 +1007,41 @@ mod tests {
         let sym_bytes = sym_zip.finish().unwrap().into_inner();
         assert!(import_archive(&entry, &sym_bytes, &empty_cat).is_err());
         assert!(empty_cat.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn mirror_serves_catalog_and_archive_first_and_a_bad_copy_falls_back() {
+        let entry = &pinned_entries()[0];
+        let mirrored = mirror_of(&entry.url).unwrap();
+        assert_eq!(
+            mirrored,
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/dlssnr-310.9.16/nvngx_dlssnr_310.9.16.zip"
+        );
+        assert!(allowed_url(&mirrored, false));
+        assert!(allowed_url(&mirror_catalog_url(), false));
+        assert!(mirror_of("https://github.com/other/repo/releases/download/dlssnr-1/x.zip").is_none());
+        for bad in [
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/dlss-310.9.16/nvngx_dlss.zip",
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/dlssnr-310.9.16/nvngx_dlssnr.dll",
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/catalog/components.json",
+        ] {
+            assert!(!allowed_url(bad, false), "{bad}");
+        }
+        struct Calls(std::cell::RefCell<Vec<String>>);
+        impl Fetcher for Calls {
+            fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+                self.0.borrow_mut().push(url.to_owned());
+                Ok(b"not an archive".to_vec())
+            }
+        }
+        let calls = Calls(Default::default());
+        assert!(refresh_catalog(&calls).is_err());
+        assert_eq!(*calls.0.borrow(), [mirror_catalog_url(), CATALOG_URL.to_owned()]);
+        let temp = tempfile::tempdir().unwrap();
+        let catalog = Catalog::open(Some(temp.path())).unwrap();
+        let calls = Calls(Default::default());
+        assert!(download_and_import(&calls, entry, &catalog, &mut |_| {}).is_err());
+        assert_eq!(*calls.0.borrow(), [mirrored, entry.url.clone()]);
     }
 
     #[test]

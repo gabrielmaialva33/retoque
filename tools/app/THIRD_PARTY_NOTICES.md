@@ -55,7 +55,8 @@ runtime notices. See <https://www.gnu.org/licenses/gcc-exception-3.1.html>.
 
 ## Official dlssg_for_sm86 downloads (optional; not embedded in the application)
 
-The app can fetch `sdli1995/dlssg_for_sm86`'s official GitHub release only after confirmation.
+The app can fetch `sdli1995/dlssg_for_sm86`'s official release archive only after confirmation, from Retoque's
+component mirror (`gabrielmaialva33/retoque-components`, a byte-identical copy) or the upstream GitHub release.
 The first-run cache builder is an explicit opt-in and stores the unmodified official archive and
 its GitHub SHA-256 digest. The app verifies it again before import. Never commit these binaries.
 
@@ -65,7 +66,7 @@ It describes NVIDIA's unmodified DLSS-G runtime, derived FG/SR kernel packs and 
 third-party material retaining its own terms. The XeSS/MFG-Unlocker material also has separate
 notices; not all of it is covered by the wrapper's MIT license. This is **not** a claim that the
 complete release is MIT, GPL-compatible source, or freely redistributable under the app's license.
-The application performs a user-directed download from upstream, does not link this payload into
+The application performs a user-directed download (mirror or upstream), does not link this payload into
 itself, and preserves license/notice texts in `sm86-releases/<version>/notices` in app data.
 
 - Official source: <https://github.com/sdli1995/dlssg_for_sm86>
@@ -84,8 +85,8 @@ Sources and license texts are included in the corresponding crates' source packa
 ### NVIDIA DLSS catalog (external download only)
 
 Source: https://github.com/NVIDIA/DLSS/tree/v310.9.16 . NVIDIA RTX SDKs license:
-https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt . SR/RR/FG DLLs are not bundled or hosted by Retoque.
-The app obtains them directly from NVIDIA after confirmation, pins their hashes and preserves the complete license
+https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt . SR/RR/FG DLLs are not bundled in the app; Retoque's
+component mirror hosts byte-identical copies. The app obtains them from the mirror or NVIDIA after confirmation, pins their hashes and preserves the complete license
 in the user's catalog. Distribution as a standalone SDK is restricted; application distribution has additional
 conditions, and the supplement specifies NVIDIA GPU interoperability and notification before commercial release.
 These files are not relicensed under Retoque's GPL license. This note records upstream terms, not a legal opinion.
@@ -95,6 +96,7 @@ These files are not relicensed under Retoque's GPL license. This note records up
 ReShade by Patrick Mours: https://github.com/crosire/reshade/tree/v6.8.0 — BSD-3-Clause,
 https://github.com/crosire/reshade/blob/v6.8.0/LICENSE.md. The exact license text is embedded in
 `retoque-data/src/reshade.rs` and saved beside each imported/downloaded DLL. Binaries are fetched only from the
-pinned official `https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe` after confirmation or imported from a
-user file. Retoque does not ship the installer/DLL or any third-party add-on. Individual add-ons retain their
+pinned official `https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe` (or its byte-identical copy on
+Retoque's component mirror) after confirmation or imported from a
+user file. The app does not embed the installer/DLL or any third-party add-on. Individual add-ons retain their
 own licenses. No code is taken from or linked to RenoDX add-on binaries.
