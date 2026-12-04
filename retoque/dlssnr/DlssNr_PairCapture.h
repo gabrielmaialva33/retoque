@@ -664,7 +664,9 @@ enum class Part : uint8_t
 {
     Original,
     Processed,
-    Sidecar
+    Sidecar,
+    OriginalPreview, // tone-mapped 8-bit PNG beside a PFM original (ImageFile::WritePreview)
+    ProcessedPreview
 };
 
 inline std::string FileName(const std::string& stem, Part part, ImageFile::FileKind kind)
@@ -675,21 +677,28 @@ inline std::string FileName(const std::string& stem, Part part, ImageFile::FileK
         return stem + ".original." + ImageFile::Extension(kind);
     case Part::Processed:
         return stem + ".processed." + ImageFile::Extension(kind);
+    case Part::OriginalPreview:
+        return stem + ".original.preview.png";
+    case Part::ProcessedPreview:
+        return stem + ".processed.preview.png";
     default:
         return stem + ".json";
     }
 }
 
-// Whether name is one of ours -- <yyyymmdd>-<hhmmss>-<exe>-<seq>.{original,processed}.{png,pfm} or .json, or one
-// of those with the ".tmp" a write in progress carries -- and its stem. Nothing else in the folder is ever touched.
+// Whether name is one of ours -- <yyyymmdd>-<hhmmss>-<exe>-<seq>.{original,processed}.{png,pfm,preview.png} or .json,
+// or one of those with the ".tmp" a write in progress carries -- and its stem. Nothing else in the folder is ever
+// touched.
 inline bool ParseName(std::string_view name, std::string* stem = nullptr)
 {
     static constexpr std::string_view kTmp = ".tmp";
     if (name.size() > kTmp.size() && name.substr(name.size() - kTmp.size()) == kTmp)
         name.remove_suffix(kTmp.size());
 
-    static constexpr std::string_view kSuffixes[] = { ".original.png", ".original.pfm", ".processed.png",
-                                                      ".processed.pfm", ".json" };
+    static constexpr std::string_view kSuffixes[] = {
+        ".original.png",         ".original.pfm",          ".processed.png", ".processed.pfm",
+        ".original.preview.png", ".processed.preview.png", ".json"
+    };
     bool matched = false;
     for (const std::string_view suffix : kSuffixes)
     {
@@ -1081,6 +1090,9 @@ struct WriteRecordInputs
     bool pfm = false;
     uint32_t seq = 0;
     std::string files[3]; // the original, the processed and the sidecar: file names, never paths
+    // With a PFM pair: the tone-mapped previews' names and the exposure both share (ImageFile::WritePreview).
+    std::string previews[2];
+    float previewExposure = 1.0f;
 };
 
 // The second half of the record, set on the writer thread before the first byte, so both images carry the same one.
@@ -1104,5 +1116,13 @@ inline void FillWriteRecord(Record& r, const WriteRecordInputs& in)
     r.Set("original_file", in.files[0]);
     r.Set("processed_file", in.files[1]);
     r.Set("sidecar", in.files[2]);
+    if (in.pfm)
+    {
+        r.Set("preview_original_file", in.previews[0]);
+        r.Set("preview_processed_file", in.previews[1]);
+        r.Set("preview_exposure", FormatNumber(in.previewExposure));
+        // The same words as ImageFile::kPreviewTonemap (tests/nr-capture holds them equal).
+        r.Set("preview_tonemap", "aces-fitted, srgb, exposure puts the original log-average luminance at 0.18");
+    }
 }
 } // namespace DlssNr::PairCapture

@@ -419,7 +419,8 @@ const char* WritePair(Job& job, const ImageFile::Rows (&rows)[2], std::string& s
         seq = ++g_seq;
         stem = Stem(p.stamp.compact, p.exe, seq);
         bool taken = false;
-        for (const Part part : { Part::Original, Part::Processed, Part::Sidecar })
+        for (const Part part :
+             { Part::Original, Part::Processed, Part::Sidecar, Part::OriginalPreview, Part::ProcessedPreview })
             taken = taken || std::filesystem::exists(p.directory / FileName(stem, part, p.plan.kind), ec);
         if (!taken)
             break;
@@ -428,6 +429,15 @@ const char* WritePair(Job& job, const ImageFile::Rows (&rows)[2], std::string& s
     const std::string names[3] = { FileName(stem, Part::Original, p.plan.kind),
                                    FileName(stem, Part::Processed, p.plan.kind),
                                    FileName(stem, Part::Sidecar, p.plan.kind) };
+
+    // A linear HDR pair is written as PFM, which almost no viewer opens; a tone-mapped 8-bit PNG goes beside each, both
+    // at the original's exposure (ImageFile::WritePreview). Part of the pair: written before the sidecar, and gone
+    // with it on any failure.
+    const bool previews = p.plan.kind == ImageFile::FileKind::Pfm;
+    const std::string previewNames[2] = { previews ? FileName(stem, Part::OriginalPreview, p.plan.kind) : std::string(),
+                                          previews ? FileName(stem, Part::ProcessedPreview, p.plan.kind)
+                                                   : std::string() };
+    const float previewExposure = previews ? ImageFile::PreviewExposure(rows[0], p.plan) : 1.0f;
 
     // The record is complete before the first byte, so both images carry the same one.
     const Adapter adapter = job.cpu ? Adapter { job.cpu->gpu, job.cpu->driver } : AdapterFor(p.luid);
@@ -447,11 +457,15 @@ const char* WritePair(Job& job, const ImageFile::Rows (&rows)[2], std::string& s
     writeRecord.files[0] = names[0];
     writeRecord.files[1] = names[1];
     writeRecord.files[2] = names[2];
+    writeRecord.previews[0] = previewNames[0];
+    writeRecord.previews[1] = previewNames[1];
+    writeRecord.previewExposure = previewExposure;
     FillWriteRecord(p.record, writeRecord);
 
     const std::string line = p.record.Line();
     const std::string json = p.record.Json();
     const std::filesystem::path paths[3] = { p.directory / names[0], p.directory / names[1], p.directory / names[2] };
+    const std::filesystem::path previewPaths[2] = { p.directory / previewNames[0], p.directory / previewNames[1] };
 
     const auto image = [&p, &line](const ImageFile::Rows& r)
     {
@@ -461,12 +475,22 @@ const char* WritePair(Job& job, const ImageFile::Rows (&rows)[2], std::string& s
             return ImageFile::WriteImage(sink, r, p.plan, kTextKeyword, line);
         };
     };
+    const auto preview = [&p, &line, previewExposure](const ImageFile::Rows& r)
+    {
+        return [&r, &p, &line, previewExposure](std::FILE* f)
+        {
+            auto sink = [f](const uint8_t* data, size_t size) { return std::fwrite(data, 1, size, f) == size; };
+            return ImageFile::WritePreview(sink, r, p.plan, previewExposure, kTextKeyword, line);
+        };
+    };
     std::string failedAt;
     bool ok = false;
     try
     {
         ok = WriteViaTemporary(paths[0], OpenForWriting, image(rows[0]), &failedAt) &&
              WriteViaTemporary(paths[1], OpenForWriting, image(rows[1]), &failedAt) &&
+             (!previews || (WriteViaTemporary(previewPaths[0], OpenForWriting, preview(rows[0]), &failedAt) &&
+                            WriteViaTemporary(previewPaths[1], OpenForWriting, preview(rows[1]), &failedAt))) &&
              WriteViaTemporary(
                  paths[2], OpenForWriting, [&json](std::FILE* f)
                  { return std::fwrite(json.data(), 1, json.size(), f) == json.size(); }, &failedAt);
@@ -484,12 +508,18 @@ const char* WritePair(Job& job, const ImageFile::Rows (&rows)[2], std::string& s
         // A pair or nothing: whatever of this stem was renamed into place goes again. No older pair was touched.
         for (const auto& path : paths)
             std::filesystem::remove(path, ec);
+        if (previews)
+            for (const auto& path : previewPaths)
+                std::filesystem::remove(path, ec);
         LOG_ERROR("DLSS-NR capture: writing {} failed ({}); nothing kept", stem, failedAt);
         return kReasonWrite;
     }
 
     LOG_INFO("DLSS-NR capture: wrote {}, {} and {} to retoque-captures beside OptiScaler", names[0], names[1],
              names[2]);
+    if (previews)
+        LOG_INFO("DLSS-NR capture: previews {} and {} (tone-mapped at exposure {:.3f})", previewNames[0],
+                 previewNames[1], previewExposure);
     LOG_INFO("DLSS-NR capture provenance: {}", line);
 
     // The cap, now that this pair exists: the oldest pairs go so that at most kMaxPairs remain, this one among them.

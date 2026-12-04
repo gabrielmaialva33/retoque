@@ -346,7 +346,8 @@ The trigger is checked every **60 NR dispatches**, not every display frame or ex
 Wait for completed files as above; a deleted trigger alone is not proof of capture. Busy/no-write/
 no-submission completion can refuse or delay it. These five pairs are **sparse samples**, not a
 consecutive-frame burst. Linear-HDR surfaces produce `.original.pfm`/`.processed.pfm` plus `.json`;
-SDR/code-value surfaces produce PNG. The tool handles both; do not tone-map PFM into PNG first.
+SDR/code-value surfaces produce PNG. The tool handles both; do not tone-map PFM into PNG first. The
+`.preview.png` files beside a PFM pair are for looking only; the tool reads the PFMs the sidecar names.
 
 For each of the six raw bursts, first take/retain one additional companion pair in the same view and
 unchanged settings (use the script above with `range(1)` and a fresh `*-burstN-companion` directory), then request:
