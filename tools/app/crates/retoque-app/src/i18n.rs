@@ -952,18 +952,18 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "sm86.check_details",
-        "Host: api.github.com (sdli1995/dlssg_for_sm86, latest release). Nothing is downloaded.",
-        "Host: api.github.com (sdli1995/dlssg_for_sm86, versão mais recente). Nada é baixado.",
+        "Host: github.com (Retoque's mirror, gabrielmaialva33/retoque-components), or api.github.com (sdli1995/dlssg_for_sm86, latest release) when the mirror is unavailable. Nothing is downloaded.",
+        "Host: github.com (espelho do Retoque, gabrielmaialva33/retoque-components) ou, se o espelho não responder, api.github.com (sdli1995/dlssg_for_sm86, versão mais recente). Nada é baixado.",
     ),
     (
         "sm86.download_consent",
-        "Retoque downloads dlssg_for_sm86 from its official release and checks it. The files stay in the app until you confirm a game's review. No telemetry.",
-        "O Retoque baixa o dlssg_for_sm86 da versão oficial e o verifica. Os arquivos ficam no app até você confirmar a revisão de um jogo. Sem telemetria.",
+        "Retoque downloads dlssg_for_sm86 from its mirror, a byte-identical copy of the official release, and checks it. The files stay in the app until you confirm a game's review. No telemetry.",
+        "O Retoque baixa o dlssg_for_sm86 do espelho dele, uma cópia idêntica da versão oficial, e o verifica. Os arquivos ficam no app até você confirmar a revisão de um jogo. Sem telemetria.",
     ),
     (
         "sm86.download_details",
-        "Hosts: api.github.com and github.com (sdli1995/dlssg_for_sm86). Checked against the release's SHA-256. At most 256 MB to download and 1 GB unpacked.",
-        "Hosts: api.github.com e github.com (sdli1995/dlssg_for_sm86). Conferido com o SHA-256 da versão. No máximo 256 MB de download e 1 GB descompactado.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components, then sdli1995/dlssg_for_sm86 if the mirror fails) and api.github.com. Checked against the release's SHA-256. At most 256 MB to download and 1 GB unpacked.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components e, se o espelho falhar, sdli1995/dlssg_for_sm86) e api.github.com. Conferido com o SHA-256 da versão. No máximo 256 MB de download e 1 GB descompactado.",
     ),
     (
         "sm86.kit_available",
@@ -1813,13 +1813,13 @@ const TEXT: &[(&str, &str, &str)] = &[
     ("rs.consent_title", "Download ReShade 6.8.0", "Baixar o ReShade 6.8.0"),
     (
         "rs.consent_body",
-        "Retoque downloads the official ReShade installer with add-on support from reshade.me and keeps only its DLL. Your game changes only after a separate review.",
-        "O Retoque baixa o instalador oficial do ReShade com suporte a add-ons de reshade.me e guarda só a DLL dele. Seu jogo só muda depois de outra revisão.",
+        "Retoque downloads the official ReShade installer with add-on support from its mirror (a byte-identical copy) or reshade.me and keeps only its DLL. Your game changes only after a separate review.",
+        "O Retoque baixa o instalador oficial do ReShade com suporte a add-ons do espelho dele (uma cópia idêntica) ou de reshade.me e guarda só a DLL dele. Seu jogo só muda depois de outra revisão.",
     ),
     (
         "rs.consent_details",
-        "Host: reshade.me. The installer and the DLL taken from it have fixed SHA-256 hashes. License: BSD-3-Clause.",
-        "Host: reshade.me. O instalador e a DLL tirada dele têm hashes SHA-256 fixos. Licença: BSD-3-Clause.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components), then reshade.me if the mirror fails. The installer and the DLL taken from it have fixed SHA-256 hashes. License: BSD-3-Clause.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components) e, se o espelho falhar, reshade.me. O instalador e a DLL tirada dele têm hashes SHA-256 fixos. Licença: BSD-3-Clause.",
     ),
     (
         "set.saved_title",
@@ -2965,8 +2965,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "dlss.consent_details",
-        "Hosts: raw.githubusercontent.com and media.githubusercontent.com (NVIDIA/DLSS, v310.9.16). Each file is checked against a fixed size and SHA-256. The NVIDIA DLSS license applies.",
-        "Hosts: raw.githubusercontent.com e media.githubusercontent.com (NVIDIA/DLSS, v310.9.16). Cada arquivo é conferido com tamanho e SHA-256 fixos. Vale a licença do NVIDIA DLSS.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components, a byte-identical mirror), then raw.githubusercontent.com and media.githubusercontent.com (NVIDIA/DLSS, v310.9.16) if the mirror fails. Each file is checked against a fixed size and SHA-256. The NVIDIA DLSS license applies.",
+        "Hosts: github.com (gabrielmaialva33/retoque-components, um espelho idêntico) e, se o espelho falhar, raw.githubusercontent.com e media.githubusercontent.com (NVIDIA/DLSS, v310.9.16). Cada arquivo é conferido com tamanho e SHA-256 fixos. Vale a licença do NVIDIA DLSS.",
     ),
     (
         "dlss.caution",
@@ -3226,8 +3226,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "nr_fetch.source_note",
-        "Community redistribution from RankFTW/rhi-repo (listed by ApolloF/DLSS5-Updater-catalog), not an official NVIDIA download. Verified by size and SHA-256 before import.",
-        "Redistribuição da comunidade em RankFTW/rhi-repo (listada por ApolloF/DLSS5-Updater-catalog), não é um download oficial da NVIDIA. Verificado por tamanho e SHA-256 antes da importação.",
+        "Community redistribution from RankFTW/rhi-repo (listed by ApolloF/DLSS5-Updater-catalog), served from Retoque's byte-identical mirror when available; not an official NVIDIA download. Verified by size and SHA-256 before import.",
+        "Redistribuição da comunidade em RankFTW/rhi-repo (listada por ApolloF/DLSS5-Updater-catalog), baixada do espelho idêntico do Retoque quando disponível; não é um download oficial da NVIDIA. Verificado por tamanho e SHA-256 antes da importação.",
     ),
     (
         "nr_fetch.get_compatible",
@@ -3261,8 +3261,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "nr_fetch.refresh_details",
-        "catalog.json from ApolloF/DLSS5-Updater-catalog (raw.githubusercontent.com, at most 8 MB). Only entries on RankFTW/rhi-repo releases with a SHA-256 are accepted; untested entries are never assumed compatible.",
-        "catalog.json de ApolloF/DLSS5-Updater-catalog (raw.githubusercontent.com, no máximo 8 MB). Só entradas em versões de RankFTW/rhi-repo com SHA-256 são aceitas; entradas não testadas nunca são tidas como compatíveis.",
+        "catalog.json from ApolloF/DLSS5-Updater-catalog, read from Retoque's mirror (github.com) or raw.githubusercontent.com (at most 8 MB). Only entries on RankFTW/rhi-repo releases with a SHA-256 are accepted; untested entries are never assumed compatible.",
+        "catalog.json de ApolloF/DLSS5-Updater-catalog, lido do espelho do Retoque (github.com) ou de raw.githubusercontent.com (no máximo 8 MB). Só entradas em versões de RankFTW/rhi-repo com SHA-256 são aceitas; entradas não testadas nunca são tidas como compatíveis.",
     ),
     ("nr_fetch.confirm_refresh", "Refresh catalog", "Atualizar catálogo"),
     (
@@ -3314,7 +3314,7 @@ const TEXT: &[(&str, &str, &str)] = &[
     (
         "nr_fetch.error.4",
         "non-rhi-repo model URL",
-        "O endereço não pertence às versões publicadas de RankFTW/rhi-repo.",
+        "O endereço não pertence às versões publicadas de RankFTW/rhi-repo nem ao espelho do Retoque.",
     ),
     (
         "nr_fetch.error.5",

@@ -20,7 +20,9 @@ Retoque extends OptiScaler with NR, presentation and Proton integrations. The de
   resources after device loss when a safe drain cannot be proved. Do not introduce speculative lifetime changes.
 - Never overwrite DLLs in a running game. Use receipt-based installers; inspect the actually loaded proxy.
   Keep one proxy per game folder even though a second copy now has a pass-through guard.
-- Never redistribute `nvngx_dlssnr.dll` or the user's LSFG shaders/models. Preserve third-party licences and
+- Third-party binaries (NVIDIA DLSS, dlssg_for_sm86, NR model archives, ReShade) are redistributed only as
+  byte-identical copies in the separate `retoque-components` mirror (owner decision, 2026-12-04), never committed
+  here. Never mirror or redistribute Lossless Scaling/LSFG files. Preserve third-party licences and
   `Licenses/RenoDX_ATTRIBUTION.txt`. Keep personal paths, network addresses, tokens and raw local captures out of Git.
 - Do not commit `x64/`, `.winx/`, build stamps, temporary clones or machine-local scripts. A successful build or
   host test does not prove GPU behavior, image quality, performance or native Windows compatibility.

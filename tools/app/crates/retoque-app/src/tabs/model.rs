@@ -800,6 +800,12 @@ mod tests {
 
     impl model_fetch::Fetcher for SyntheticNrFetcher {
         fn get(&self, url: &str, limit: u64, progress: &mut dyn FnMut(u64)) -> std::io::Result<Vec<u8>> {
+            if url.starts_with(retoque_data::mirror::ASSET_PREFIX) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "no mirror in this fixture",
+                ));
+            }
             let data = if url == model_fetch::CATALOG_URL {
                 &self.catalog_json
             } else {
