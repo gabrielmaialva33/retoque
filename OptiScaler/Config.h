@@ -1358,6 +1358,9 @@ class Config
     // functions the real NVAPI does answer, so an auto-on bridge cannot be shown inert where
     // dxvk-nvapi already works. Read when the game queries NVAPI: restart to change.
     CustomOptional<bool> FGDLSSGLinuxCuModuleBridge { false };
+    // Hide a transient eFailReflexNotDetectedAtRuntime from the game for up to 2 s while it asks for DLSS-G
+    // (retoque/hooks/Streamline_DlssgTransientStatus.h)
+    CustomOptional<bool> FGDLSSGHideTransientReflexStatus { true };
 
     // Flip Meter
     CustomOptional<int> FGFlipMeterInterpolationCount { 1 };

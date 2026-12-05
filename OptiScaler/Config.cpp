@@ -418,6 +418,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             FGDLSSGAdaBlackwellKernels.set_from_config(readBool("DLSSG", "AdaBlackwellKernels"));
             FGDLSSGAdaPreferGameProvider.set_from_config(readBool("DLSSG", "AdaPreferGameProvider"));
             FGDLSSGLinuxCuModuleBridge.set_from_config(readBool("DLSSG", "LinuxCuModuleBridge"));
+            FGDLSSGHideTransientReflexStatus.set_from_config(readBool("DLSSG", "HideTransientReflexStatus"));
         }
 
         {
@@ -1917,6 +1918,8 @@ bool Config::SaveIni()
                      GetBoolValue(Instance()->FGDLSSGAdaPreferGameProvider.value_for_config()).c_str());
         ini.SetValue("DLSSG", "LinuxCuModuleBridge",
                      GetBoolValue(Instance()->FGDLSSGLinuxCuModuleBridge.value_for_config()).c_str());
+        ini.SetValue("DLSSG", "HideTransientReflexStatus",
+                     GetBoolValue(Instance()->FGDLSSGHideTransientReflexStatus.value_for_config()).c_str());
     }
 
     // Reprojection

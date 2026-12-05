@@ -414,6 +414,14 @@ tier = "host"
 timeout = 300
 summary = "Which buffers the game tags for Streamline, log only: the inventory on synthetic tags (sixteen rule mutants must fail), the hooks noting with NR on only (note-only hooks forward untouched without a Streamline FG input, detach matches attach), and the line said by the D3D12 status and the Vulkan after-upscale route. Not run in a game."
 
+[dlssg-transient-reflex]
+path = "dlssg-transient-reflex"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "[DLSSG] HideTransientReflexStatus: the gate that hides a passing eFailReflexNotDetectedAtRuntime from the game for at most 2 s while it asks for DLSS-G (window edge, other bits untouched, expiry latch, switch and request gates) under ASan/UBSan with seven mutants that must fail; config round trip and the hook's placement read off the source."
+
 [nr-pause-frame-gen]
 path = "nr-pause-frame-gen"
 domain = "nr"

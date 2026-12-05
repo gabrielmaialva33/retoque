@@ -18,6 +18,7 @@
 #include <hooks/DetourRecord.h>
 #include <dlssnr/DlssNr_VkPresentHost.h>
 #include <hooks/Streamline_DlssgRequest.h>
+#include <hooks/Streamline_DlssgTransientStatus.h>
 #include <hooks/Streamline_OwnFgSwapchain.h>
 #include <hooks/Streamline_LogRepeat.h>
 #include <menu/menu_overlay_base.h>
@@ -32,6 +33,7 @@
 #include <magic_enum.hpp>
 #include "detours/detours.h"
 #include <atomic>
+#include <chrono>
 #include <mutex>
 
 // Detours allows one transaction in flight per process. Every hook*/unhook* below runs its own
@@ -1872,6 +1874,52 @@ sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewpo
     return recordGameRequest(o_slDLSSGSetOptions(viewport, newOptions));
 }
 
+// [DLSSG] HideTransientReflexStatus: a Reflex frame-ID mismatch reported for a moment after the game toggles DLSS-G is
+// hidden from the game, which would otherwise turn frame generation off for the session
+// (retoque/hooks/Streamline_DlssgTransientStatus.h, docs/dlssnr/design/dlssg-transient-reflex-status.md).
+static void FilterTransientReflexStatus(sl::DLSSGState& state)
+{
+    using namespace StreamlineDlssgTransientStatus;
+
+    static std::mutex gateMutex;
+    static Gate gate;
+
+    const bool enabled = Config::Instance()->FGDLSSGHideTransientReflexStatus.value_or_default();
+    const bool gameWantsFg = State::Instance().dlssgGameRequestsFg.load(std::memory_order_relaxed);
+    const auto nowMs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+
+    Verdict verdict;
+    {
+        // Decide under the lock, log outside it (the logger flushes every line).
+        std::lock_guard<std::mutex> lock(gateMutex);
+        verdict = gate.Filter(static_cast<uint32_t>(state.status), enabled, gameWantsFg, nowMs);
+    }
+
+    state.status = static_cast<sl::DLSSGStatus>(verdict.status);
+
+    switch (verdict.event)
+    {
+    case Event::Began:
+        LOG_INFO("DLSS-G: Streamline reports eFailReflexNotDetectedAtRuntime while the game asks for frame "
+                 "generation; hidden from the game for up to {} ms ([DLSSG] HideTransientReflexStatus, episode {})",
+                 GraceMs, verdict.episode);
+        break;
+    case Event::Expired:
+        LOG_WARN("DLSS-G: eFailReflexNotDetectedAtRuntime lasted {} ms ({} queries hidden); passed to the game from "
+                 "now on",
+                 verdict.episodeMs, verdict.hidden);
+        break;
+    case Event::Cleared:
+        LOG_INFO("DLSS-G: eFailReflexNotDetectedAtRuntime cleared after {} ms ({} queries hidden)", verdict.episodeMs,
+                 verdict.hidden);
+        break;
+    default:
+        break;
+    }
+}
+
 sl::Result StreamlineHooks::hkslDLSSGGetState(const sl::ViewportHandle& viewport, sl::DLSSGState& state,
                                               const sl::DLSSGOptions* options)
 {
@@ -1935,6 +1983,10 @@ sl::Result StreamlineHooks::hkslDLSSGGetState(const sl::ViewportHandle& viewport
             UpdateDlssgMfgMax(state.numFramesToGenerateMax, generation, getter);
         State::Instance().dlssgGameDMFGSupported = state.bIsDynamicMFGSupported == sl::eTrue;
     }
+
+    // status is in every struct version's first 56 bytes, so the game's own struct holds it by now.
+    if (result == sl::Result::eOk)
+        FilterTransientReflexStatus(state);
 
     if (!State::Instance().dlssgGameDMFGSupported)
     {

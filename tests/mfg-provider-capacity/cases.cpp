@@ -213,6 +213,27 @@ int main(int argc, char** argv)
         set();
         require(Provider::sent.mode == sl::DLSSGMode::eOn && retain(), "FG Input DLSSG forced the game's DLSS-G off");
     }
+    else if (name.starts_with("reflex-status-"))
+    {
+        // [DLSSG] HideTransientReflexStatus through the production getter (dlssg-transient-reflex-status.md): only the
+        // Reflex bit, only while the game asks for DLSS-G, on unless the INI turns it off.
+        constexpr auto reflex = sl::DLSSGStatus::eFailReflexNotDetectedAtRuntime;
+        constexpr auto hdr = sl::DLSSGStatus::eFailHDRFormatNotSupported;
+        Provider::status = reflex | hdr;
+        if (name == "reflex-status-option-off")
+        {
+            cfg->ini.SetValue("DLSSG", "HideTransientReflexStatus", "false");
+            cfg->FGDLSSGHideTransientReflexStatus.set_from_config(std::optional<bool>(false));
+        }
+        if (name != "reflex-status-fg-off")
+            require(set() == sl::Result::eOk && state.dlssgGameRequestsFg, "the game's FG request was not recorded");
+        sl::DLSSGState response {};
+        if (name == "reflex-status-old-struct")
+            response.structVersion = sl::kStructVersion1;
+        require(StreamlineHooks::hkslDLSSGGetState(viewport, response, &options) == sl::Result::eOk, "get failed");
+        const auto expected = name == "reflex-status-hidden" || name == "reflex-status-old-struct" ? hdr : reflex | hdr;
+        require(response.status == expected, "wrong status shown to the game");
+    }
     else if (name == "pause-request-failed")
     {
         // PauseWithoutFrameGen's signal: a call Streamline refused changed nothing (kkyleeb21's D18, 3f61eb29)
