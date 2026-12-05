@@ -857,13 +857,19 @@ bool WriteImage(Sink& sink, const Rows& rows, const Plan& plan, std::string_view
 // --- Tone-mapped preview of a linear HDR surface ---------------------------------------------------------------
 //
 // A PFM is the measurement; almost no image viewer opens it. Beside each PFM the capture also writes an 8-bit sRGB
-// PNG to look at: the linear values scaled by one exposure, tone-mapped with the fitted ACES curve (Narkowicz 2015)
-// and encoded with the sRGB transfer. Both images of a pair share the exposure, taken from the original, so the
-// two previews compare like for like. It is an auto-exposed look at scene-referred data -- the game's own tonemapper
-// and grading run after this surface -- never the picture on screen; the PFM stays the reference.
+// PNG to look at: the linear values scaled by one exposure, tone-mapped with Stephen Hill's fit of the ACES RRT+ODT
+// (sRGB output, the BakingLab matrices) and encoded with the sRGB transfer. Both images of a pair share the exposure,
+// taken from the original, so the two previews compare like for like. It is an auto-exposed look at scene-referred
+// data -- the game's own tonemapper and grading run after this surface -- never the picture on screen; the PFM stays
+// the reference.
+//
+// Rejected (2026-12-04, Witcher 3 after RR): Narkowicz's luminance-only fit as published. It is pre-exposed so that
+// 1 maps to ~0.8 (its author: multiply the input by 0.6 for the real ACES curve), so with middle grey at 0.18 every
+// preview came out about 1.7x too bright -- mean grey code 0.52 against 0.38 here -- and the per-channel fit
+// over-saturates highlights, burning sunlit foliage to yellow and skies to white.
 
 inline constexpr const char* kPreviewTonemap =
-    "aces-fitted, srgb, exposure puts the original log-average luminance at 0.18";
+    "aces-hill-rrt-odt, srgb, exposure puts the original log-average luminance at 0.18";
 inline constexpr float kPreviewKey = 0.18f; // middle grey
 inline constexpr float kPreviewMinExposure = 1.0f / 256.0f;
 inline constexpr float kPreviewMaxExposure = 256.0f;
@@ -914,18 +920,42 @@ inline float PreviewExposure(const Rows& rows, const Plan& plan)
         std::clamp(exposure, static_cast<double>(kPreviewMinExposure), static_cast<double>(kPreviewMaxExposure)));
 }
 
-inline float AcesFitted(float x)
+// Stephen Hill's ACES fit: linear sRGB into the RRT's working space (with its saturation), the fitted RRT+ODT curve
+// per channel, and back to linear sRGB (with the ODT's saturation), clamped to 0..1.
+inline void AcesHill(const float in[3], float out[3])
 {
-    const float v = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
-    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    static constexpr float kInput[3][3] = { { 0.59719f, 0.35458f, 0.04823f },
+                                            { 0.07600f, 0.90834f, 0.01566f },
+                                            { 0.02840f, 0.13383f, 0.83777f } };
+    static constexpr float kOutput[3][3] = { { 1.60475f, -0.53108f, -0.07367f },
+                                             { -0.10208f, 1.10813f, -0.00605f },
+                                             { -0.00327f, -0.07276f, 1.07602f } };
+    float fitted[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        const float v = kInput[i][0] * in[0] + kInput[i][1] * in[1] + kInput[i][2] * in[2];
+        const float a = v * (v + 0.0245786f) - 0.000090537f;
+        const float b = v * (0.983729f * v + 0.4329510f) + 0.238081f;
+        fitted[i] = a / b;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        const float v = kOutput[i][0] * fitted[0] + kOutput[i][1] * fitted[1] + kOutput[i][2] * fitted[2];
+        out[i] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    }
 }
 
 inline float SrgbEncode(float x) { return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 
-// One linear channel to its preview code.
-inline uint8_t PreviewCode(float linear, float exposure)
+// One linear pixel to its three preview codes; the curve mixes channels, so it works on whole pixels.
+inline void PreviewPixel(const float linear[3], float exposure, uint8_t code[3])
 {
-    return Quantise8(SrgbEncode(AcesFitted(PreviewLinear(linear) * exposure)));
+    const float scaled[3] = { PreviewLinear(linear[0]) * exposure, PreviewLinear(linear[1]) * exposure,
+                              PreviewLinear(linear[2]) * exposure };
+    float mapped[3];
+    AcesHill(scaled, mapped);
+    for (int i = 0; i < 3; ++i)
+        code[i] = Quantise8(SrgbEncode(mapped[i]));
 }
 
 // The preview PNG of one float surface, into sink, carrying text in its tEXt chunk like the other PNGs. False on a
@@ -946,8 +976,8 @@ bool WritePreview(Sink& sink, const Rows& rows, const Plan& plan, float exposure
     {
         if (!ToRgbF32(plan.source, rows.Row(y), rows.width, linear.data()))
             return false;
-        for (size_t i = 0; i < linear.size(); ++i)
-            row[i] = PreviewCode(linear[i], exposure);
+        for (size_t i = 0; i < linear.size(); i += 3)
+            PreviewPixel(linear.data() + i, exposure, row.data() + i);
         if (!png.Row(row.data()))
             return false;
     }

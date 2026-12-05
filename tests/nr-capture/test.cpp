@@ -1415,20 +1415,39 @@ static void PreviewRules()
 {
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
+    // A grey pixel's code (the curve mixes channels; grey stays grey within a code).
+    const auto grey = [](float v, float exposure)
+    {
+        const float px[3] = { v, v, v };
+        uint8_t code[3] = {};
+        IF::PreviewPixel(px, exposure, code);
+        CHECK(std::abs(code[0] - code[1]) <= 1 && std::abs(code[1] - code[2]) <= 1);
+        return code[1];
+    };
     // Not finite, or negative: black, decided on the bits.
     for (const float bad : { nan, -nan, inf, -inf, -1.0f, -0.0f })
-        CHECK(IF::PreviewCode(bad, 1.0f) == 0);
-    CHECK(IF::PreviewCode(0.0f, 4.0f) == 0);
-    CHECK(IF::PreviewCode(1.0e6f, 1.0f) == 255);
+        CHECK(grey(bad, 1.0f) == 0);
+    CHECK(grey(0.0f, 4.0f) == 0);
+    CHECK(grey(1.0e6f, 1.0f) == 255);
     // Monotonic in value and in exposure.
     uint8_t last = 0;
     for (float v = 0.0f; v < 32.0f; v += 0.01f)
     {
-        const uint8_t code = IF::PreviewCode(v, 1.0f);
+        const uint8_t code = grey(v, 1.0f);
         CHECK(code >= last);
         last = code;
     }
-    CHECK(IF::PreviewCode(0.1f, 2.0f) > IF::PreviewCode(0.1f, 1.0f));
+    CHECK(grey(0.1f, 2.0f) > grey(0.1f, 1.0f));
+    // Middle grey lands where the ACES RRT+ODT puts it (about 10% display luminance, code ~90), not at the ~0.27 of
+    // the pre-exposed Narkowicz fit (code ~142) that made every preview too bright.
+    CHECK(grey(0.18f, 1.0f) >= 84 && grey(0.18f, 1.0f) <= 96);
+    // A saturated highlight keeps some of its other channels' detail instead of clipping to pure yellow.
+    {
+        const float px[3] = { 8.0f, 6.0f, 0.5f };
+        uint8_t code[3] = {};
+        IF::PreviewPixel(px, 1.0f, code);
+        CHECK(code[0] > code[1] && code[1] > code[2] && code[2] > 0);
+    }
 
     // Exposure: middle grey stays put, nothing finite gives 1, and the clamps hold.
     const auto exposureOf = [](float value)

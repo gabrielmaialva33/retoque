@@ -1122,7 +1122,7 @@ inline void FillWriteRecord(Record& r, const WriteRecordInputs& in)
         r.Set("preview_processed_file", in.previews[1]);
         r.Set("preview_exposure", FormatNumber(in.previewExposure));
         // The same words as ImageFile::kPreviewTonemap (tests/nr-capture holds them equal).
-        r.Set("preview_tonemap", "aces-fitted, srgb, exposure puts the original log-average luminance at 0.18");
+        r.Set("preview_tonemap", "aces-hill-rrt-odt, srgb, exposure puts the original log-average luminance at 0.18");
     }
 }
 } // namespace DlssNr::PairCapture
