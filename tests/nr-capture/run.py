@@ -239,12 +239,26 @@ def preview_linear(bits):
     return bits_to_float(bits)
 
 
-def preview_code(bits, exposure):
-    x = f32(preview_linear(bits) * exposure)
-    v = f32(f32(x * f32(f32(2.51 * x) + 0.03)) / f32(f32(x * f32(f32(2.43 * x) + 0.59)) + 0.14))
-    v = min(max(v, 0.0), 1.0)
-    e = f32(12.92 * v) if v <= f32(0.0031308) else f32(f32(1.055 * f32(math.pow(v, f32(1.0 / 2.4)))) - 0.055)
-    return quantise8(f32_bits(e))
+ACES_IN = ((0.59719, 0.35458, 0.04823), (0.07600, 0.90834, 0.01566), (0.02840, 0.13383, 0.83777))
+ACES_OUT = ((1.60475, -0.53108, -0.07367), (-0.10208, 1.10813, -0.00605), (-0.00327, -0.07276, 1.07602))
+
+
+def preview_codes(pixel_bits, exposure):
+    # Stephen Hill's ACES RRT+ODT fit, as ImageFile::AcesHill, in float32 steps.
+    x = [f32(preview_linear(bits) * exposure) for bits in pixel_bits]
+    fitted = []
+    for row in ACES_IN:
+        v = f32(f32(f32(f32(row[0]) * x[0]) + f32(f32(row[1]) * x[1])) + f32(f32(row[2]) * x[2]))
+        a = f32(f32(v * f32(v + f32(0.0245786))) - f32(0.000090537))
+        b = f32(f32(v * f32(f32(f32(0.983729) * v) + f32(0.4329510))) + f32(0.238081))
+        fitted.append(f32(a / b))
+    codes = []
+    for row in ACES_OUT:
+        v = f32(f32(f32(f32(row[0]) * fitted[0]) + f32(f32(row[1]) * fitted[1])) + f32(f32(row[2]) * fitted[2]))
+        v = min(max(v, 0.0), 1.0)
+        e = f32(12.92 * v) if v <= f32(0.0031308) else f32(f32(1.055 * f32(math.pow(v, f32(1.0 / 2.4)))) - 0.055)
+        codes.append(quantise8(f32_bits(e)))
+    return codes
 
 
 def check_preview(out, entry, manifest):
@@ -284,11 +298,12 @@ def check_preview(out, entry, manifest):
     off_by_one = 0
     for y in range(height):
         got = png['rows'][y]
-        for i, bits in enumerate(values[y]):
-            want = preview_code(bits, exposure)
-            if abs(got[i] - want) > 1:
-                raise AssertionError(f'{name}: preview row {y} value {i}: {got[i]} against {want}')
-            off_by_one += got[i] != want
+        for p in range(0, len(values[y]), 3):
+            for c, want in enumerate(preview_codes(values[y][p:p + 3], exposure)):
+                i = p + c
+                if abs(got[i] - want) > 1:
+                    raise AssertionError(f'{name}: preview row {y} value {i}: {got[i]} against {want}')
+                off_by_one += got[i] != want
     if off_by_one * 100 > width * height * 3:
         raise AssertionError(f'{name}: {off_by_one} preview codes are one off')
 

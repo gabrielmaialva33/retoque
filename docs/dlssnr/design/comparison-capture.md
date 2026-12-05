@@ -676,8 +676,8 @@ now also writes, for each PFM, an 8-bit sRGB PNG to look at:
   the record in their `tEXt` chunk.
 - One exposure for both, from the **original**: middle grey (0.18) over its log-average Rec. 709 luminance,
   clamped to 1/256..256, so the two compare like for like. Pixels with a NaN or an infinity are left out of the
-  average; negative values count as zero. Each value is scaled, tone-mapped with the fitted ACES curve
-  (Narkowicz 2015), sRGB-encoded and quantised; NaN, infinities and negatives become 0.
+  average; negative values count as zero. Each pixel is scaled, tone-mapped with Stephen Hill's fit of the ACES
+  RRT+ODT (sRGB output; it mixes channels), sRGB-encoded and quantised; NaN, infinities and negatives become 0.
 - The sidecar gains `preview_original_file`, `preview_processed_file`, `preview_exposure` and `preview_tonemap`
   (PFM pairs only).
 - The previews are part of the pair: written after the PFMs and before the sidecar, removed with the rest on any
@@ -689,7 +689,13 @@ now also writes, for each PFM, an 8-bit sRGB PNG to look at:
 Code: `ImageFile::PreviewExposure` / `WritePreview` (`retoque/dlssnr/DlssNr_ImageFile.h`), `WritePair`
 (`DlssNr_PairCapture.cpp`). `tests/nr-capture` checks names, rotation, the record keys, the scalar rules, and every
 preview code of every float fixture against a float32 re-implementation of the curve in Python (within one code).
-Not yet run in a game.
+First run in a game (Witcher 3 after RR, 2026-12-04, the curve above was then Narkowicz's fit): the previews were
+plainly too bright. That fit is pre-exposed so that 1 maps to ~0.8 -- its author says to multiply the input by 0.6
+for the real ACES curve -- so middle grey landed at about 0.27 display luminance instead of ACES's ~0.10, and its
+per-channel shape burnt sunlit foliage to flat yellow and skies to white. Re-rendered from the same three PFM pairs,
+the mean grey code went from 0.52 to 0.38 and clipped pixels from 1.6% to 0.4%. The curve is now Hill's; the sidecar's
+`preview_tonemap` says which one wrote a given preview (`aces-fitted` before, `aces-hill-rrt-odt` after). It remains
+an auto-exposed look at scene-referred data: the game's own grading still differs.
 
 ## Native Vulkan extension (2026-11-04)
 
