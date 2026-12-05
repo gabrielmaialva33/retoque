@@ -118,6 +118,8 @@ Related, outside that sequence:
 - [synthesized-frame-generation.md](design/synthesized-frame-generation.md): frame generation for titles that give no motion, step by step.
 - [synthesized-motion.md](design/synthesized-motion.md): synthesized motion vectors for the no-upscaler NR path.
 - [mfg-count-override.md](design/mfg-count-override.md): MFG above 2x on Ada under Proton, measured.
+- [dlssg-transient-reflex-status.md](design/dlssg-transient-reflex-status.md): `HideTransientReflexStatus`, keeping the game's
+  DLSS-G on through a passing Reflex frame-ID mismatch (Witcher 3).
 - [mfg-rtx20-30.md](design/mfg-rtx20-30.md): DLSS-G and MFG on RTX 20/30: the gates NVIDIA's runtime puts below Ada, an
   offline inventory of what ten provider builds ship for sm_86 and sm_75, NeuRotic's unqualified experiment and
   `dlssg_for_sm86` as prior art, and a default-off, Ampere-first plan (design; step 0, log only, proposed).

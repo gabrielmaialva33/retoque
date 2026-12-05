@@ -40,6 +40,8 @@ if "static void UpdateDlssgMfgMax(" in hooks:
     unit += function(hooks, "static void UpdateDlssgMfgMax(")
 if "static void RefreshDlssgMfgMax(" in hooks:
     unit += function(hooks, "static void RefreshDlssgMfgMax(")
+if "static void FilterTransientReflexStatus(" in hooks:
+    unit += function(hooks, "static void FilterTransientReflexStatus(")
 for name in ("hkslDLSSGSetOptions", "hkslDLSSGGetState"):
     unit += function(hooks, "sl::Result StreamlineHooks::" + name + "(")
 unit += function(hooks, "void StreamlineHooks::updateDlssgOptions(")
@@ -47,6 +49,8 @@ unit += (HERE / "cases.cpp").read_text()
 cases = ("setter-preference", "getter-preference", "setter-refresh", "getter-refresh", "downgrade",
          "query-failure", "old-structs", "menu-transitions", "stable-queries", "setter-rebind", "game-get-free", "patch-during-probe", "auto-off",
          "pause-request-failed", "pause-request-viewports", "pause-request-replay", "own-fg-replaces")
+if "static void FilterTransientReflexStatus(" in hooks:
+    cases += ("reflex-status-hidden", "reflex-status-old-struct", "reflex-status-fg-off", "reflex-status-option-off")
 with tempfile.TemporaryDirectory(prefix="retoque-mfg-capacity-") as folder:
     cpp, binary = Path(folder) / "cases.cpp", Path(folder) / "cases"
     cpp.write_text(unit)

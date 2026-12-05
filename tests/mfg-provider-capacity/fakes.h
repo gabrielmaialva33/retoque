@@ -13,6 +13,9 @@
 #include <utility>
 #include <string>
 #include <hooks/Streamline_DlssgRequest.h>
+// [DLSSG] HideTransientReflexStatus: the getter filters the status through the real rule.
+#include <hooks/Streamline_DlssgTransientStatus.h>
+#include <chrono>
 // The production hkslDLSSGSetOptions notes eWarnOutOfVRAM results for [DlssNr] ReleaseWhenOff; the pure rule is
 // stdlib-only, so this harness compiles the real header (release-when-off.md).
 #include <dlssnr/DlssNr_MemoryRelease.h>
@@ -21,6 +24,7 @@
 #define LOG_INFO(...) ((void) 0)
 #define LOG_TRACE(...) ((void) 0)
 #define LOG_DEBUG(...) ((void) 0)
+#define LOG_WARN(...) ((void) 0)
 #define LOG_FUNC() ((void) 0)
 // @optional@
 // @serializer@
@@ -29,6 +33,7 @@ struct Config
     CustomOptional<int, NoDefault> FGDLSSGOverrideInterpolationCount;
     CustomOptional<bool> FGDLSSGOverrideForceDMFG { false };
     CustomOptional<float> FGDLSSGFramerateTargetDMFG { 0.0f };
+    CustomOptional<bool> FGDLSSGHideTransientReflexStatus { true };
     CSimpleIniA ini;
     static Config* Instance()
     {
@@ -106,6 +111,7 @@ struct Provider
     static inline unsigned max = 1, gets = 0;
     static inline sl::Result result = sl::Result::eOk;
     static inline sl::DLSSGOptions sent {};
+    static inline sl::DLSSGStatus status = sl::DLSSGStatus::eOk;
     static inline void (*duringGet)() = nullptr;
     static sl::Result Get(const sl::ViewportHandle&, sl::DLSSGState& out, const sl::DLSSGOptions*)
     {
@@ -118,6 +124,7 @@ struct Provider
         }
         out.numFramesToGenerateMax = max;
         out.bIsDynamicMFGSupported = sl::Boolean::eTrue;
+        out.status = status;
         return result;
     }
     static sl::Result NewGet(const sl::ViewportHandle& v, sl::DLSSGState& s, const sl::DLSSGOptions* o)
