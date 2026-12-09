@@ -77,9 +77,8 @@ are off. `PassFeedback=1.0`, `LightLimiter=0`, all `Post*` adjustments=0, `Disab
   `c174bdadb5d3ecae445aa1e58d77449068fdc7668cc3bae3c6f6c9daae4d56d4` (final ports tree). These are local
   validation binaries, **not the shipped CI binaries**. CI `OptiScaler.dll` SHA-256: **TODO(ci)**.
 - Release-commit checks: `python3 tools/check_docs.py` passed 445 Markdown files and the catalog; the tooling
-  suites passed **10/10**; `cargo fmt --check` passed. `cargo test --workspace --offline -q` could not start:
-  `accesskit v0.25.2` was not cached. A non-GUI crate fallback also could not start because `sys-locale v0.3.2`
-  was not cached. No network was used and no Rust test result is claimed.
+  suites passed **10/10**; app `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` (Linux) and
+  `cargo test --workspace` (**667 passed**, 0 failed) passed.
 - No GPU, game, Proton or native-Windows runtime qualification was done for this release's new code. In particular,
   `HideTransientReflexStatus` and the capture preview curve were installed in The Witcher 3, but there is no
   in-game evidence for either yet. Host tests and a successful build do not prove image quality, performance or
