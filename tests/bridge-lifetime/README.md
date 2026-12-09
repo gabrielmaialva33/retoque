@@ -41,6 +41,7 @@ Cases:
 - Saved copy completion does not bypass the fresh present-queue marker. Separate
   queues use separate fences. A partial resize remains marked incomplete until
   both swapchains resize successfully; ResizeBuffers1 fallback resizes once.
+  Successful resizes also refresh the FG-side global swapchain descriptor.
 
 ## Limits and manual validation
 

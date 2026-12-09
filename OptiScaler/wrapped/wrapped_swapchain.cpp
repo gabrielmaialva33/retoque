@@ -27,6 +27,7 @@
 #include <optional>
 
 #include <low_latency/input/input_antilag2.h>
+#include <low_latency/low_latency_tech/lfx2_device.h>
 
 #include <dlssnr/DlssNr.h>
 
@@ -194,7 +195,7 @@ static bool IsGameOutput(IDXGISwapChain* swapchain, HWND hwnd)
            (State::Instance().currentFGSwapchain != nullptr && !FGHooks::IsOtherWindowThanFG(hwnd));
 }
 
-// Menu draws on the last presenting window, other windows' swapchains must not tear it down.
+// Menu draws on one window, other windows' swapchains must not tear it down.
 // Without the overlay menu the cleanup only stops FG, which the game's swapchain still needs
 static bool HasMenu(IDXGISwapChain* swapchain, HWND hwnd)
 {
@@ -603,7 +604,10 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         }
 
         if (isCurrent)
+        {
             State::Instance().frameCount++;
+            Lfx2Device::swapchain_present();
+        }
     }
 
     LOG_DEBUG("Calling original present");
@@ -1251,6 +1255,9 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers(UINT BufferCount
         _real->GetDesc(&State::Instance().currentSwapchainDesc) != S_OK)
         LOG_WARN("Can't get swapchain desc!");
 
+    if (SUCCEEDED(result) && IsCurrentSwapchain(this))
+        Lfx2Device::swapchain_changed();
+
     if (result == DXGI_ERROR_DEVICE_REMOVED && State::Instance().currentD3D12Device != nullptr)
         Util::GetDeviceRemovedReason(State::Instance().currentD3D12Device);
 
@@ -1692,6 +1699,9 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers1(UINT BufferCoun
     if (SUCCEEDED(result) && IsCurrentSwapchain(this) &&
         _real->GetDesc(&State::Instance().currentSwapchainDesc) != S_OK)
         LOG_WARN("Can't get swapchain desc!");
+
+    if (SUCCEEDED(result) && IsCurrentSwapchain(this))
+        Lfx2Device::swapchain_changed();
 
     if (result == DXGI_ERROR_DEVICE_REMOVED && State::Instance().currentD3D12Device != nullptr)
         Util::GetDeviceRemovedReason(State::Instance().currentD3D12Device);

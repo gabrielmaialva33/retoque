@@ -46,6 +46,11 @@ cases' `GameCreateSwapchain` models. Second, the surface hook's block still has 
 | destroyed menu window, create re-binds | The menu's window is destroyed, then a chain is created on window B. The renderer backend shuts down exactly once, the context moves to B once, and B owns and draws the menu. This is run with and without the surface hook first. |
 | surface hook that lost the race leaves the menu alone | Two real threads. The surface hook for window B is held right after its pre-lock `IsInited()` read until window A's first create finishes. The hook then makes no drain, release or context change, A's objects stay alive and drawn, `_hwnd` does not move to B, B's chain stays filtered, and A's next chain keeps the menu. The window is asked again under the overlay's locks (`DestroyVulkanObjects(false, hwnd)`, `1dca628b`). |
 | present of a non-menu swapchain passes through | A present whose first swapchain is not the menu's (with the menu's chain second) is passed on unchanged, and no Vulkan or ImGui call is made. |
+| one owner across foreign Vulkan devices | On one window, a smaller chain from a second device is rejected without a drain, release or backend reset while the owner is fresh, and presents unchanged. A larger chain takes over through the existing drain; a smaller one may take over once the owner is 1 s stale. The policy truth table also covers no objects, same-device resize, equal extent and clock rollback. |
+
+The owner source contract requires `_vkPresentMutex` before `_vkCleanMutex` and the takeover decision before the
+existing drain. After the normal run, `run.py` compiles an always-takeover mutant and requires the fresh-small
+ownership checks to fail. No lock or teardown replacement is part of the owner port.
 
 ## Documented expectations: recorded, not decided here
 

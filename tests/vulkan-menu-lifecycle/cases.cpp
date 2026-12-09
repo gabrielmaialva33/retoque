@@ -68,13 +68,14 @@ static VkDevice MakeDevice(const std::string& name)
 // (run.py checks that guard in the production hook) -- MenuOverlayVk::CreateSwapchain with the
 // surface's window.
 static VkResult GameCreateSwapchain(VkDevice device, HWND hwnd, const std::string& name, uint32_t images,
-                                    VkSwapchainKHR old, VkSwapchainKHR* out, VkResult driverResult = VK_SUCCESS)
+                                    VkSwapchainKHR old, VkSwapchainKHR* out, VkResult driverResult = VK_SUCCESS,
+                                    VkExtent2D extent = { 1280, 720 })
 {
     VkSwapchainCreateInfoKHR info {};
     info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
     info.minImageCount = 2;
     info.imageFormat = VK_FORMAT_B8G8R8A8_UNORM;
-    info.imageExtent = { 1280, 720 };
+    info.imageExtent = extent;
     info.imageArrayLayers = 1;
     info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -623,6 +624,58 @@ static void DeviceAndSwapchainIdentity()
     End();
 }
 
+static void ForeignDeviceOwnership()
+{
+    Begin("one owner across foreign Vulkan devices");
+    constexpr uint64_t smallArea = 1;
+    constexpr uint64_t fullArea = 1920ull * 1080ull;
+    using namespace MenuOverlayVkPolicy;
+    Check(ShouldTakeOver(false, false, smallArea, fullArea, false), "no objects accepts the first owner");
+    Check(ShouldTakeOver(true, true, smallArea, fullArea, false), "same-device resize is accepted");
+    Check(ShouldTakeOver(true, false, fullArea, fullArea, false), "equal foreign extent is accepted");
+    Check(ShouldTakeOver(true, false, fullArea + 1, fullArea, false), "larger foreign extent is accepted");
+    Check(!ShouldTakeOver(true, false, smallArea, fullArea, false), "fresh owner rejects a smaller foreign extent");
+    Check(ShouldTakeOver(true, false, smallArea, fullArea, true), "stale owner releases a smaller foreign extent");
+    Check(!OwnerStale(1000, 1999) && OwnerStale(1000, 2000), "one-second lease has an inclusive boundary");
+    Check(!OwnerStale(1000, 999), "clock rollback never makes an owner stale");
+
+    auto first = MakeDevice("first");
+    auto second = MakeDevice("second");
+    auto firstQueue = QueueOf(first, 0, 0);
+    auto secondQueue = QueueOf(second, 0, 0);
+    auto window = MakeWindow("sharedWindow");
+    VkSwapchainKHR firstChain = VK_NULL_HANDLE, small = VK_NULL_HANDLE, large = VK_NULL_HANDLE;
+    GameCreateSwapchain(first, window, "firstChain", 2, VK_NULL_HANDLE, &firstChain);
+    Check(Present(firstQueue, firstChain).submits == 1, "the first device owns and draws the menu");
+
+    auto mark = Mark();
+    GameCreateSwapchain(second, window, "freshSmall", 2, VK_NULL_HANDLE, &small, VK_SUCCESS, { 1, 1 });
+    Check(Disturbances(Since(mark)) == 0, "a fresh smaller foreign chain causes no drain, release or menu reset");
+    Check(_menuSwapchain == firstChain && _ImVulkan_Info.Device == first, "the fresh smaller foreign chain is refused");
+    auto passed = Present(secondQueue, small);
+    Check(passed.result && passed.untouched && passed.submits == 0, "the refused chain presents unchanged");
+
+    GameCreateSwapchain(second, window, "large", 2, VK_NULL_HANDLE, &large, VK_SUCCESS, { 1920, 1080 });
+    Check(_menuSwapchain == large && _ImVulkan_Info.Device == second, "a larger foreign chain takes over");
+    Check(Present(secondQueue, large).submits == 1, "the larger foreign owner draws");
+
+    mark = Mark();
+    VkSwapchainKHR freshSmaller = VK_NULL_HANDLE;
+    GameCreateSwapchain(first, window, "freshSmaller", 2, VK_NULL_HANDLE, &freshSmaller);
+    Check(Disturbances(Since(mark)) == 0, "the new live owner also rejects a smaller foreign chain");
+    Check(_menuSwapchain == large && _ImVulkan_Info.Device == second, "the larger owner survives a fresh small create");
+
+    _vkLastOwnerPresentMs = VulkanOverlayNowMs() - kOwnerStaleMs;
+    VkSwapchainKHR staleSmaller = VK_NULL_HANDLE;
+    GameCreateSwapchain(first, window, "staleSmaller", 2, VK_NULL_HANDLE, &staleSmaller);
+    Check(_menuSwapchain == staleSmaller && _ImVulkan_Info.Device == first,
+          "the same smaller extent is accepted once the owner is stale");
+    Check(Present(firstQueue, staleSmaller).submits == 1, "the stale takeover drains and rebuilds a working owner");
+    passed = Present(secondQueue, large);
+    Check(passed.result && passed.untouched && passed.submits == 0, "the previous owner then passes through");
+    End();
+}
+
 static void DyingDeviceAbandonsUnprovenObjects()
 {
     Begin("dying device never leaves a retry against its dead handle");
@@ -657,6 +710,7 @@ int main()
     NonMenuPresentPassesThrough();
     ProtectedQueuesNotFetched();
     DeviceAndSwapchainIdentity();
+    ForeignDeviceOwnership();
     DyingDeviceAbandonsUnprovenObjects();
 
     if (g_failures != 0)

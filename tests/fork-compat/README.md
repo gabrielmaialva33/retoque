@@ -27,12 +27,18 @@ with AddressSanitizer and UndefinedBehaviorSanitizer:
   request guards; missing/failed Reflex options; and Vulkan refusing incomplete
   required groups after both sources fail. D3D12 preserves its nonfatal binding
   fallback policy. Init caching and VulkanInfo forwarding are checked too.
+  Hosted lifecycle cases hold one D3D12 init at the scripted boundary while a second thread arrives, requiring one
+  `slInit`, then verify owned/idempotent shutdown, release and clean retry after device or Reflex failure, and no
+  shutdown when `slInit` itself failed. Source contracts cover the recursive D3D12/D3D11/shutdown lock, ownership
+  publication in the real bootstrap, both swapchain readiness gates, EvaluateState's readiness gate and the separate
+  Vulkan shutdown path.
 
-Run `python3 tests/fork-compat/run.py --mutations` to additionally verify eight
+Run `python3 tests/fork-compat/run.py --mutations` to additionally verify ten
 negative controls fail: missing group resets (three), delayed bridge binding,
 D3D12 stealing a Vulkan request, binding after failed device registration,
-calling a null Reflex export and treating incomplete Vulkan bindings as ready.
-Mutations affect generated temporary translation units only.
+calling a null Reflex export, treating incomplete Vulkan bindings as ready,
+unserializing D3D12 init and retaining a half-created session. Mutations affect
+generated temporary translation units only.
 
 The binding executable uses C++20 because this vendored Streamline revision's
 C++23 `to_underlying` alias is invalid under GCC. Other executables keep C++23.

@@ -34,6 +34,7 @@ signatures = [
     'void Dx11wDx12SC::_CollectRetired()',
     'HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers(',
     'HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers1(',
+    'void Dx11wDx12SC::_RefreshGlobalSwapchainDesc(',
     'HRESULT STDMETHODCALLTYPE Dx11wDx12SC::SetFullscreenState(',
     'bool Dx11wDx12SC::_EmulatesFullscreen()',
     'HRESULT Dx11wDx12SC::_RecoverPresenter()',

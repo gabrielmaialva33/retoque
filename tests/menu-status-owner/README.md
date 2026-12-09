@@ -10,7 +10,11 @@ clock rollback, last-message forwarding without the input mutex, lost-chain eras
 The Status matrix covers off with stale model/failure data, failure, waiting, D3D12/native Vulkan,
 hidden edit, requested pass/cadence wording, resolved regular/RR scales and model basename privacy.
 The collector fixture verifies the NR-off early return, table-not-visible early return, source values,
-driver refusal, D3D11 no-pass hook suppression and native scene override. Source guards keep ownership before device queries under the overlay mutex, retain the upstream foreign-chain
-refusal, bind Status to the diagnostic getters, reject costly/mutating calls, and register the read-only card.
+driver refusal, D3D11 no-pass hook suppression and native scene override. Source guards keep ownership before
+device queries under the overlay mutex and require `_menuMutex` outside `g_dx12OverlayMutex` in both Present and
+Cleanup. Present uses `try_to_lock` and returns before ImGui/device work when another thread holds the mutex;
+Cleanup acquires it only after `fg->Deactivate()`, which may wait for a presenting thread. Theme application uses
+the same outer lock. Mutants restore each deadlock shape and must fail. The upstream foreign-chain refusal, Status
+diagnostic bindings, rejection of costly/mutating calls and read-only card registration are retained.
 
 No MSVC/DLL, Win32, ImGui, Vulkan, GPU or game execution. Fakes do not qualify OS subclass ordering or layout.

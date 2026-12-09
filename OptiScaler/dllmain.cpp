@@ -1535,6 +1535,9 @@ static void printQuirks(flag_set<GameQuirk>& quirks)
     if (quirks & GameQuirk::CreateSLOnThe2ndDevice)
         stringQuirks.push_back("Create SL on the 2nd device");
 
+    if (quirks & GameQuirk::DeferStreamlineUntilRenderApi)
+        stringQuirks.push_back("Defer Streamline until the rendering API is known (RDR2)");
+
     if (quirks & GameQuirk::XeFGCameraMotionFill)
         stringQuirks.push_back("Fill XeFG input motion vectors with camera motion");
 
@@ -1747,7 +1750,11 @@ void CheckMemoryForProxies()
 
     XeSSProxy::InitXeSS();
     XeSSProxy::InitXeSSDx11();
-    XeFGProxy::InitXeFG();
+
+    // Preloaded, the game shares Opti's XeFG and may enable it, taking the swapchain from Streamline's DLSSG
+    if (State::Instance().activeFgOutput == FGOutput::XeFG || State::Instance().activeFgInput == FGInput::XeFG)
+        XeFGProxy::InitXeFG();
+
     XeLLProxy::InitXeLL();
     XeFGInputs::Hook(gameXeFG);
 
@@ -1936,6 +1943,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
             CheckWorkingMode();
             return true;
         }
+
+        // Our hooks would point into unloaded code if a loader frees us (Diablo IV's diablo_iv_loader does)
+        HMODULE pinned = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR) hModule,
+                           &pinned);
 
 #ifdef _DEBUG // VER_PRE_RELEASE
         // Enable file logging for pre builds

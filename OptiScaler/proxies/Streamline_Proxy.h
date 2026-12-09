@@ -7,9 +7,12 @@
 
 #include <proxies/Ntdll_Proxy.h>
 #include <proxies/KernelBase_Proxy.h>
+#include <proxies/StreamlineSessionPolicy.h>
 #include <hooks/Streamline_Hooks.h>
 #include <framegen/dlssg/MfgUnlock.h>
 #include <magic_enum.hpp>
+
+#include <mutex>
 
 #include <sl.h>
 #include <sl_pcl.h>
@@ -540,6 +543,9 @@ class StreamlineProxy
         auto initResult = StreamlineProxy::Init()(pref, sl::kSDKVersion);
         _isInitializing = false;
 
+        if (initResult == sl::Result::eOk && renderApi == sl::RenderAPI::eD3D12)
+            _ownsD3D12Session = true;
+
         sl::AdapterInfo adapterInfo {};
         auto dlssgSupportedResult = StreamlineProxy::IsFeatureSupported()(sl::kFeatureDLSS_G, adapterInfo);
         if (dlssgSupportedResult != sl::Result::eOk)
@@ -608,6 +614,8 @@ class StreamlineProxy
 
     static bool InitWithD3D12(ID3D12Device* device)
     {
+        std::lock_guard<std::recursive_mutex> initLock(_initMutex);
+
         if (_isD3D12Inited)
             return true;
 
@@ -621,7 +629,12 @@ class StreamlineProxy
         _isD3D12Requested = true;
 
         if (!InitStreamline(sl::RenderAPI::eD3D12))
+        {
+            _isD3D12Requested = false;
+            if (StreamlineSessionPolicy::ReleaseAfterInit(_ownsD3D12Session, _isD3D12Inited))
+                ShutdownD3D12();
             return false;
+        }
 
         // slSetD3DDevice moved to hkD3D12CreateDevice
         if ((State::Instance().gameQuirks & GameQuirk::CreateSLOnThe2ndDevice) &&
@@ -630,7 +643,24 @@ class StreamlineProxy
         else
             _isD3D12Inited = SetD3D12Device(device, true) == sl::Result::eOk && DisableReflex();
 
+        if (StreamlineSessionPolicy::ReleaseAfterInit(_ownsD3D12Session, _isD3D12Inited))
+            ShutdownD3D12();
+
         return _isD3D12Inited;
+    }
+
+    static void ShutdownD3D12()
+    {
+        std::lock_guard<std::recursive_mutex> initLock(_initMutex);
+
+        if (!StreamlineSessionPolicy::MayShutdown(_ownsD3D12Session, _slShutdown != nullptr))
+            return;
+
+        LOG_INFO("Shutting down OptiScaler's Streamline D3D12 session");
+        _ownsD3D12Session = false;
+        _isD3D12Inited = false;
+        _isD3D12Requested = false;
+        _slShutdown();
     }
 
     // Streamline adds its queues, extensions and features to the device, so this goes before vkCreateDevice
@@ -667,6 +697,8 @@ class StreamlineProxy
 
     static bool InitWithD3D11(ID3D11Device* device)
     {
+        std::lock_guard<std::recursive_mutex> initLock(_initMutex);
+
         if (_isD3D11Inited)
             return true;
 
@@ -750,12 +782,16 @@ class StreamlineProxy
 
   private:
     inline static HMODULE _dll = nullptr;
+    // Hosted init takes this before the loader lock; callers arrive from device/swapchain work without that lock.
+    // Recursive because failed D3D12 setup releases its half-created session through ShutdownD3D12 on the same thread.
+    inline static std::recursive_mutex _initMutex {};
     inline static feature_version _slVersion {};
     inline static bool _isInited = false;
     inline static bool _isD3D11Inited = false;
     inline static bool _isD3D12Inited = false;
     inline static bool _dlssgRefused = false;
     inline static bool _isD3D12Requested = false;
+    inline static bool _ownsD3D12Session = false;
     inline static bool _isVulkanInited = false;
     inline static bool _isVulkanRequested = false;
     inline static bool _isInitializing = false;

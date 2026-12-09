@@ -996,11 +996,14 @@ void refusedResizeCases()
         FGHooks::interopPresenter = false;
         Fixture f;
         f.presenter.resizeResults = { DXGI_ERROR_INVALID_CALL };
+        f.presenter.descResult = S_OK;
         const int warnings = logWarnings;
         assert(f.sc->ResizeBuffers(0, 3440, 1440, 28, 2) == S_OK);
         assert(f.presenter.resizes == 2 && f.real.resizes == 1 && f.presenter.resizedAt < f.real.resizedAt);
         assert(f.presenter.lastResizeWidth == 3440 && f.presenter.lastResizeHeight == 1440);
         assert(!f.sc->_presenterResizeRefused && !f.sc->_presenterResizeOwed && !f.sc->_resizeIncomplete);
+        assert(State::Instance().currentSwapchainDesc.BufferDesc.Width == 3440 &&
+               State::Instance().currentSwapchainDesc.BufferDesc.Height == 1440);
         assert(logWarnings == warnings + 1);
         FGHooks::interopPresenter = true;
     }

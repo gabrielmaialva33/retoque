@@ -1,9 +1,15 @@
 // Host boundary fakes around the unmodified Streamline binding/init functions.
 // SDK function-pointer signatures, feature IDs, options and VulkanInfo are real.
+#include <algorithm>
+#include <atomic>
 #include <cassert>
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -79,6 +85,11 @@ inline std::map<std::string, sl::Feature> features;
 inline std::map<void*, HMODULE> addressModules;
 inline std::vector<std::string> lookups, loads, exports;
 inline std::vector<sl::RenderAPI> inits;
+inline std::mutex initMutex;
+inline std::condition_variable initCv;
+inline bool holdInit = false, initEntered = false, releaseInit = false;
+inline int activeInits = 0, maxActiveInits = 0;
+inline unsigned shutdownCalls = 0;
 inline unsigned setDeviceCalls = 0, setVulkanCalls = 0, reflexCalls = 0;
 inline void* lastDevice = nullptr;
 inline bool deviceSet = false, initOk = true, bundledAvailable = true;
@@ -121,6 +132,11 @@ inline sl::Result SetVulkan(const sl::VulkanInfo& info)
     receivedVulkan = info;
     deviceSet = setVulkanResult == sl::Result::eOk;
     return setVulkanResult;
+}
+inline sl::Result Shutdown()
+{
+    ++shutdownCalls;
+    return sl::Result::eOk;
 }
 inline void* Plugin(const char* name)
 {
@@ -168,7 +184,22 @@ class StreamlineProxy
     // @fields@
     static bool InitStreamline(sl::RenderAPI api)
     {
-        Boundary::inits.push_back(api);
+        {
+            std::unique_lock lock(Boundary::initMutex);
+            Boundary::inits.push_back(api);
+            ++Boundary::activeInits;
+            Boundary::maxActiveInits = std::max(Boundary::maxActiveInits, Boundary::activeInits);
+            if (Boundary::holdInit)
+            {
+                Boundary::initEntered = true;
+                Boundary::initCv.notify_all();
+                Boundary::initCv.wait(lock, [] { return Boundary::releaseInit; });
+            }
+            --Boundary::activeInits;
+        }
+        // The production InitStreamline publishes ownership immediately after a successful D3D12 slInit.
+        if (Boundary::initOk && api == sl::RenderAPI::eD3D12)
+            _ownsD3D12Session = true;
         return Boundary::initOk;
     }
     // Device unwrapping is outside this binding fixture; the binding itself remains production.

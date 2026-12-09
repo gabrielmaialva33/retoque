@@ -15,6 +15,8 @@
 #include <framegen/ffx/FSRFG_Vk.h>
 #include <framegen/dlssg/DLSSG_Vk.h>
 #include <framegen/reprojection/Reprojection_Vk.h>
+#include <framegen/flipmeter/FlipMeterFG_Vk.h>
+#include <framegen/nvngx/Nvngx_FG.h>
 #include <fsr4/FSR4DriverProviderVk.h>
 
 #include <misc/FrameLimit.h>
@@ -414,6 +416,22 @@ static IFGFeature_Vk* CreateFGFeature()
     {
         state.currentVkFG = new Reprojection_Vk();
     }
+    else if (state.activeFgOutput == FGOutput::FlipMeter)
+    {
+        if (Nvngx_FG::isVulkanAvailable())
+        {
+            state.currentVkFG = new FlipMeterFG_Vk();
+        }
+        else
+        {
+            ImGui::InsertNotification({ ImGuiToastType::Error, 20000,
+                                        "Flip Meter output needs a FG Nvngx Replacement that supports Vulkan" });
+
+            LOG_ERROR("No Nvngx replacement for Vulkan, disabling FGOutput");
+            Config::Instance()->FGOutput.set_volatile_value(FGOutput::NoFG);
+            state.activeFgOutput = Config::Instance()->FGOutput.value_or_default();
+        }
+    }
 
     return state.currentVkFG;
 }
@@ -803,6 +821,7 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
     VkResult result;
     bool timelineSemaphoresEnabled = false;
     bool fifoLatestReadyEnabled = false;
+    bool antiLagFeatureEnabled = false;
     {
         VulkanDeviceFeatureState deviceFeatures(&localCreateInfo, getPhysicalDeviceFeatures2);
         VulkanDeviceFeatureState* featureState = nullptr;
@@ -897,6 +916,18 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
             localCreateInfo = *storageRequest.Info(&localCreateInfo);
         if (storageEnabled)
             DlssNr::VkStorage::Note(storageRequest);
+
+        // Checked before deviceFeatures restores the values it modified
+        for (auto* next = static_cast<const VkBaseInStructure*>(localCreateInfo.pNext); next != nullptr;
+             next = next->pNext)
+        {
+            if (next->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD)
+            {
+                antiLagFeatureEnabled =
+                    reinterpret_cast<const VkPhysicalDeviceAntiLagFeaturesAMD*>(next)->antiLag == VK_TRUE;
+                break;
+            }
+        }
 
         {
             // With NR on, never at the same moment as the model's NGX calls: the driver can freeze the two against
@@ -998,7 +1029,7 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
 
     if (antiLagSupported)
     {
-        if (result == VK_SUCCESS && o_vkGetDeviceProcAddr)
+        if (result == VK_SUCCESS && o_vkGetDeviceProcAddr && antiLagFeatureEnabled)
         {
             VulkanHooks::o_vkAntiLagUpdateAMD =
                 (PFN_vkAntiLagUpdateAMD) o_vkGetDeviceProcAddr(*pDevice, "vkAntiLagUpdateAMD");
@@ -1633,6 +1664,31 @@ PFN_vkVoidFunction hkvkGetInstanceProcAddr(VkInstance instance, const char* pNam
     return orgFunc;
 }
 
+// FFX's Vulkan dlls get the provider of the driver through it
+typedef VkResult(VKAPI_PTR* PFN_vkUpdateFfxApiProviderAMD)(VkDevice device, void* pData, uint32_t dataSizeInBytes);
+static PFN_vkUpdateFfxApiProviderAMD o_vkUpdateFfxApiProviderAMD = nullptr;
+
+// Some versions of amdvlk64 answer with the DX12 providers of amdxcffx64, those crash by using FFX's Vulkan device
+// context as an ID3D12Device
+VALIDATE_HOOK(hkvkUpdateFfxApiProviderAMD, PFN_vkUpdateFfxApiProviderAMD)
+VkResult hkvkUpdateFfxApiProviderAMD(VkDevice device, void* pData, uint32_t dataSizeInBytes)
+{
+    auto result = o_vkUpdateFfxApiProviderAMD(device, pData, dataSizeInBytes);
+
+    if (result != VK_SUCCESS || pData == nullptr)
+        return result;
+
+    auto createContext = static_cast<ExternalProviderData*>(pData)->provider.createContext;
+
+    if (createContext != nullptr && Util::WhoIsTheCaller((void*) createContext).starts_with("amdxcffx64"))
+    {
+        LOG_DEBUG("Not giving the DX12 driver providers to a Vulkan FFX module");
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    }
+
+    return result;
+}
+
 VALIDATE_HOOK(hkvkGetDeviceProcAddr, PFN_vkGetDeviceProcAddr)
 PFN_vkVoidFunction hkvkGetDeviceProcAddr(VkDevice device, const char* pName)
 {
@@ -1662,6 +1718,11 @@ PFN_vkVoidFunction hkvkGetDeviceProcAddr(VkDevice device, const char* pName)
     else if (procName == std::string("vkDestroyDevice") && o_vkDestroyDevice != nullptr)
     {
         return (PFN_vkVoidFunction) hkvkDestroyDevice;
+    }
+    else if (procName == std::string("vkUpdateFfxApiProviderAMD"))
+    {
+        o_vkUpdateFfxApiProviderAMD = (PFN_vkUpdateFfxApiProviderAMD) orgFunc;
+        return (PFN_vkVoidFunction) hkvkUpdateFfxApiProviderAMD;
     }
 
     if (auto direct = StreamlineSwapchainFunction(pName, _ReturnAddress()))

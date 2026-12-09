@@ -45,8 +45,13 @@ class DLSSG_Common : public virtual IFGFeature
     // Max interpolation count and DMFG support, once the swapchain exists
     void QueryState();
 
-    // DLSSG and Reflex options for the next present, Reflex optimizes with the game's markers when it has them
-    // False while disabling MFG for a count change, including failed eOff retries.
+    // The interpolation count the config asks for, clamped to what the output can generate
+    int TargetCount() const;
+    virtual bool SupportsLiveCountChanges() const { return false; }
+
+    // DLSSG and Reflex options for the next present, Reflex optimizes with the game's markers when it has them.
+    // False while disabling MFG for a count change, including failed eOff retries, or when Streamline refuses
+    // the DLSSG options. A live count change updates _framesToInterpolate only after Streamline accepts it.
     bool SetOptions(bool gameMarkersReachStreamline);
 
     // Fills _frameToken and sends the frame's constants, pauses FG when Streamline refuses them

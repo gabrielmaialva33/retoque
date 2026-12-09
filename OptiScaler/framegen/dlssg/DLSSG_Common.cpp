@@ -101,6 +101,13 @@ void DLSSG_Common::QueryState()
     }
 }
 
+int DLSSG_Common::TargetCount() const
+{
+    auto config = Config::Instance();
+    return std::clamp(config->FGInterpolationCount(config->FGDLSSGInterpolationCount.value_or_default()), 1,
+                      std::max(_maxInterpolationCount, 1));
+}
+
 bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
 {
     if (Config::Instance()->FGDLSSGInterpolationCount.value_or_default() > _maxInterpolationCount)
@@ -110,11 +117,10 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
                  _maxInterpolationCount);
     }
 
-    const int targetCount = std::clamp(
-        Config::Instance()->FGInterpolationCount(Config::Instance()->FGDLSSGInterpolationCount.value_or_default()), 1,
-        std::max(_maxInterpolationCount, 1));
+    const int targetCount = TargetCount();
+    const bool liveCountChange = SupportsLiveCountChanges();
 
-    if (_framesToInterpolate != targetCount)
+    if (!liveCountChange && _framesToInterpolate != targetCount)
     {
         LOG_INFO("Interpolation count changed {} -> {}", _framesToInterpolate, targetCount);
 
@@ -156,7 +162,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
 
     sl::DLSSGOptions options {};
     options.mode = sl::DLSSGMode::eOn;
-    options.numFramesToGenerate = _framesToInterpolate;
+    options.numFramesToGenerate = targetCount;
     options.queueParallelismMode = sl::DLSSGQueueParallelismMode::eBlockPresentingClientQueue;
 
     float dynamicTarget = 0.0f;
@@ -179,12 +185,13 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
     // the two always move together, so leaving it out would work by coincidence rather than by
     // construction, and the day a flag moves on its own it would go unsent with nothing to show.
     const unsigned int dlssgGeneration = StreamlineHooks::dlssgOptionsGeneration();
+    sl::Result dlssgSetOptionsResult = sl::Result::eOk;
 
     if (options.mode != _lastDlssgMode || options.numFramesToGenerate != _lastDlssgFrames ||
         dynamicTarget != _lastDlssgDynamicTarget || options.flags != _lastDlssgFlags ||
         dlssgGeneration != _lastDlssgGeneration)
     {
-        auto dlssgSetOptionsResult = StreamlineProxy::DLSSGSetOptions()(_viewport, options);
+        dlssgSetOptionsResult = StreamlineProxy::DLSSGSetOptions()(_viewport, options);
 
         if (dlssgSetOptionsResult != sl::Result::eOk)
         {
@@ -201,6 +208,12 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
             _lastDlssgFlags = options.flags;
             _lastDlssgGeneration = dlssgGeneration;
         }
+    }
+
+    if (dlssgSetOptionsResult == sl::Result::eOk && _framesToInterpolate != targetCount)
+    {
+        LOG_INFO("Interpolation count changed {} -> {}", _framesToInterpolate, targetCount);
+        _framesToInterpolate = targetCount;
     }
 
     sl::ReflexOptions reflexConst = {};
@@ -232,7 +245,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         }
     }
 
-    return true;
+    return dlssgSetOptionsResult == sl::Result::eOk;
 }
 
 bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t mvWidth, uint32_t mvHeight)

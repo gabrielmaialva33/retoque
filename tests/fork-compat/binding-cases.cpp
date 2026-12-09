@@ -26,13 +26,20 @@ static void reset()
     addressModules.clear();
     features.clear();
     setDeviceCalls = setVulkanCalls = reflexCalls = 0;
+    shutdownCalls = 0;
+    {
+        std::lock_guard lock(initMutex);
+        holdInit = initEntered = releaseInit = false;
+        activeInits = maxActiveInits = 0;
+    }
     lastDevice = nullptr;
     deviceSet = false;
     initOk = bundledAvailable = true;
     setDeviceResult = setVulkanResult = reflexResult = sl::Result::eOk;
     receivedVulkan = {};
-    Proxy::_isD3D12Inited = Proxy::_isD3D12Requested = false;
+    Proxy::_isD3D12Inited = Proxy::_isD3D12Requested = Proxy::_ownsD3D12Session = false;
     Proxy::_isVulkanInited = Proxy::_isVulkanRequested = false;
+    Proxy::_slShutdown = &Shutdown;
     Proxy::_slGetFeatureFunction = &GetFeature;
     Proxy::_slSetD3DDevice = &SetDevice;
     Proxy::_slSetVulkanInfo = &SetVulkan;
@@ -63,6 +70,17 @@ static void assertGroups(int fallbackGroup = -1)
 
 int main()
 {
+    static_assert(StreamlineSessionPolicy::ReleaseAfterInit(true, false));
+    static_assert(!StreamlineSessionPolicy::ReleaseAfterInit(true, true));
+    static_assert(!StreamlineSessionPolicy::ReleaseAfterInit(false, false));
+    static_assert(StreamlineSessionPolicy::MayShutdown(true, true));
+    static_assert(!StreamlineSessionPolicy::MayShutdown(false, true));
+    static_assert(!StreamlineSessionPolicy::MayShutdown(true, false));
+    static_assert(StreamlineSessionPolicy::SwapchainMayUseStreamline(true, false, false));
+    static_assert(StreamlineSessionPolicy::SwapchainMayUseStreamline(false, true, true));
+    static_assert(!StreamlineSessionPolicy::SwapchainMayUseStreamline(false, false, false));
+    static_assert(!StreamlineSessionPolicy::SwapchainMayUseStreamline(false, true, false));
+
     unsigned cases = 0;
     reset();
     deviceSet = true;
@@ -140,16 +158,57 @@ int main()
     assert(inits.size() == 1 && setDeviceCalls == 1 && reflexCalls == 1);
     ++cases;
 
+    // Two callers race the same hosted session. Hold the first slInit at the scripted boundary; the second must
+    // wait on the production mutex, then observe readiness instead of starting the plugins again.
+    reset();
+    holdInit = true;
+    bool firstResult = false, secondResult = false;
+    std::thread first([&] { firstResult = Proxy::InitWithD3D12(&device); });
+    {
+        std::unique_lock lock(initMutex);
+        initCv.wait(lock, [] { return initEntered; });
+    }
+    std::atomic<bool> secondStarted = false;
+    std::thread second(
+        [&]
+        {
+            secondStarted = true;
+            secondResult = Proxy::InitWithD3D12(&device);
+        });
+    while (!secondStarted)
+        std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    {
+        std::lock_guard lock(initMutex);
+        releaseInit = true;
+        initCv.notify_all();
+    }
+    first.join();
+    second.join();
+    assert(firstResult && secondResult);
+    assert(inits.size() == 1 && maxActiveInits == 1 && setDeviceCalls == 1 && reflexCalls == 1);
+    assert(shutdownCalls == 0 && Proxy::_ownsD3D12Session && Proxy::_isD3D12Inited);
+    Proxy::ShutdownD3D12();
+    assert(shutdownCalls == 1 && !Proxy::_ownsD3D12Session && !Proxy::_isD3D12Inited && !Proxy::_isD3D12Requested);
+    Proxy::ShutdownD3D12(); // Unowned repeat is inert.
+    assert(shutdownCalls == 1);
+    ++cases;
+
     reset();
     initOk = false;
     assert(!Proxy::InitWithD3D12(&device));
     assert(setDeviceCalls == 0 && lookups.empty());
+    assert(shutdownCalls == 0 && !Proxy::_ownsD3D12Session && !Proxy::_isD3D12Requested);
     ++cases;
 
     reset();
     setDeviceResult = sl::Result::eErrorInvalidParameter;
     assert(!Proxy::InitWithD3D12(&device));
     assert(lookups.empty() && loads.empty() && reflexCalls == 0);
+    assert(shutdownCalls == 1 && !Proxy::_ownsD3D12Session && !Proxy::_isD3D12Requested);
+    setDeviceResult = sl::Result::eOk; // Retry starts from a clean interposer, not a half-created session.
+    assert(Proxy::InitWithD3D12(&device));
+    assert(inits.size() == 2 && setDeviceCalls == 2 && shutdownCalls == 1);
     ++cases;
 
     // The second-device quirk defers a native D3D12 device but never the bridge's.
@@ -178,12 +237,14 @@ int main()
     bundledAvailable = false;
     assert(!Proxy::InitWithD3D12(&device));
     assert(Proxy::_slReflexSetOptions == nullptr && reflexCalls == 0);
+    assert(shutdownCalls == 1 && !Proxy::_ownsD3D12Session);
     ++cases;
 
     reset();
     reflexResult = sl::Result::eErrorInvalidParameter;
     assert(!Proxy::InitWithD3D12(&device));
     assert(reflexCalls == 1);
+    assert(shutdownCalls == 1 && !Proxy::_ownsD3D12Session && !Proxy::_isD3D12Requested);
     ++cases;
 
     reset();

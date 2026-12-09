@@ -271,6 +271,27 @@ static void fgEnabledToggles()
     require(config.FGDLSSGForceDMFG.value_or_default(), "off/on must preserve dynamic mode preference");
 }
 
+static void liveCount()
+{
+    DLSSG_Common output;
+    output.liveCountChange = true;
+    require(output.SetOptions(true), "first frame must dispatch");
+    Config::Instance()->FGDLSSGInterpolationCount = 3;
+    require(output.SetOptions(true), "a custom Vulkan provider must take the live count without an off frame");
+    require(StreamlineProxy::dlssgCalls.size() == 2 && StreamlineProxy::dlssgCalls.back().mode == sl::DLSSGMode::eOn &&
+                StreamlineProxy::dlssgCalls.back().numFramesToGenerate == 3,
+            "live count must be sent directly as eOn with the new multiplier");
+    Config::Instance()->FGDLSSGInterpolationCount = 2;
+    StreamlineProxy::dlssgResult = sl::Result::eErrorNotInitialized;
+    require(!output.SetOptions(true), "a refused live count must report the failed options write");
+    require(StreamlineProxy::dlssgCalls.back().mode == sl::DLSSGMode::eOn,
+            "a refused live count must not turn into the legacy eOff restart");
+    StreamlineProxy::dlssgResult = sl::Result::eOk;
+    require(output.SetOptions(true), "the refused live count must retry successfully");
+    require(StreamlineProxy::dlssgCalls.size() == 4 && StreamlineProxy::dlssgCalls.back().numFramesToGenerate == 2,
+            "live count retry must use the latest multiplier");
+}
+
 static void outOfVramNote()
 {
     // A DLSS-G options refusal with eWarnOutOfVRAM is noted for [DlssNr] ReleaseWhenOff's release decision
@@ -327,6 +348,8 @@ int main(int argc, char** argv)
             fgEnabledMatrix();
         else if (name == "fg-enabled-toggles")
             fgEnabledToggles();
+        else if (name == "live-count")
+            liveCount();
         else if (name == "out-of-vram-note")
             outOfVramNote();
         else

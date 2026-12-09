@@ -153,6 +153,7 @@ static int GetCorrectDXGIFormat(int format) { return format; }
 
 // menu_overlay_dx.cpp's statics, with the same names and meanings.
 static int const NUM_BACK_BUFFERS = 8;
+static std::recursive_mutex _menuMutex;
 static std::recursive_mutex g_dx12OverlayMutex;
 static ID3D12Fence* g_menuFence = nullptr;
 static ID3D12CommandQueue* g_menuSubmitQueue = nullptr;

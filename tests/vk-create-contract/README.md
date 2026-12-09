@@ -7,8 +7,8 @@ with g++ C++20, ASan/UBSan and `-Werror`:
 
 - `OptiScaler/hooks/Vulkan_Hooks.cpp`: `hkvkCreateDevice` (whole), `TimelineSemaphoresEnabled`,
   `TrackPhysicalDevice`, `GetPhysicalDeviceApiVersion` and the globals they use;
-- `OptiScaler/spoofing/Vulkan_Spoofing.cpp`: the feature helpers, `VulkanDeviceFeatureState` and
-  `VulkanSpoofing::hkvkCreateDevice` (whole), with the header's declarations;
+- `OptiScaler/spoofing/Vulkan_Spoofing.cpp`: the cooperative-matrix compatibility declarations, feature helpers,
+  `VulkanDeviceFeatureState` and `VulkanSpoofing::hkvkCreateDevice` (whole), with the header's declarations;
 - `retoque/dlssnr/DlssNr_VkExtensions.h`, through its include root, for the NR block inside the hook;
 - `retoque/hooks/Vulkan_OwnedDeviceRequest.h` and its generated size table `Vulkan_DeviceCreateChainTypes.h`,
   the per-call copy of the game's chain and extension array the hook hands the driver;
