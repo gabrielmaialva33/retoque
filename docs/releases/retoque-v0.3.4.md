@@ -75,7 +75,14 @@ are off. `PassFeedback=1.0`, `LightLimiter=0`, all `Post*` adjustments=0, `Disab
 - Local Release builds under Wine/MSVC passed. Their `OptiScaler.dll` SHA-256 values were
   `258f97769854873aedb0331d8d5e55b3da24d891c7c31725a472ed7c9c0c3235` (upstream merge) and
   `c174bdadb5d3ecae445aa1e58d77449068fdc7668cc3bae3c6f6c9daae4d56d4` (final ports tree). These are local
-  validation binaries, **not the shipped CI binaries**. CI `OptiScaler.dll` SHA-256: **TODO(ci)**.
+  validation binaries, **not the shipped CI binaries**.
+- CI release workflow on the tagged commit `fac5eabb`: strict host tier **172/172 PASS**, Release build with
+  MSBuild 18.12.3.55912, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
+  `OptiScaler.dll` `f81a4bf6a877cbe36631554d16530ae992367db2bb0f8961721a9b7c9d269d1a`,
+  `nvngx.dll_dlssnr.dll` forwarder `534e892721dd62d2d5f8819beafe155ce101ccc2c55fab1fd8186bbec5ad8582`,
+  `RetoqueWindowHost.exe` `ee7f6ac1603bf616acd7f51dabbffc1c011fd90c3a65ceee03a1c6fdf5abfa48`.
+- `Retoque-Setup-0.3.4.exe` read back with the setup's own code: the bundle checks, the app's validator unpacks its
+  43 files and stages them as an update to 0.3.4. `SHA256SUMS` matches the four app assets.
 - Release-commit checks: `python3 tools/check_docs.py` passed 445 Markdown files and the catalog; the tooling
   suites passed **10/10**; app `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` (Linux) and
   `cargo test --workspace` (**667 passed**, 0 failed) passed.
