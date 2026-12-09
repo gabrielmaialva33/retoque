@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--mutations', action='store_true', help='verify eight binding regression controls fail')
+parser.add_argument('--mutations', action='store_true', help='verify ten binding regression controls fail')
 args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,8 +84,9 @@ hooks_source += (HERE / 'hook-cases.cpp').read_text()
 # Keep production binding, bundled-hook early returns, and API-selection guards intact.
 # Only InitStreamline's DLL/bootstrap side effects are replaced by a scripted boundary.
 proxy = (ROOT / 'OptiScaler/proxies/Streamline_Proxy.h').read_text()
+session_policy = (ROOT / 'OptiScaler/proxies/StreamlineSessionPolicy.h').read_text().replace('#pragma once', '')
 binding_source = (HERE / 'binding-fakes.h').read_text()
-pointer_names = ('slGetFeatureFunction', 'slSetD3DDevice', 'slSetVulkanInfo',
+pointer_names = ('slGetFeatureFunction', 'slShutdown', 'slSetD3DDevice', 'slSetVulkanInfo',
                  'slGetPluginFunction', 'slDLSSGSetOptions', 'slDLSSGGetState',
                  'slReflexGetState', 'slReflexSleep', 'slReflexSetOptions',
                  'slReflexSetCameraData', 'slReflexGetPredictedCameraData',
@@ -95,10 +96,12 @@ fields = []
 for name in pointer_names:
     aliases.append(re.search(r'^    typedef .*\bPFN_' + name + r'\b.*;$', proxy, re.M).group(0))
     fields.extend(re.findall(r'^    inline static PFN_' + name + r' _\w+ = nullptr;$', proxy, re.M))
-for name in ('_isD3D12Inited', '_isD3D12Requested', '_isVulkanInited', '_isVulkanRequested'):
+for name in ('_isD3D12Inited', '_isD3D12Requested', '_ownsD3D12Session', '_isVulkanInited', '_isVulkanRequested'):
     fields.append(re.search(r'^    inline static bool ' + name + r' = false;$', proxy, re.M).group(0))
+fields.append(re.search(r'^    inline static std::recursive_mutex _initMutex \{\};$', proxy, re.M).group(0))
 binding_source = binding_source.replace('// @aliases@', '\n'.join(aliases))
 binding_source = binding_source.replace('// @fields@', '\n'.join(fields))
+binding_source = binding_source.replace('class StreamlineProxy\n{', session_policy + '\nclass StreamlineProxy\n{')
 anchors = ('    template <typename T>\n    static bool ResolveActiveFeature(',
            '    static bool BindActiveFeatures()',
            '    static HMODULE HookStreamlineDLSSG()',
@@ -107,12 +110,34 @@ anchors = ('    template <typename T>\n    static bool ResolveActiveFeature(',
            '    static sl::Result SetD3DDeviceAndBind(',
            '    static bool DisableReflex()',
            '    static bool InitWithD3D12(',
+           '    static void ShutdownD3D12(',
            '    static bool InitWithVulkan()',
            '    static bool SetVulkanInfo(')
 production_binding = '\n'.join(function(proxy, anchor) for anchor in anchors)
 binding_template = binding_source
 binding_tail = (HERE / 'binding-cases.cpp').read_text()
 binding_source = binding_template.replace('// @production@', production_binding) + binding_tail
+
+# Lifecycle source contracts: one lock domain, ownership published after slInit, and every not-ready path refused.
+lock = 'std::lock_guard<std::recursive_mutex> initLock(_initMutex);'
+for signature in ('    static bool InitWithD3D12(', '    static bool InitWithD3D11(', '    static void ShutdownD3D12('):
+    lifecycle = function(proxy, signature)
+    assert lifecycle.index(lock) < lifecycle.index('if ('), signature
+init12 = function(proxy, '    static bool InitWithD3D12(')
+assert init12.count('ShutdownD3D12();') == 2
+bootstrap = function(proxy, '    static bool InitStreamline(')
+assert bootstrap.index('auto initResult = StreamlineProxy::Init()') < \
+       bootstrap.index('_ownsD3D12Session = true;') < bootstrap.index('auto dlssgSupportedResult =')
+shutdown12 = function(proxy, '    static void ShutdownD3D12(')
+assert shutdown12.index('MayShutdown(_ownsD3D12Session, _slShutdown != nullptr)') < shutdown12.index('_slShutdown();')
+dlssg = (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp').read_text()
+assert dlssg.count('StreamlineSessionPolicy::SwapchainMayUseStreamline(') == 2
+assert 'StreamlineProxy::ShutdownD3D12();' in function(dlssg, 'bool DLSSG_Dx12::Shutdown()')
+evaluate = function(dlssg, 'void DLSSG_Dx12::EvaluateState(')
+assert 'StreamlineProxy::IsD3D12Inited()' in evaluate and 'StreamlineProxy::LoadStreamline()' not in evaluate
+assert '_swapChain == nullptr' in evaluate
+# Vulkan's separate hosted session retains its existing raw shutdown path.
+assert 'StreamlineProxy::Shutdown()();' in (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Vk.cpp').read_text()
 
 failed = []
 with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
@@ -123,7 +148,7 @@ with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
         executable = folder / name
         subprocess.run(['g++', '-std=c++20' if name.startswith('binding') else '-std=c++23', '-O1', '-g', '-fsanitize=address,undefined',
                         '-fno-omit-frame-pointer', '-Wall', '-Wextra', '-Werror',
-                        '-Wno-unused-variable', '-Wno-type-limits',
+                        '-Wno-unused-variable', '-Wno-type-limits', '-pthread',
                         '-isystem', str(ROOT / 'external/simpleini'),
                         '-isystem', str(ROOT / 'external/streamline'),
                         '-isystem', str(ROOT / 'external/vulkan/include'),
@@ -148,9 +173,9 @@ with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
         before = ' &&\n            State::Instance().currentD3D11Device == nullptr'
         assert production_binding.count(before) == 1
         controls.append(('defer-bridge', production_binding.replace(before, '')))
-        before = '        if (_isVulkanRequested)\n            return false;'
+        before = '        if (_isVulkanRequested)\n        {'
         assert production_binding.count(before) == 1
-        controls.append(('interop-steals-vulkan', production_binding.replace(before, '        if (false)\n            return false;')))
+        controls.append(('interop-steals-vulkan', production_binding.replace(before, '        if (false)\n        {')))
         before = 'result != sl::Result::eOk || !_isD3D12Requested'
         assert production_binding.count(before) == 1
         controls.append(('bind-failed-device', production_binding.replace(before, '!_isD3D12Requested')))
@@ -162,6 +187,14 @@ with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
         incomplete = re.sub(r'        return [^;]+;\s*}\Z', '        return true;\n    }', binding)
         assert incomplete != binding
         controls.append(('incomplete-vulkan-success', production_binding.replace(binding, incomplete)))
+        unserialized = init12.replace(lock + '\n\n', '', 1)
+        assert unserialized != init12
+        controls.append(('unserialized-d3d12-init', production_binding.replace(init12, unserialized)))
+        retained = '\n'.join(line for line in init12.splitlines()
+                             if 'StreamlineSessionPolicy::ReleaseAfterInit' not in line and
+                             'ShutdownD3D12();' not in line)
+        assert retained != init12
+        controls.append(('retained-half-created-session', production_binding.replace(init12, retained)))
         for name, mutated in controls:
             compile_and_run('binding-' + name,
                             binding_template.replace('// @production@', mutated) + binding_tail, True)

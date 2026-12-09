@@ -680,6 +680,9 @@
     <ClInclude Include="proxies\NgxDriverShutdown.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="proxies\StreamlineSessionPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="proxies\XeLL_Proxy.h">
       <Filter>Header Files</Filter>
     </ClInclude>

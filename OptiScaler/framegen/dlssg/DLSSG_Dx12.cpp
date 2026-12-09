@@ -25,13 +25,14 @@ bool DLSSG_Dx12::CreateSwapchainInternal(IDXGIFactory* factory, ID3D12CommandQue
         return false;
     }
 
-    if (!StreamlineProxy::IsD3D12Inited())
+    auto* device = State::Instance().currentD3D12Device;
+    const bool sessionReady = StreamlineProxy::IsD3D12Inited();
+    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, device != nullptr,
+                                                            !sessionReady && device != nullptr &&
+                                                                StreamlineProxy::InitWithD3D12(device)))
     {
-        if (State::Instance().currentD3D12Device != nullptr &&
-            !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device))
-        {
-            return false;
-        }
+        LOG_ERROR("Streamline D3D12 session is not available{}", device == nullptr ? " (no D3D12 device)" : "");
+        return false;
     }
 
     // Streamline may be up with none of DLSS-G's entry points bound (its device never set, or neither the
@@ -116,13 +117,14 @@ bool DLSSG_Dx12::CreateSwapchain1Internal(IDXGIFactory* factory, ID3D12CommandQu
         return false;
     }
 
-    if (!StreamlineProxy::IsD3D12Inited())
+    auto* device = State::Instance().currentD3D12Device;
+    const bool sessionReady = StreamlineProxy::IsD3D12Inited();
+    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, device != nullptr,
+                                                            !sessionReady && device != nullptr &&
+                                                                StreamlineProxy::InitWithD3D12(device)))
     {
-        if (State::Instance().currentD3D12Device != nullptr &&
-            !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device))
-        {
-            return false;
-        }
+        LOG_ERROR("Streamline D3D12 session is not available{}", device == nullptr ? " (no D3D12 device)" : "");
+        return false;
     }
 
     // Streamline may be up with none of DLSS-G's entry points bound (its device never set, or neither the
@@ -223,7 +225,7 @@ bool DLSSG_Dx12::Shutdown()
     DestroyFGContext();
 
     if (State::Instance().isShuttingDown)
-        StreamlineProxy::Shutdown()();
+        StreamlineProxy::ShutdownD3D12();
 
     return true;
 }
@@ -311,9 +313,9 @@ void DLSSG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
 
     auto& state = State::Instance();
 
-    // If needed hooks are missing or XeFG proxy is not inited or FG swapchain is not created
-    // currentFGSwapchain can also be a plain fallback swapchain, so check that DLSSG created its own
-    if (!StreamlineProxy::LoadStreamline() || state.currentFGSwapchain == nullptr || _swapChain == nullptr)
+    // A loaded interposer is not necessarily a ready session. currentFGSwapchain can also be a plain fallback,
+    // so check that DLSSG created its own before using Streamline.
+    if (!StreamlineProxy::IsD3D12Inited() || state.currentFGSwapchain == nullptr || _swapChain == nullptr)
         return;
 
     if (state.isShuttingDown)
