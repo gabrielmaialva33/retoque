@@ -1,6 +1,6 @@
 from support import source,function,execute
 s=source('OptiScaler/proxies/Nvngx_Proxy.h')
-helper=source('OptiScaler/proxies/NgxDriverShutdown.h').replace('#pragma once', '')
+helper=source('retoque/proxies/NgxDriverShutdown.h').replace('#pragma once', '')
 types=s[s.index('typedef NVSDK_NGX_Result (*PFN_D3D12_Shutdown)'):s.index('typedef NVSDK_NGX_Result (*PFN_D3D12_GetParameters)')]
 custom=function(s,'struct CustomNgxModule')+';\n'
 shutdown=function(s,'    static void ShutdownCustomDx12(')

@@ -84,7 +84,7 @@ hooks_source += (HERE / 'hook-cases.cpp').read_text()
 # Keep production binding, bundled-hook early returns, and API-selection guards intact.
 # Only InitStreamline's DLL/bootstrap side effects are replaced by a scripted boundary.
 proxy = (ROOT / 'OptiScaler/proxies/Streamline_Proxy.h').read_text()
-session_policy = (ROOT / 'OptiScaler/proxies/StreamlineSessionPolicy.h').read_text().replace('#pragma once', '')
+session_policy = (ROOT / 'retoque/proxies/StreamlineSessionPolicy.h').read_text().replace('#pragma once', '')
 binding_source = (HERE / 'binding-fakes.h').read_text()
 pointer_names = ('slGetFeatureFunction', 'slShutdown', 'slSetD3DDevice', 'slSetVulkanInfo',
                  'slGetPluginFunction', 'slDLSSGSetOptions', 'slDLSSGGetState',

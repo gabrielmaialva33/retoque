@@ -568,8 +568,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="proxies\Kernel32_Proxy.h" />
     <ClInclude Include="proxies\KernelBase_Proxy.h" />
     <ClInclude Include="proxies\XeFG_Proxy.h" />
-    <ClInclude Include="proxies\NgxDriverShutdown.h" />
-    <ClInclude Include="proxies\StreamlineSessionPolicy.h" />
+    <ClInclude Include="..\retoque\proxies\NgxDriverShutdown.h" />
+    <ClInclude Include="..\retoque\proxies\StreamlineSessionPolicy.h" />
     <ClInclude Include="proxies\XeLL_Proxy.h" />
     <ClInclude Include="proxies\Ntdll_Proxy.h" />
     <ClInclude Include="resource_tracking\ResTrack_dx11.h" />

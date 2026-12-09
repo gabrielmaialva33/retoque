@@ -677,10 +677,10 @@
     <ClInclude Include="proxies\XeFG_Proxy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="proxies\NgxDriverShutdown.h">
+    <ClInclude Include="..\retoque\proxies\NgxDriverShutdown.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="proxies\StreamlineSessionPolicy.h">
+    <ClInclude Include="..\retoque\proxies\StreamlineSessionPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="proxies\XeLL_Proxy.h">

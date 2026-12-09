@@ -8,7 +8,7 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 source = (root / 'OptiScaler/proxies/Nvngx_Proxy.h').read_text()
-helper = (root / 'OptiScaler/proxies/NgxDriverShutdown.h').read_text().replace('#pragma once', '')
+helper = (root / 'retoque/proxies/NgxDriverShutdown.h').read_text().replace('#pragma once', '')
 vk_input = (root / 'OptiScaler/inputs/NVNGX_DLSS_Vk.cpp').read_text()
 feature_vk = (root / 'retoque/dlssnr/DlssNrFeature_Vk.cpp').read_text()
 

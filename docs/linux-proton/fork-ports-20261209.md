@@ -10,8 +10,9 @@ Sources: ShyVortex/OptiScaler-NR-PreSR-MFG `e7c429b7`, from wilsjo2/OptiScaler-D
 
 The current tree already had the important ABI boundary: public one-argument adapters call distinct two-argument
 driver-core slots. The port keeps that boundary and routes all three adapters and both custom raw-runtime fallbacks
-through `NgxDriverShutdown::Call`, which zeroes and supplies the remaining-instance word. Direct edits to the three
-public NGX input files were therefore unnecessary. Replacement-feature and independent NR runtime ABIs are unchanged.
+through `NgxDriverShutdown::Call` in `retoque/proxies/NgxDriverShutdown.h`, which zeroes and supplies the
+remaining-instance word. Direct edits to the three public NGX input files were therefore unnecessary.
+Replacement-feature and independent NR runtime ABIs are unchanged.
 
 `tests/nr-shutdown` exercises every adapter with a fake core that requires and writes the second argument. Source and
 compile mutants reject bypassing the helper or dropping the argument; `upstream-review/custom_abi.py` covers the same
@@ -49,7 +50,8 @@ ShyVortex/OptiScaler-NR-PreSR-MFG `7bc8f89a`.
 
 A recursive `_initMutex` serializes `InitWithD3D12`, `InitWithD3D11` and `ShutdownD3D12`. It is acquired before
 Streamline loading; current callers are device/swapchain paths, not DllMain or another loader-lock callback. The
-nonblocking interposer swap is untouched.
+nonblocking interposer swap is untouched. Ownership/readiness predicates live in
+`retoque/proxies/StreamlineSessionPolicy.h`.
 
 A successful hosted D3D12 `slInit` marks the session as owned inside `InitStreamline`, before the current tree's
 additional support checks. Failure after that point releases the owned session through `ShutdownD3D12`; a failed
@@ -79,12 +81,14 @@ mutant must fail. Existing concurrency, failed-drain, window-handoff and device-
 
 ## Verification and remaining qualification
 
-- `python3 tests/run_all.py --tier host --jobs 4 --strict` under the requested systemd memory limits: **172 PASS,
-  0 FAIL, 0 SKIP**.
-- `python3 tools/check_docs.py --write-catalog && python3 tools/check_docs.py`: PASS (443 Markdown files/catalog).
+- Initial port validation with `python3 tests/run_all.py --tier host --jobs 4 --strict` under the requested systemd
+  memory limits: **172 PASS, 0 FAIL, 0 SKIP**.
+- After moving both helper headers under `retoque/proxies/`: `python3 tests/nr-shutdown/run.py`,
+  `python3 tests/fork-compat/run.py --mutations` and `python3 tests/upstream-review/run.py` all PASS.
+- `python3 tools/check_docs.py --write-catalog && python3 tools/check_docs.py`: PASS (444 Markdown files/catalog).
 - clang-format 22 on changed lines: no new whole-file warnings relative to the merge base; new headers are clean.
-- `./build-local.sh Release`: PASS. `x64/Release/OptiScaler.dll` SHA-256
-  `a862cdde91bf37301fc8ce09aeec1da2e7ff84a8c39c310df8d84062ea5e2350`. LINK also emitted LNK4098 (`LIBCMT`
+- `./build-local.sh Release` after the helper move: PASS. `x64/Release/OptiScaler.dll` SHA-256
+  `c174bdadb5d3ecae445aa1e58d77449068fdc7668cc3bae3c6f6c9daae4d56d4`. LINK also emitted LNK4098 (`LIBCMT`
   conflict); the DLL, forwarder and window host were produced.
 
 Still required before runtime qualification: clean NGX shutdown on Windows and Proton, a D3D11 bridge title that
