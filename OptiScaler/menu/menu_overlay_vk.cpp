@@ -12,11 +12,13 @@
 #include <imgui/imgui_impl_win32.h>
 
 #include <algorithm>
+#include <chrono>
 #include <unordered_map>
 #include <vector>
 #include <misc/IdentifyGpu.h>
 
 #include "menu_common.h"
+#include <menu/MenuOverlayVkPolicy.h>
 #include <shaders/menu_blur/MenuBlur_Vk.h>
 #include <misc/VkQueueLock.h>
 
@@ -31,6 +33,15 @@ static bool _vulkanDeviceLost = false;
 static bool _vulkanBackendInited = false;
 static std::mutex _vkCleanMutex;
 static std::mutex _vkPresentMutex;
+// Read and written only under both overlay locks; a foreign smaller swapchain may take over once this is stale.
+static uint64_t _vkLastOwnerPresentMs = 0;
+
+static uint64_t VulkanOverlayNowMs()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+}
 
 // imgui stuff
 struct ImGui_ImplVulkan_InitInfo _ImVulkan_Info = {};
@@ -932,6 +943,7 @@ static void CreateVulkanObjects(VkDevice device, VkPhysicalDevice pd, VkInstance
     }
 
     _vulkanObjectsCreated = true;
+    _vkLastOwnerPresentMs = VulkanOverlayNowMs();
     State::Instance().menuOverlayIsVulkan = true;
     LOG_FUNC_RESULT(_vulkanObjectsCreated);
 }
@@ -1144,6 +1156,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     if (pPresentInfo->pSwapchains[0] != _menuSwapchain)
         return true;
 
+    _vkLastOwnerPresentMs = VulkanOverlayNowMs();
     LOG_DEBUG("rendering menu, swapchain count: {0}", pPresentInfo->swapchainCount);
 
     ImGuiIO& io = ImGui::GetIO();
@@ -1556,6 +1569,26 @@ void MenuOverlayVk::CreateSwapchain(VkDevice device, VkPhysicalDevice pd, VkInst
 
     if (_vulkanDeviceLost)
         return;
+
+    // Two Proton devices can share one window. Keep the current owner rather than retargeting its framebuffers to a
+    // smaller foreign swapchain; every accepted takeover still follows the existing drain and rebuild path below.
+    if (_vulkanObjectsCreated && _ImVulkan_Info.Device != VK_NULL_HANDLE && pCreateInfo != nullptr &&
+        pSwapchain != nullptr && *pSwapchain != VK_NULL_HANDLE && device != _ImVulkan_Info.Device)
+    {
+        const auto overlayArea = static_cast<uint64_t>(_scExtent.width) * _scExtent.height;
+        const auto candidateArea =
+            static_cast<uint64_t>(pCreateInfo->imageExtent.width) * pCreateInfo->imageExtent.height;
+        const bool ownerStale = MenuOverlayVkPolicy::OwnerStale(_vkLastOwnerPresentMs, VulkanOverlayNowMs());
+
+        if (!MenuOverlayVkPolicy::ShouldTakeOver(_vulkanObjectsCreated, device == _ImVulkan_Info.Device, candidateArea,
+                                                 overlayArea, ownerStale))
+        {
+            LOG_TRACE("Ignoring foreign swapchain {:X} ({}x{} < {}x{}, owner stale: {})", (UINT64) *pSwapchain,
+                      pCreateInfo->imageExtent.width, pCreateInfo->imageExtent.height, _scExtent.width,
+                      _scExtent.height, ownerStale);
+            return;
+        }
+    }
 
     // Drain the old backend before changing its window/context as well as before replacing arrays.
     if (_ImVulkan_Info.Device != VK_NULL_HANDLE && !DestroyVulkanObjectsLocked(false))

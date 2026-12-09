@@ -65,6 +65,14 @@ print('PASS: source shape: MenuCommon publishes its window and inited flag throu
 
 vkfeature = (ROOT / 'OptiScaler/framegen/IFGFeature_Vk.cpp').read_text()
 srgb = vkfeature[vkfeature.index('VkFormat IFGFeature_Vk::WithoutSrgb('):vkfeature.index('static VkFormat VelocityFormat(')]
+create_body = overlay[overlay.index('void MenuOverlayVk::CreateSwapchain('):]
+assert create_body.index('_vkPresentMutex') < create_body.index('_vkCleanMutex') < \
+       create_body.index('MenuOverlayVkPolicy::ShouldTakeOver(') < create_body.index('DestroyVulkanObjectsLocked(false)')
+present_body = overlay[overlay.index('bool MenuOverlayVk::QueuePresent('):overlay.index('void MenuOverlayVk::CreateSwapchain(')]
+assert present_body.index('pSwapchains[0] != _menuSwapchain') < present_body.index('_vkLastOwnerPresentMs =')
+assert overlay.count('_vkLastOwnerPresentMs = VulkanOverlayNowMs();') == 2
+assert '_vkObjectsMutex' not in overlay, 'the port must retain the two existing lock domains'
+print('PASS: source shape: owner policy is inside the existing locks and before the existing drain', flush=True)
 unit = overlay + '\n' + srgb + fakes + '\n'
 unit += ('// ---- sliced from Vulkan_Hooks.cpp hkvkCreateWin32SurfaceKHR ----\n'
          'static HWND _hwnd = nullptr;\nstruct FakeSurfaceInfo { HWND hwnd; };\n'
@@ -74,12 +82,25 @@ unit += (HERE / 'cases.cpp').read_text()
 cxx = os.environ.get('CXX', 'g++')
 with tempfile.TemporaryDirectory(prefix='retoque-vulkan-menu-lifecycle-') as tmp:
     cpp, exe = Path(tmp) / 'unit.cpp', Path(tmp) / 'unit'
+    command = [cxx, '-std=c++20', '-pthread', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
+               '-Wno-unused-parameter', '-Wno-unused-function', '-Wno-missing-field-initializers',
+               '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer',
+               '-I', str(FAKES), '-I', str(ROOT / 'retoque'), '-I', str(ROOT / 'OptiScaler'),
+               '-I', str(ROOT / 'OptiScaler/menu'), '-I', str(ROOT / 'OptiScaler/include'),
+               '-I', str(ROOT / 'external/vulkan/include'), str(cpp), '-o', str(exe)]
     cpp.write_text(unit)
-    subprocess.run([cxx, '-std=c++20', '-pthread', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
-                    '-Wno-unused-parameter', '-Wno-unused-function', '-Wno-missing-field-initializers',
-                    '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer',
-                    '-I', str(FAKES), '-I', str(ROOT / 'OptiScaler'), '-I', str(ROOT / 'OptiScaler/menu'),
-                    '-I', str(ROOT / 'OptiScaler/include'), '-I', str(ROOT / 'external/vulkan/include'), str(cpp),
-                    '-o', str(exe)], check=True)
+    subprocess.run(command, check=True)
     result = subprocess.run([str(exe)], timeout=120)
-    sys.exit(result.returncode)
+    if result.returncode:
+        sys.exit(result.returncode)
+
+    # Allowing every foreign device to take over must fail the fresh-small ownership cases.
+    mutated_overlay = overlay.replace('if (!MenuOverlayVkPolicy::ShouldTakeOver(',
+                                      'if (false && MenuOverlayVkPolicy::ShouldTakeOver(', 1)
+    assert mutated_overlay != overlay
+    cpp.write_text(unit.replace(overlay, mutated_overlay, 1))
+    subprocess.run(command, check=True)
+    rejected = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+    if rejected.returncode == 0:
+        sys.exit('FAIL: foreign-device always-takeover mutant survived')
+    print('PASS: foreign-device always-takeover mutant rejected', flush=True)
