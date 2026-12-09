@@ -79,7 +79,9 @@ production = []
 # State.h: the two per-thread scopes the path depends on, as they are.
 production.append(block(state, 'class ScopedSkipVulkanHooks', ';'))
 production.append(block(state, 'class ScopedCreatingD3DDevice', ';'))
-# Vulkan_Spoofing: its function pointers, the feature helpers, the feature state and the device create.
+# Vulkan_Spoofing: its compatibility declarations, function pointers, feature helpers, feature state and create.
+production.append(between(spoofing, '#ifndef VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME',
+                          'static std::map<std::string, bool> vkInstanceExtensions;'))
 production.append(without_includes(spoofing_h))
 production.extend(re.findall(r'^static PFN_vk\w+ o_vk\w+ = nullptr;$', spoofing, re.M))
 production.append(between(spoofing, 'static bool HasExtension(size_t extensionCount',

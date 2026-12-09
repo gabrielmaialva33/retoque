@@ -246,6 +246,7 @@ struct DXGI_SWAP_CHAIN_DESC
         DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;
     } BufferDesc;
     UINT BufferCount = 0, Flags = 0;
+    void* OutputWindow = nullptr;
 };
 struct DXGI_SWAP_CHAIN_DESC1
 {
@@ -479,6 +480,7 @@ struct State
     FGOutput activeFgOutput = FGOutput::NoFG;
     bool nrPresentHostActive = false;
     void* currentSwapchain = nullptr;
+    DXGI_SWAP_CHAIN_DESC currentSwapchainDesc {};
     void* currentWrappedSwapchain = nullptr;
     Swapchain* currentRealSwapchain = nullptr;
     Swapchain* currentFGSwapchain = nullptr;
@@ -800,6 +802,7 @@ class Dx11wDx12SC
     ID3D12CommandQueue* _PresentQueueForFrame();
     int refreshes = 0;
     void _RefreshCachedSwapchainDesc() { ++refreshes; }
+    void _RefreshGlobalSwapchainDesc();
     Swapchain *_real = nullptr, *_real1 = nullptr, *_real2 = nullptr, *_real3 = nullptr, *_real4 = nullptr;
     Swapchain* _fgSwapChain = nullptr;
     std::optional<DXGI_COLOR_SPACE_TYPE> _gameColorSpace;

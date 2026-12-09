@@ -120,5 +120,8 @@ class DLSSG_Common
     int _framesToInterpolate = 1;
 
   public:
+    bool liveCountChange = false;
+    int TargetCount() const;
+    virtual bool SupportsLiveCountChanges() const { return liveCountChange; }
     bool SetOptions(bool gameMarkersReachStreamline);
 };

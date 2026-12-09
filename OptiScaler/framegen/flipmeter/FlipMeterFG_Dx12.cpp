@@ -197,6 +197,9 @@ bool FlipMeterFG_Dx12::ReleaseSwapchain(HWND hwnd)
 
     LOG_DEBUG("");
 
+    // Before the overlay cleanup, the presenter can be in the overlay's render of a real present
+    StopPresenter();
+
     MenuOverlayDx::CleanupRenderTarget(true, NULL);
 
     DestroyFGContext();
@@ -228,7 +231,11 @@ int FlipMeterFG_Dx12::MaxInterpolationCount() const
 
 float FlipMeterFG_Dx12::TargetFps()
 {
-    return Nvngx_FG::supportsInterpolationTime() ? Config::Instance()->FGFlipMeterTargetFps.value_or_default() : 0.0f;
+    // The Vulkan output only has the multiplier
+    if (State::Instance().swapchainApi == API::Vulkan || !Nvngx_FG::supportsInterpolationTime())
+        return 0.0f;
+
+    return Config::Instance()->FGFlipMeterTargetFps.value_or_default();
 }
 
 UINT FlipMeterFG_Dx12::TargetCount() const
@@ -284,6 +291,29 @@ void FlipMeterFG_Dx12::DestroyFGContext()
     Deactivate();
     ReleaseFeature();
     ReleaseObjects();
+}
+
+void FlipMeterFG_Dx12::FlushPresenter()
+{
+    if (_proxy != nullptr)
+        _proxy->FlushPresenter();
+}
+
+void FlipMeterFG_Dx12::StopPresenter()
+{
+    if (_proxy != nullptr)
+        _proxy->StopPresenter();
+}
+
+// Overlays that hook Present (REFramework) rebuild their renderer in the first Present after the game's swapchain
+// creation and expect it on the game's thread, next to their game side frame
+void FlipMeterFG_Dx12::SwapchainReused()
+{
+    if (_proxy == nullptr)
+        return;
+
+    LOG_DEBUG("Next present inline");
+    _proxy->PresentNextInline(&Mutex);
 }
 
 bool FlipMeterFG_Dx12::Shutdown()

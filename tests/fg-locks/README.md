@@ -25,4 +25,5 @@ stays held, and the LSFG notification follows presenter destruction. No real pro
 
 `teardown_cases.py` executes production ReleaseFGSwapchain with completion/refcount fakes. It refuses
 missing proof, retains a still-owned provider context and never consumes borrowed wrapper/swapchain refs;
-two mutants removing refusal or consuming a borrowed reference must fail.
+two mutants removing refusal or consuming a borrowed reference must fail. A source guard also requires
+FreeOnLastRelease to stop before forgetting or releasing the chain when that refusal leaves it tracked.

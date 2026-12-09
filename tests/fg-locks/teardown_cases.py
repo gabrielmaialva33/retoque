@@ -22,34 +22,38 @@ struct IUnknown { unsigned refs=3; unsigned Release(){return --refs;} };
 static bool proof=false; static int synthReleases=0;
 static bool WaitForFGQueuesIdle(){return proof;}
 static void ReleaseSynthD3D12(){++synthReleases;}
-struct FG { bool keep=false; int releases=0; void* context=(void*)1;
+struct FG { virtual ~FG()=default; bool keep=false; int releases=0; void* context=(void*)1;
  void ReleaseSwapchain(void*){++releases;if(!keep)context=nullptr;}
  void* SwapchainContext(){return context;}
 };
+struct FlipMeterFG_Dx12 : FG { void* Hwnd(){return nullptr;} void StopPresenter(){} };
 struct State { void* currentCommandQueue=nullptr; FG* currentFG=nullptr;
  IUnknown* currentFGSwapchain=nullptr; IUnknown* currentSwapchain=nullptr;
  IUnknown* currentWrappedSwapchain=nullptr; bool SCExclusiveFullscreen=true;
  static State& Instance(){static State s; return s;}
 };
 struct FGHooks { static inline bool _skipReleaseChecks=false, _borderlessPending=true;
+ enum class FGSwapchainRelease { Unusable, LastRelease, Force };
  static inline IUnknown* _releasedFGSwapchain=nullptr;
+ static inline IUnknown* _heldFGSwapchain=nullptr;
+ static inline IUnknown* _failedDiscardFGSwapchain=nullptr;
  static inline void* _hwnd=nullptr;
- static void ReleaseFGSwapchain(IUnknown*,bool);
+ static void ReleaseFGSwapchain(IUnknown*,FGSwapchainRelease);
 };
 '''
 post=r'''
 int main(){
  IUnknown chain, wrapper; FG fg; auto& state=State::Instance();
  state.currentFG=&fg;state.currentFGSwapchain=state.currentSwapchain=&chain;state.currentWrappedSwapchain=&wrapper;
- for(bool releaseRefs:{false,true}) {
-  proof=false;FGHooks::ReleaseFGSwapchain(&chain,releaseRefs);
+ for(auto mode:{FGHooks::FGSwapchainRelease::Unusable,FGHooks::FGSwapchainRelease::Force}) {
+  proof=false;FGHooks::ReleaseFGSwapchain(&chain,mode);
   assert(fg.releases==0 && synthReleases==0 && state.currentFGSwapchain==&chain);
   assert(wrapper.refs==3 && chain.refs==3 && !FGHooks::_skipReleaseChecks);
  }
- proof=true;fg.keep=true;FGHooks::ReleaseFGSwapchain(&chain,false);
+ proof=true;fg.keep=true;FGHooks::ReleaseFGSwapchain(&chain,FGHooks::FGSwapchainRelease::Unusable);
  assert(fg.releases==1 && synthReleases==1 && state.currentFGSwapchain==&chain);
  assert(!FGHooks::_skipReleaseChecks);
- fg.keep=false;FGHooks::ReleaseFGSwapchain(&chain,true);
+ fg.keep=false;FGHooks::ReleaseFGSwapchain(&chain,FGHooks::FGSwapchainRelease::Force);
  assert(fg.releases==2 && synthReleases==2 && state.currentFGSwapchain==nullptr);
  assert(wrapper.refs==3 && chain.refs==3 && !FGHooks::_skipReleaseChecks);
 }
@@ -66,4 +70,9 @@ with tempfile.TemporaryDirectory(prefix='retoque-fg-teardown-') as folder:
   subprocess.run(['g++','-std=c++20','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',str(cpp),'-o',str(exe)],check=True)
   result=subprocess.run([str(exe)],capture_output=True)
   assert (result.returncode==0)==(name=='baseline'), (name,result.stderr.decode())
-print('PASS: FG teardown refuses unproven completion, retains kept context, preserves borrowed refs; 2 mutants rejected')
+lastRelease=function('ULONG FGHooks::FreeOnLastRelease(')
+call=lastRelease.index('ReleaseFGSwapchain(swapchain, FGSwapchainRelease::LastRelease);')
+guard=lastRelease.index('if (State::Instance().currentFGSwapchain == swapchain)')
+forget=lastRelease.index('fg->ForgetSwapchain(swapchain);')
+assert call < guard < forget, 'last release must stop when the drain refusal kept the swapchain tracked'
+print('PASS: FG teardown refuses unproven completion, retains kept context, preserves borrowed refs, gates last release; 2 mutants rejected')

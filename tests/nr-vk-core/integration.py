@@ -92,7 +92,7 @@ int main() {
                     '-I'+str(ROOT/'retoque'),str(cpp),'-o',str(exe)], check=True)
     subprocess.run([str(exe)],check=True)
     inputs = (ROOT/'OptiScaler/inputs/NVNGX_DLSS_Vk.cpp').read_text()
-    assert inputs.count('SetVulkanInited(true, InDevice)') == 5
+    assert inputs.count('SetVulkanInited(true, InDevice)') == 6
     assert 'SetVulkanInited(true);' not in inputs
     feature = (ROOT/'retoque/dlssnr/DlssNrFeature_Vk.cpp').read_text()
     for signature, token in [('void FreeBuild(', 'job.coreToken'),

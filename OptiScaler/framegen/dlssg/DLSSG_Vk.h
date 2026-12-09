@@ -40,6 +40,17 @@ class DLSSG_Vk : public virtual IFGFeature_Vk, public DLSSG_Common
     void AddExtensions(VkPhysicalDevice physicalDevice, VkDeviceCreateInfo& createInfo);
     void EnableFeatures(VkPhysicalDevice physicalDevice, VkDeviceCreateInfo& createInfo);
 
+    // The menu changes the count without an FG restart, one that Streamline refuses gets one restart and is
+    // dropped when that doesn't help either
+    enum class CountRestart
+    {
+        None,
+        Requested,
+        Done
+    };
+    CountRestart _countRestart = CountRestart::None;
+
+    bool SupportsLiveCountChanges() const override;
     bool Dispatch();
     bool TagResources(int fIndex);
 
@@ -55,6 +66,9 @@ class DLSSG_Vk : public virtual IFGFeature_Vk, public DLSSG_Common
 
     // Streamline's sl.reflex sets the sleep mode on it
     bool HasDriverSwapchain() const override final { return true; }
+
+    // Streamline hands the tagged copies to the DLSSG replacement as they are, without a barrier
+    VkImageLayout InputCopyLayout() const override final;
 
     bool CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR* pCreateInfo,
                          const VkAllocationCallbacks* pAllocator, VkSwapchainKHR* pSwapchain) override final;

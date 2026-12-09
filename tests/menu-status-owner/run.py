@@ -18,8 +18,11 @@ wndproc = body(messages, 'LRESULT CALLBACK OptiInputWndProc(')
 assert 'WM_NCDESTROY' in wndproc, 'destroyed HWND retains OriginalWndProcs entry'
 overlay = (ROOT / 'OptiScaler/menu/menu_overlay_dx.cpp').read_text()
 present = body(overlay, 'void MenuOverlayDx::Present(')
-assert present.index('std::lock_guard lock(g_dx12OverlayMutex)') < present.index('ClaimMenuWindow(hWnd)')
+assert present.index('std::scoped_lock menuLock(_menuMutex)') < present.index('std::lock_guard overlayLock(g_dx12OverlayMutex)')
+assert present.index('std::lock_guard overlayLock(g_dx12OverlayMutex)') < present.index('ClaimMenuWindow(hWnd)')
 assert present.index('ClaimMenuWindow(hWnd)') < present.index('pDevice->QueryInterface')
+cleanup = body(overlay, 'void MenuOverlayDx::CleanupRenderTarget(')
+assert cleanup.index('std::scoped_lock menuLock(_menuMutex)') < cleanup.index('std::lock_guard overlayLock(g_dx12OverlayMutex)')
 claim = body(overlay, 'static bool ClaimMenuWindow(HWND hWnd)')
 assert 'owner.Accept(hWnd, ownerIsWindow, GetTickCount64())' in claim
 assert 'IsWindow(owner.Handle())' in claim

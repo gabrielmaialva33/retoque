@@ -18,6 +18,7 @@
 
 #include "menu_common.h"
 #include <shaders/menu_blur/MenuBlur_Vk.h>
+#include <misc/VkQueueLock.h>
 
 // Vulkan overlay code adopted from here:
 // https://gist.github.com/mem99/0ec31ca302927457f86b1d6756aaa8c4
@@ -1273,7 +1274,8 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     // can be waiting on that thread, so an upload on the queue ImGui was initialised with can deadlock;
     // the presenting queue cannot. It is only usable when it is of ImGui's family (upstream 01195e9b,
     // 70f9939f); otherwise ImGui keeps the queue it was initialised with.
-    ImGui_ImplVulkan_SetQueue(presentFamily == _imguiQueueFamily ? queue : _imguiInitQueue);
+    VkQueue imguiQueue = presentFamily == _imguiQueueFamily ? queue : _imguiInitQueue;
+    ImGui_ImplVulkan_SetQueue(imguiQueue);
 
     // The overlay takes over whatever the present was going to wait on, and the present waits on the
     // overlay instead, so every semaphore keeps exactly one signal and one wait. pWaitDstStageMask
@@ -1343,6 +1345,9 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
         info.renderArea.extent = _scExtent;
         vkCmdBeginRenderPass(fd->CommandBuffer, &info, VK_SUBPASS_CONTENTS_INLINE);
     }
+
+    // The game can be submitting to this queue from its render thread, texture uploads submit and wait on it
+    VkQueueLock queueLock(imguiQueue);
 
     ImGui::Render();
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), fd->CommandBuffer);
@@ -1525,6 +1530,9 @@ void MenuOverlayVk::CreateSwapchain(VkDevice device, VkPhysicalDevice pd, VkInst
                                     const VkAllocationCallbacks* pAllocator, VkSwapchainKHR* pSwapchain)
 {
     LOG_FUNC();
+
+    if (!Config::Instance()->OverlayMenu.value_or_default())
+        return;
 
     if (OnOtherWindow(hwnd))
     {

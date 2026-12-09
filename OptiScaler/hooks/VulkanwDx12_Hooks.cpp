@@ -17,32 +17,13 @@
 #include <cstring>
 #include <misc/IdentifyGpu.h>
 #include <dlssnr/DlssNr_VkRecording.h>
+#include <misc/VkQueueLock.h>
 #include <framegen/nvngx/NvngxVkLayouts.h>
 
 static PFN_vkQueueSubmit o_vkQueueSubmit = nullptr;
 static PFN_vkQueueSubmit2 o_vkQueueSubmit2 = nullptr;
 static PFN_vkQueueSubmit2KHR o_vkQueueSubmit2KHR = nullptr;
 
-// One lock per VkQueue. A queue is an externally synchronised object, and the Vulkan menu overlay
-// now submits on the game's graphics queue from the present thread while the game may be submitting
-// on it from its render thread (id Tech 7 presents from a compute queue, so the menu cannot ride the
-// presenting one). Every submit the game makes reaches these hooks -- Detours on vulkan-1's exports
-// plus the GetDeviceProcAddr routing -- and so does the overlay's own vkQueueSubmit, so holding the
-// queue's lock across the body serialises the two. Recursive, because the interop path below may
-// re-enter an exported entry point on the same thread.
-static std::mutex _queueLocksMutex;
-static std::unordered_map<VkQueue, std::unique_ptr<std::recursive_mutex>> _queueLocks;
-
-static std::recursive_mutex& QueueLock(VkQueue queue)
-{
-    std::scoped_lock guard(_queueLocksMutex);
-    auto& slot = _queueLocks[queue];
-
-    if (!slot)
-        slot = std::make_unique<std::recursive_mutex>();
-
-    return *slot;
-}
 static PFN_vkBeginCommandBuffer o_vkBeginCommandBuffer = nullptr;
 static PFN_vkEndCommandBuffer o_vkEndCommandBuffer = nullptr;
 static PFN_vkResetCommandBuffer o_vkResetCommandBuffer = nullptr;
@@ -6610,7 +6591,7 @@ static void AppendLegacyInteropSubmits(const VkSubmitInfo& original,
 VkResult Vulkan_wDx12::hk_vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo* pSubmits,
                                         VkFence fence)
 {
-    std::scoped_lock queueLock(QueueLock(queue));
+    VkQueueLock queueLock(queue);
 
     if (o_vkQueueSubmit == nullptr)
     {
@@ -6845,7 +6826,7 @@ static VkResult Submit2WithDx12Interop(SubmitFn originalSubmit, const char* name
 VkResult Vulkan_wDx12::hk_vkQueueSubmit2(VkQueue queue, uint32_t submitCount, const VkSubmitInfo2* pSubmits,
                                          VkFence fence)
 {
-    std::scoped_lock queueLock(QueueLock(queue));
+    VkQueueLock queueLock(queue);
 
     if (o_vkQueueSubmit2 == nullptr)
     {
@@ -6876,7 +6857,7 @@ VkResult Vulkan_wDx12::hk_vkQueueSubmit2(VkQueue queue, uint32_t submitCount, co
 VkResult Vulkan_wDx12::hk_vkQueueSubmit2KHR(VkQueue queue, uint32_t submitCount, const VkSubmitInfo2* pSubmits,
                                             VkFence fence)
 {
-    std::scoped_lock queueLock(QueueLock(queue));
+    VkQueueLock queueLock(queue);
 
     if (o_vkQueueSubmit2KHR == nullptr)
     {

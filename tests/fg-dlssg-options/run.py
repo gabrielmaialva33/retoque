@@ -47,11 +47,12 @@ unit = unit.replace('// @fg-enums@', '\n'.join(function('enum class ' + name, st
 for signature in ('bool Config::FGCanFollowGame(', 'bool Config::FGFollowsGame(', 'bool Config::IsFGEnabled('):
     unit += '\n' + function(signature, config)
 unit += '\n' + function('void StreamlineHooks::applyMenuDlssgInterlock(', hooks)
+unit += '\n' + function('int DLSSG_Common::TargetCount(', source)
 unit += '\n' + function('bool DLSSG_Common::SetOptions(', source)
 unit += '\n' + (here / 'cases.cpp').read_text()
 cases = ('unchanged', 'dlssg-retry', 'reflex-retry', 'generations', 'dlssg-generation-retry',
          'reflex-generation-retry', 'mfg-transition', 'mfg-off-retry', 'mfg-count-reversal', 'mfg-latest-count-retry',
-         'mfg-menu-transition', 'menu', 'dynamic-reflex', 'fg-enabled-matrix', 'fg-enabled-toggles',
+         'mfg-menu-transition', 'menu', 'dynamic-reflex', 'fg-enabled-matrix', 'fg-enabled-toggles', 'live-count',
          'out-of-vram-note')
 with tempfile.TemporaryDirectory(prefix='retoque-fg-dlssg-options-') as directory:
     cpp, binary = Path(directory) / 'test.cpp', Path(directory) / 'test'

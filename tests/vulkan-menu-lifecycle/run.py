@@ -78,7 +78,8 @@ with tempfile.TemporaryDirectory(prefix='retoque-vulkan-menu-lifecycle-') as tmp
     subprocess.run([cxx, '-std=c++20', '-pthread', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                     '-Wno-unused-parameter', '-Wno-unused-function', '-Wno-missing-field-initializers',
                     '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer',
-                    '-I', str(FAKES), '-I', str(ROOT / 'OptiScaler/menu'), '-I', str(ROOT / 'OptiScaler/include'),
-                    '-I', str(ROOT / 'external/vulkan/include'), str(cpp), '-o', str(exe)], check=True)
+                    '-I', str(FAKES), '-I', str(ROOT / 'OptiScaler'), '-I', str(ROOT / 'OptiScaler/menu'),
+                    '-I', str(ROOT / 'OptiScaler/include'), '-I', str(ROOT / 'external/vulkan/include'), str(cpp),
+                    '-o', str(exe)], check=True)
     result = subprocess.run([str(exe)], timeout=120)
     sys.exit(result.returncode)

@@ -75,7 +75,9 @@ static void Native(bool nr, bool internal, VkDevice d) {
     const auto requestedApiVersion = VK_API_VERSION_1_2;
     const auto result = VK_SUCCESS;
     const auto pDevice = &d;
+    bool antiLagFeatureEnabled = false;
     // NATIVE
+    (void) antiLagFeatureEnabled;
     if (!nr || internal) assert(std::memcmp(&original, &localCreateInfo, sizeof(original)) == 0);
     else assert(DlssNr::VkStorage::Enabled(&localCreateInfo));
 }
