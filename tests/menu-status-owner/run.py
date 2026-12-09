@@ -17,12 +17,46 @@ wndproc = body(messages, 'LRESULT CALLBACK OptiInputWndProc(')
 # Regression guard also fails before either new header is available.
 assert 'WM_NCDESTROY' in wndproc, 'destroyed HWND retains OriginalWndProcs entry'
 overlay = (ROOT / 'OptiScaler/menu/menu_overlay_dx.cpp').read_text()
-present = body(overlay, 'void MenuOverlayDx::Present(')
-assert present.index('std::scoped_lock menuLock(_menuMutex)') < present.index('std::lock_guard overlayLock(g_dx12OverlayMutex)')
-assert present.index('std::lock_guard overlayLock(g_dx12OverlayMutex)') < present.index('ClaimMenuWindow(hWnd)')
-assert present.index('ClaimMenuWindow(hWnd)') < present.index('pDevice->QueryInterface')
-cleanup = body(overlay, 'void MenuOverlayDx::CleanupRenderTarget(')
-assert cleanup.index('std::scoped_lock menuLock(_menuMutex)') < cleanup.index('std::lock_guard overlayLock(g_dx12OverlayMutex)')
+
+
+def overlay_lock_contract(text):
+    present = body(text, 'void MenuOverlayDx::Present(')
+    try_lock = 'std::unique_lock menuLock(_menuMutex, std::try_to_lock);'
+    contested = 'if (!menuLock.owns_lock())'
+    overlay_lock = 'std::lock_guard overlayLock(g_dx12OverlayMutex)'
+    assert present.index(try_lock) < present.index(contested)
+    assert present.index(contested) < present.index('return;', present.index(contested)) < present.index(overlay_lock)
+    assert present.index(overlay_lock) < present.index('ClaimMenuWindow(hWnd)')
+    assert present.index('ClaimMenuWindow(hWnd)') < present.index('pDevice->QueryInterface')
+    assert 'std::scoped_lock menuLock' not in present
+
+    cleanup = body(text, 'void MenuOverlayDx::CleanupRenderTarget(')
+    cleanup_lock = 'std::lock_guard menuLock(_menuMutex);'
+    assert cleanup.index('fg->Deactivate();') < cleanup.index(cleanup_lock) < cleanup.index(overlay_lock)
+
+    theme = body(text, 'void MenuOverlayDx::ApplyThemeStyle()')
+    assert theme.index(cleanup_lock) < theme.index('MenuOverlayBase::ApplyThemeStyle();')
+
+
+overlay_lock_contract(overlay)
+# Reverting either half of the reconciliation must fail: a blocking Present or a cleanup lock across FG deactivation.
+for name, mutant in (
+        ('blocking Present', overlay.replace('std::unique_lock menuLock(_menuMutex, std::try_to_lock);',
+                                             'std::scoped_lock menuLock(_menuMutex);')),
+        ('cleanup lock across FG deactivation', overlay)):
+    if name.startswith('cleanup'):
+        cleanup = body(overlay, 'void MenuOverlayDx::CleanupRenderTarget(')
+        lock_line = '    std::lock_guard menuLock(_menuMutex);\n'
+        moved = cleanup.replace(lock_line, '')
+        moved = moved.replace('    LOG_FUNC();\n', '    LOG_FUNC();\n\n' + lock_line, 1)
+        mutant = overlay.replace(cleanup, moved)
+    try:
+        overlay_lock_contract(mutant)
+    except (AssertionError, ValueError):
+        print('PASS: DX overlay mutant rejected: ' + name)
+    else:
+        raise SystemExit('FAIL: DX overlay mutant survived: ' + name)
+
 claim = body(overlay, 'static bool ClaimMenuWindow(HWND hWnd)')
 assert 'owner.Accept(hWnd, ownerIsWindow, GetTickCount64())' in claim
 assert 'IsWindow(owner.Handle())' in claim

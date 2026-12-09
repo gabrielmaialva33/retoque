@@ -749,8 +749,6 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
 {
     LOG_FUNC();
 
-    std::scoped_lock menuLock(_menuMutex);
-
     auto fg = State::Instance().currentFG;
     if (fg != nullptr && fg->FrameGenerationContext() != nullptr && fg->IsActive())
     {
@@ -760,6 +758,7 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
     }
 
     // Deactivation can wait for FG's present thread, which also enters this overlay.
+    std::lock_guard menuLock(_menuMutex);
     std::lock_guard overlayLock(g_dx12OverlayMutex);
     if (_dx11Device)
         CleanupRenderTargetDx11(false);
@@ -778,7 +777,11 @@ static bool ClaimMenuWindow(HWND hWnd)
 void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags,
                             const DXGI_PRESENT_PARAMETERS* pPresentParameters, IUnknown* pDevice, HWND hWnd, bool isUWP)
 {
-    std::scoped_lock menuLock(_menuMutex);
+    // A contested present is forwarded by the caller without rendering ImGui; never wait behind another thread.
+    std::unique_lock menuLock(_menuMutex, std::try_to_lock);
+    if (!menuLock.owns_lock())
+        return;
+
     std::lock_guard overlayLock(g_dx12OverlayMutex);
 
     if (!Config::Instance()->OverlayMenu.value_or_default())
@@ -921,4 +924,8 @@ void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         device12->Release();
 }
 
-void MenuOverlayDx::ApplyThemeStyle() { MenuOverlayBase::ApplyThemeStyle(); }
+void MenuOverlayDx::ApplyThemeStyle()
+{
+    std::lock_guard menuLock(_menuMutex);
+    MenuOverlayBase::ApplyThemeStyle();
+}
