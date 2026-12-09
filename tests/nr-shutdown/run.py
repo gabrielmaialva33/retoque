@@ -8,6 +8,7 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 source = (root / 'OptiScaler/proxies/Nvngx_Proxy.h').read_text()
+helper = (root / 'OptiScaler/proxies/NgxDriverShutdown.h').read_text().replace('#pragma once', '')
 vk_input = (root / 'OptiScaler/inputs/NVNGX_DLSS_Vk.cpp').read_text()
 feature_vk = (root / 'retoque/dlssnr/DlssNrFeature_Vk.cpp').read_text()
 
@@ -31,6 +32,34 @@ def definition(text, signature):
         if depth == 0:
             return text[begin:j + 1] + '\n'
         j += 1
+
+
+def core_call_contract(text):
+    for signature in ('    static NVSDK_NGX_Result ShutdownDx12Device(',
+                      '    static NVSDK_NGX_Result ShutdownDx11Device(',
+                      '    static NVSDK_NGX_Result ShutdownVulkanDevice(',
+                      '    static void ShutdownCustomDx11(',
+                      '    static void ShutdownCustomDx12('):
+        body = definition(text, signature)
+        assert body.count('NgxDriverShutdown::Call(') == 1, signature
+        assert 'remaining = 0;' not in body, signature
+    features = between('struct NgxFeatureModule', '// NGX runtime that runs DLSS', text)
+    assert 'PFN_D3D12_Shutdown1 D3D12_Shutdown1' in features
+    assert 'PFN_VULKAN_Shutdown1 VULKAN_Shutdown1' in features
+    assert 'CoreShutdown1' not in features
+
+
+core_call_contract(source)
+# A direct raw call bypassing the common output-word helper must fail the source contract.
+mutant = source.replace('NgxDriverShutdown::Call(_module.D3D12_Shutdown1, device, remaining)',
+                        '_module.D3D12_Shutdown1(device, &remaining)')
+assert mutant != source
+try:
+    core_call_contract(mutant)
+except AssertionError:
+    print('PASS: raw D3D12 Shutdown1 helper-bypass mutant rejected')
+else:
+    raise SystemExit('FAIL: raw D3D12 Shutdown1 helper-bypass mutant survived')
 
 
 dx11_types = between('typedef NVSDK_NGX_Result (*PFN_D3D11_Shutdown)',
@@ -91,7 +120,7 @@ struct ID3D11Device {};
 struct VkDevice_T {};
 using VkDevice = VkDevice_T*;
 #define VK_NULL_HANDLE nullptr
-""" + dx11_types + types + vk_types + """
+""" + helper + dx11_types + types + vk_types + """
 struct Module
 {
     void* dll = nullptr;
@@ -179,10 +208,19 @@ with tempfile.TemporaryDirectory(prefix='optiscaler-ngx-shutdown-') as directory
     cpp = Path(directory) / 'shutdown.cpp'
     binary = Path(directory) / 'shutdown'
     cpp.write_text(unit)
-    subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
-                    '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-                    '-I'+str(root/'retoque'), str(cpp), '-o', str(binary)], check=True)
+    command = ['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
+               '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
+               '-I'+str(root/'retoque'), str(cpp), '-o', str(binary)]
+    subprocess.run(command, check=True)
     subprocess.run([str(binary)], check=True)
+    # Removing the driver's second argument is ill-formed against the real core typedef and must not compile.
+    mutant_unit = unit.replace('return shutdown1(device, &remaining);', 'return shutdown1(device);')
+    assert mutant_unit != unit
+    cpp.write_text(mutant_unit)
+    rejected = subprocess.run(command, capture_output=True, text=True)
+    if rejected.returncode == 0:
+        raise SystemExit('FAIL: one-argument driver Shutdown1 mutant compiled')
+    print('PASS: one-argument driver Shutdown1 mutant rejected at compile time')
 # The runtime evidence judge for the existing Vulkan cases, against synthetic runs (no Wine or GPU here).
 subprocess.run([sys.executable, str(here / 'test_vk_shutdown_evidence.py')], check=True)
 

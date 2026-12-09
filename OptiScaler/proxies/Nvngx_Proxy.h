@@ -8,6 +8,7 @@
 
 #include <proxies/Ntdll_Proxy.h>
 #include <proxies/KernelBase_Proxy.h>
+#include <proxies/NgxDriverShutdown.h>
 
 #include "nvapi/NvApiHooks.h"
 #include <misc/CustomProviders.h>
@@ -801,16 +802,16 @@ class NVNGXProxy
         // convention is implemented by the core's separate all-devices entry point.
         if (device == nullptr)
             return _module.D3D12_Shutdown != nullptr ? _module.D3D12_Shutdown() : NVSDK_NGX_Result_FAIL_NotImplemented;
-        unsigned int remaining = 0;
-        return _module.D3D12_Shutdown1(device, &remaining);
+        unsigned int remaining;
+        return NgxDriverShutdown::Call(_module.D3D12_Shutdown1, device, remaining);
     }
 
     static NVSDK_NGX_Result ShutdownDx11Device(ID3D11Device* device)
     {
         if (device == nullptr)
             return _module.D3D11_Shutdown != nullptr ? _module.D3D11_Shutdown() : NVSDK_NGX_Result_FAIL_NotImplemented;
-        unsigned int remaining = 0;
-        return _module.D3D11_Shutdown1(device, &remaining);
+        unsigned int remaining;
+        return NgxDriverShutdown::Call(_module.D3D11_Shutdown1, device, remaining);
     }
 
     static NVSDK_NGX_Result ShutdownVulkanDevice(VkDevice device)
@@ -820,8 +821,8 @@ class NVNGXProxy
                                                       : NVSDK_NGX_Result_FAIL_NotImplemented;
         // Entry and the core's own answer, which both consumers discard: the evidence that the call was made.
         LOG_DEBUG("device 0x{0:X}", (uint64_t) device);
-        unsigned int remaining = 0;
-        const auto result = _module.VULKAN_Shutdown1(device, &remaining);
+        unsigned int remaining;
+        const auto result = NgxDriverShutdown::Call(_module.VULKAN_Shutdown1, device, remaining);
         LOG_DEBUG("device 0x{0:X}: core result 0x{1:X}, {2} remaining", (uint64_t) device, (UINT) result, remaining);
         return result;
     }
@@ -1198,8 +1199,8 @@ class NVNGXProxy
             custom.module.D3D11_Shutdown();
         else if (custom.module.D3D11_Shutdown1 != nullptr)
         {
-            unsigned int remaining = 0;
-            custom.module.D3D11_Shutdown1(InDevice, &remaining);
+            unsigned int remaining;
+            NgxDriverShutdown::Call(custom.module.D3D11_Shutdown1, InDevice, remaining);
         }
 
         custom.dx11Inited = false;
@@ -1223,8 +1224,8 @@ class NVNGXProxy
             custom.module.D3D12_Shutdown();
         else if (custom.module.D3D12_Shutdown1 != nullptr && InDevice != nullptr)
         {
-            unsigned int remaining = 0;
-            custom.module.D3D12_Shutdown1(InDevice, &remaining);
+            unsigned int remaining;
+            NgxDriverShutdown::Call(custom.module.D3D12_Shutdown1, InDevice, remaining);
         }
 
         custom.dx12Inited = false;

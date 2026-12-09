@@ -1,5 +1,6 @@
 from support import source,function,execute
 s=source('OptiScaler/proxies/Nvngx_Proxy.h')
+helper=source('OptiScaler/proxies/NgxDriverShutdown.h').replace('#pragma once', '')
 types=s[s.index('typedef NVSDK_NGX_Result (*PFN_D3D12_Shutdown)'):s.index('typedef NVSDK_NGX_Result (*PFN_D3D12_GetParameters)')]
 custom=function(s,'struct CustomNgxModule')+';\n'
 shutdown=function(s,'    static void ShutdownCustomDx12(')
@@ -9,7 +10,7 @@ pre=r'''
 #include <cstdlib>
 using NVSDK_NGX_Result=unsigned;constexpr unsigned NVSDK_NGX_Result_Success=1;struct ID3D12Device{};
 #define LOG_DEBUG(...) ((void)0)
-'''+types+r'''
+'''+helper+types+r'''
 struct NvngxModule{PFN_D3D12_Shutdown D3D12_Shutdown=nullptr;PFN_D3D12_CoreShutdown1 D3D12_Shutdown1=nullptr;};
 '''+custom+'struct NVNGXProxy{'+shutdown+'};\n'+r'''
 static int argsSeen=0,allCalls=0;static ID3D12Device* expected=nullptr;

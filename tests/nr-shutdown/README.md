@@ -2,6 +2,9 @@
 
 `python3 tests/nr-shutdown/run.py` compiles the production core-shutdown typedefs,
 D3D11, D3D12 and Vulkan adapters and public-signature getters with host fakes under ASan/UBSan.
+All raw driver-core calls go through `NgxDriverShutdown::Call`, which zeroes and supplies the output word;
+source contracts reject a direct-call mutant, and a second compile rejects a one-argument helper mutant.
+The one-argument feature/replacement typedefs and public getters remain unchanged.
 
 The D3D11 and Vulkan fixtures also compile the real raw slot and loader assignment, including its cast.
 The Vulkan fixture also compiles both consumers of the public getter: the SDK input's
