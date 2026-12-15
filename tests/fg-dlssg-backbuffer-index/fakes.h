@@ -1,4 +1,5 @@
 // Fakes for FGPresent's DLSS-G block, sliced verbatim from OptiScaler/hooks/FG_Hooks.cpp.
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@ enum class Result
 };
 enum class PCLMarker
 {
+    eRenderSubmitEnd,
     ePresentStart,
     ePresentEnd
 };
@@ -108,7 +110,9 @@ inline sl::Result FakeGetNewFrameToken(sl::FrameToken*& token, const uint32_t* f
 }
 inline sl::Result FakePCLSetMarker(sl::PCLMarker marker, const sl::FrameToken&)
 {
-    events.push_back(marker == sl::PCLMarker::ePresentStart ? "ePresentStart" : "ePresentEnd");
+    events.push_back(marker == sl::PCLMarker::eRenderSubmitEnd ? "eRenderSubmitEnd"
+                     : marker == sl::PCLMarker::ePresentStart  ? "ePresentStart"
+                                                               : "ePresentEnd");
     return sl::Result::eOk;
 }
 

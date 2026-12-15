@@ -138,7 +138,6 @@ class StreamlineHooks
     typedef bool (*PFN_setVoid)(void* self, const char* key, void** value);
     typedef const char* (*PFN_slGetPluginJSONConfig_sl1)();
 
-    static void updateForceReflex();
     static void updateDlssgOptions();
 
     // MenuOverlayVk submits on a queue it picks itself, into the present path DLSS-G's pacer owns;
@@ -162,41 +161,34 @@ class StreamlineHooks
     // Streamline can load a newer copy, reject it (e.g. OTA denylist) and keep using the older one,
     // so hooking a new copy must never remove the hook from a copy that is still loaded.
     // A slot is released only after the loader really unmapped its module (see onModuleFreed).
-    // Callers of hook*/unhook* must hold the matching mutexHook* (same as before).
+    // Callers of hook* must hold the matching mutexHook* (same as before).
     // A thread holding the loader lock can wait for a mutexHook*, so never take the loader lock while holding one:
     // no GetModuleHandle/GetModuleFileName/GetProcAddress/LoadLibrary, look those up before locking.
 
-    static void unhookDlss();
     static void hookDlss(HMODULE slDlss);
     static inline std::mutex mutexHookDlss;
     static inline HMODULE hookedDlssModule = nullptr; // most recently hooked live copy
 
-    static void unhookDlssg();
     static void hookDlssg(HMODULE slDlssg);
     static inline std::mutex mutexHookDlssg;
     static inline HMODULE hookedDlssgModule = nullptr;
 
-    static void unhookLocalDlssg();
     static void hookLocalDlssg(HMODULE slDlssg);
     static inline std::mutex mutexHookLocalDlssg;
     static inline HMODULE hookedLocalDlssgModule = nullptr;
 
-    static void unhookReflex();
     static void hookReflex(HMODULE slReflex);
     static inline std::mutex mutexHookReflex;
     static inline HMODULE hookedReflexModule = nullptr;
 
-    static void unhookPcl();
     static void hookPcl(HMODULE slPcl);
     static inline std::mutex mutexHookPcl;
     static inline HMODULE hookedPclModule = nullptr;
 
-    static void unhookDlssd();
     static void hookDlssd(HMODULE slDlssd);
     static inline std::mutex mutexHookDlssd;
     static inline HMODULE hookedDlssdModule = nullptr;
 
-    static void unhookCommon();
     static void hookCommon(HMODULE slCommon);
     static inline std::mutex mutexHookCommon;
     static inline HMODULE hookedCommonModule = nullptr;
@@ -254,10 +246,9 @@ class StreamlineHooks
     static HMODULE& activePluginModule(SlPlugin plugin);
 
     static void hookPlugin(SlPlugin plugin, HMODULE module);
-    static void unhookPlugin(SlPlugin plugin);
     static bool isPluginHooked(SlPlugin plugin);
     static bool isSlotAlive(const PluginHookSlot& slot);
-    static void releaseSlot(SlPlugin plugin, size_t index, bool detach);
+    static void releaseSlot(SlPlugin plugin, size_t index);
     static void releaseDeadSlots(SlPlugin plugin);
     static void clearPluginPointersInRange(uintptr_t base, size_t size);
 
@@ -364,10 +355,42 @@ class StreamlineHooks
     inline static PFN_slGetPluginJSONConfig_sl1 o_dlssg_slGetPluginJSONConfig_sl1 = nullptr;
     inline static decltype(&slDLSSGSetOptions) o_slDLSSGSetOptions = nullptr;
     inline static decltype(&slDLSSGGetState) o_slDLSSGGetState = nullptr;
-    static inline sl::ViewportHandle lastDlssgViewport {}; // For updating options when we change them
+    // The game's last options as a full struct without its chain, before our changes, and their viewport. Sent again
+    // when we change them. Guarded by dlssgSendMutex, which is held across sending options to Streamline: a game's
+    // options are stored and sent under it, and a resend takes the stored ones and sends them under it, so a resend
+    // never sends options older than the game's last. Only the game's sends wait for it, a resend only tries it:
+    // Streamline calls nothing that takes it, and a game thread waiting on it holds nothing of Streamline's.
+    static inline sl::ViewportHandle lastDlssgViewport {};
     static inline sl::DLSSGOptions lastDlssgOptions {};
-    // updateDlssgOptions' replay of the game's last request is ours: PauseWithoutFrameGen's signal ignores it
+    // A resend of the game's last request is ours: PauseWithoutFrameGen's signal ignores it
     static inline thread_local bool replayingDlssgOptions = false;
+
+    static inline std::recursive_mutex dlssgSendMutex {};
+
+    // Nvngx_FG::Generation() and SwitchPending() the provider limit was last checked at
+    static inline std::atomic<uint64_t> dlssgProviderState = UINT64_MAX;
+
+    // Provider limit of the count in the options last sent to Streamline
+    static inline std::atomic<int> dlssgSentLimit = 0;
+
+    // Resends waiting for dlssgSendMutex: the provider limit changed, or the menu changed what we apply
+    static inline std::atomic_bool dlssgLimitResendPending = false;
+    static inline std::atomic_bool dlssgMenuResendPending = false;
+
+    // eDynamic lets Streamline pick the counts up to its own maximum, a lower provider limit doesn't hold with it
+    static bool dlssgDynamicAllowed(int providerLimit);
+
+    // The game's options with our changes, to Streamline. dlssgSendMutex held.
+    static sl::Result sendDlssgOptions(const sl::ViewportHandle& viewport, sl::DLSSGOptions newOptions);
+
+    // Sends the stored options again for the pending resends, unless another thread sends options now: the pending
+    // ones stay for the next call then
+    static void resendDlssgOptions();
+
+    // Sends the game's options again when the Nvngx provider limit changed since they were sent, so Streamline
+    // lowers the count a switch waits for, and gets the game's count back once a provider allows more. Also does the
+    // menu's resends that couldn't be done right away.
+    static void followDlssgProviderLimit();
 
     static bool hkdlssg_slOnPluginLoad(sl::param::IParameters* params, const char* loaderJSON, const char** pluginJSON);
     static sl::Result hkslSetConstants(const sl::Constants& values, const sl::FrameToken& frame,
@@ -387,8 +410,6 @@ class StreamlineHooks
                                                    void* caller);
 
     // Reflex
-    inline static sl::ReflexMode reflexGamesLastMode = sl::ReflexMode::eOff;
-    inline static sl::ReflexOptions reflexGamesLastOptions {};
     inline static PFN_slSetConstants_sl1 o_reflex_slSetConstants_sl1 = nullptr;
     inline static PFN_slOnPluginLoad o_reflex_slOnPluginLoad = nullptr;
     inline static decltype(&slReflexSetOptions) o_slReflexSetOptions = nullptr;

@@ -21,20 +21,24 @@ def function(source, anchor):
 
 target = function((XEFG / "XeFG_DynamicMFG.cpp").read_text(), "float XeFG_DynamicMFG::TargetFps(double nowMs, HWND window)")
 
-# FGPresent from its ForceVsync block to where it records the final sync interval
+# ApplyForcedVsync owns the policy; FGPresent records the resulting interval immediately after calling it.
 hooks = (ROOT / "OptiScaler/hooks/FG_Hooks.cpp").read_text()
-present = hooks[hooks.index("HRESULT FGHooks::FGPresent(") :]
-start = present.index("    if (willPresent && config->ForceVsync.has_value())")
-store = present.find("state.fgPresentVsync.store(", start)
+present = hooks[hooks.index("void FGHooks::ApplyForcedVsync(") :]
+start = present.index("    auto config = Config::Instance();")
+helper_end = present.index("\n}\n", start) + 2
+store = hooks.find("state.fgPresentVsync.store(", helper_end)
 signal = ""
 missing = []
 if store < 0:
     missing.append("FGPresent does not record its final sync interval (State::fgPresentVsync)")
 else:
+    store_end = hooks.index("\n", store) + 1
     signal = ("bool PresentVsync(UINT SyncInterval, UINT Flags, bool willPresent)\n{\n"
-              "    auto& state = State::Instance();\n    auto config = Config::Instance();\n"
-              + present[start : present.index("\n", store) + 1]
-              + "    (void) Flags;\n    return state.fgPresentVsync.load();\n}\n")
+              "    auto* pSwapChain = This;\n    auto& state = State::Instance();\n    auto apply = [&]() {"
+              + present[start:helper_end]
+              + ";\n    if (willPresent)\n    {\n        apply();\n        "
+              + hooks[store:store_end]
+              + "    }\n    (void) Flags;\n    return State::Instance().fgPresentVsync.load();\n}\n")
 
 unit = (HERE / "fakes.h").read_text() + "\n" + target + "\n" + signal + (HERE / "cases.cpp").read_text()
 with tempfile.TemporaryDirectory(prefix="retoque-xefg-dynamic-target-") as folder:

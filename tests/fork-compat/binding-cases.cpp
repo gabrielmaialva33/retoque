@@ -38,6 +38,7 @@ static void reset()
     setDeviceResult = setVulkanResult = reflexResult = sl::Result::eOk;
     receivedVulkan = {};
     Proxy::_isD3D12Inited = Proxy::_isD3D12Requested = Proxy::_ownsD3D12Session = false;
+    Proxy::_isD3D12Prepared = false;
     Proxy::_isVulkanInited = Proxy::_isVulkanRequested = false;
     Proxy::_slShutdown = &Shutdown;
     Proxy::_slGetFeatureFunction = &GetFeature;

@@ -128,7 +128,7 @@ def assemble_unit(hooks_text: str, config_h_text: str, game_configs_text: str, s
         'const FGOutput kAllOutputs[] = { ' + ', '.join(f'FGOutput::{x}' for x in fg_outputs) + ' };'
     )
 
-    hkslinit = extract_block(
+    hkslinit = extract_block(hooks_text, 'static bool RefusesNewerPlugins(uint32_t applicationId)') + '\n' + extract_block(
         hooks_text, 'sl::Result StreamlineHooks::hkslInit(const sl::Preferences& pref, uint64_t sdkVersion)'
     )
 

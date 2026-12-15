@@ -47,6 +47,8 @@ unit = unit.replace('// @fg-enums@', '\n'.join(function('enum class ' + name, st
 for signature in ('bool Config::FGCanFollowGame(', 'bool Config::FGFollowsGame(', 'bool Config::IsFGEnabled('):
     unit += '\n' + function(signature, config)
 unit += '\n' + function('void StreamlineHooks::applyMenuDlssgInterlock(', hooks)
+unit += '\n' + function('void DLSSG_Common::LimitToProvider(', source)
+unit += '\n' + function('void DLSSG_Common::FollowProvider(', source)
 unit += '\n' + function('int DLSSG_Common::TargetCount(', source)
 unit += '\n' + function('bool DLSSG_Common::SetOptions(', source)
 unit += '\n' + (here / 'cases.cpp').read_text()

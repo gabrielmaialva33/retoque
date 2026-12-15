@@ -104,6 +104,7 @@ for pattern in (r'^static VkDevice _device = VK_NULL_HANDLE;$',
                 r'^static std::mutex _hookedDevicesMutex;$',
                 r'^static std::unordered_set<uint64_t> _hookedDevices;$'):
     production.append(line(hooks, pattern))
+production.append(block(hooks, 'static bool TimelineSemaphoresExtensionAvailable('))
 production.append(block(hooks, 'static bool TimelineSemaphoresEnabled('))
 production.append(block(hooks, 'static void TrackPhysicalDevice('))
 production.append(block(hooks, 'static uint32_t GetPhysicalDeviceApiVersion('))

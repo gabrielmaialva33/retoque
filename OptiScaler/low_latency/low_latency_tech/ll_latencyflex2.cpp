@@ -1,6 +1,10 @@
 #include "pch.h"
 #include "ll_latencyflex2.h"
 
+#include <shaders/reproject/CameraLatch.h>
+
+#include <thread>
+
 void LatencyFlex2::notify_out_of_band(ID3D12CommandQueue* queue)
 {
     // Remembered for LatencyFleX 2 that may only start later
@@ -10,11 +14,13 @@ void LatencyFlex2::notify_out_of_band(ID3D12CommandQueue* queue)
 
 bool LatencyFlex2::init(IUnknown* pDevice)
 {
-    lfx2 = Lfx2Device::create(pDevice);
+    // The Vulkan inputs give the VkDevice
+    lfx2 = api == API::Vulkan ? Lfx2Device::create((VkDevice) pDevice) : Lfx2Device::create(pDevice);
 
     if (lfx2 == nullptr)
     {
-        LOG_INFO("LatencyFleX 2 needs D3D12, or DXVK for D3D11");
+        LOG_INFO("LatencyFleX 2 can't start: it needs D3D12, DXVK for D3D11, or timeline semaphores and calibrated "
+                 "timestamps on the game's Vulkan device");
         return false;
     }
 
@@ -30,6 +36,11 @@ void LatencyFlex2::deinit()
     {
         lfx2->set_sleep_mode(false, 0);
         Lfx2Device::set_active(nullptr);
+
+        // Its hooks may still hold it, it goes before the game's device does
+        while (lfx2.use_count() > 1)
+            std::this_thread::yield();
+
         lfx2.reset();
     }
 
@@ -103,6 +114,9 @@ void LatencyFlex2::sleep(std::optional<uint32_t> frame_id)
     // Force State in the menu can change at any time
     if (sleep_mode_known && is_enabled() != applied_enabled)
         apply_sleep_mode();
+
+    // A warp that follows the game camera needs the camera of this frame before the frame ahead of it is presented
+    lfx2::Context::set_queue_lead(is_enabled() ? CameraLatch::getInstance().frameLeadNs() : 0);
 
     lfx2->sleep();
 }

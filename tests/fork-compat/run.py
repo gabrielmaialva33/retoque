@@ -96,7 +96,8 @@ fields = []
 for name in pointer_names:
     aliases.append(re.search(r'^    typedef .*\bPFN_' + name + r'\b.*;$', proxy, re.M).group(0))
     fields.extend(re.findall(r'^    inline static PFN_' + name + r' _\w+ = nullptr;$', proxy, re.M))
-for name in ('_isD3D12Inited', '_isD3D12Requested', '_ownsD3D12Session', '_isVulkanInited', '_isVulkanRequested'):
+for name in ('_isD3D12Inited', '_isD3D12Requested', '_ownsD3D12Session', '_isD3D12Prepared',
+             '_isVulkanInited', '_isVulkanRequested'):
     fields.append(re.search(r'^    inline static bool ' + name + r' = false;$', proxy, re.M).group(0))
 fields.append(re.search(r'^    inline static std::recursive_mutex _initMutex \{\};$', proxy, re.M).group(0))
 binding_source = binding_source.replace('// @aliases@', '\n'.join(aliases))
@@ -109,6 +110,7 @@ anchors = ('    template <typename T>\n    static bool ResolveActiveFeature(',
            '    static HMODULE HookStreamlinePCL()',
            '    static sl::Result SetD3DDeviceAndBind(',
            '    static bool DisableReflex()',
+           '    static bool PrepareD3D12(',
            '    static bool InitWithD3D12(',
            '    static void ShutdownD3D12(',
            '    static bool InitWithVulkan()',
@@ -120,11 +122,16 @@ binding_source = binding_template.replace('// @production@', production_binding)
 
 # Lifecycle source contracts: one lock domain, ownership published after slInit, and every not-ready path refused.
 lock = 'std::lock_guard<std::recursive_mutex> initLock(_initMutex);'
-for signature in ('    static bool InitWithD3D12(', '    static bool InitWithD3D11(', '    static void ShutdownD3D12('):
+for signature in ('    static bool PrepareD3D12(', '    static bool InitWithD3D12(', '    static bool InitWithD3D11(',
+                  '    static void ShutdownD3D12('):
     lifecycle = function(proxy, signature)
     assert lifecycle.index(lock) < lifecycle.index('if ('), signature
 init12 = function(proxy, '    static bool InitWithD3D12(')
-assert init12.count('ShutdownD3D12();') == 2
+prepare12 = function(proxy, '    static bool PrepareD3D12(')
+# Upstream split preparation from device binding; each failure stage still releases an owned partial session.
+assert init12.count('ShutdownD3D12();') == 1
+assert prepare12.count('ShutdownD3D12();') == 1
+assert '_isD3D12Prepared = false;' in function(proxy, '    static void ShutdownD3D12(')
 bootstrap = function(proxy, '    static bool InitStreamline(')
 assert bootstrap.index('auto initResult = StreamlineProxy::Init()') < \
        bootstrap.index('_ownsD3D12Session = true;') < bootstrap.index('auto dlssgSupportedResult =')

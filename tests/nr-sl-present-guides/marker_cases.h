@@ -27,6 +27,7 @@ int main()
     o_slPCLSetMarker = nullptr;
     assert(StreamlineHooks::hkslPCLSetMarker(PCLMarker::ePresentStart, 46) == Result::eErrorFeatureMissing);
     assert(forwarded == 7 && starts == 2 && ends == 5);
+    assert(InputCollection::getInstance().presentMarks == 6);
     puts("PASS: actual PCL marker hook preserves forwarding/FG and observes only accepted SL2 D3D12 markers when "
          "enabled");
 }

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -79,7 +80,11 @@ struct Nvngx_FG
 {
     static inline int maxFrames = 0;
     static int getMaxFakeFramesCount() { return maxFrames; }
-    static int limitToProvider(int count);
+    // This fixture varies Streamline's response and the MFG generation, not a separate live NGX provider cap.
+    static int limitToProvider(int count) { return count; }
+    static uint64_t Generation() { return 0; }
+    static bool SwitchPending() { return false; }
+    static bool Managed() { return false; }
 };
 // Streamline_Inputs' report of the game's DLSSG mode (upstream 29cb5a66); the capacity paths only call it.
 struct FakeSlFGInputs
@@ -162,11 +167,20 @@ struct StreamlineHooks
   private:
     inline static PFun_slDLSSGGetState* o_slDLSSGGetState = Provider::Get;
     inline static PFun_slDLSSGSetOptions* o_slDLSSGSetOptions = Provider::Set;
+    inline static std::recursive_mutex dlssgSendMutex {};
+    inline static std::atomic<uint64_t> dlssgProviderState = UINT64_MAX;
+    inline static std::atomic<int> dlssgSentLimit = 0;
+    inline static std::atomic_bool dlssgLimitResendPending = false;
+    inline static std::atomic_bool dlssgMenuResendPending = false;
 
   public:
     static void RebindGetter(PFun_slDLSSGGetState* getter) { o_slDLSSGGetState = getter; }
     static void applyMenuDlssgInterlock(sl::DLSSGOptions&, bool) {}
     static inline thread_local bool replayingDlssgOptions = false;
+    static bool dlssgDynamicAllowed(int providerLimit);
+    static sl::Result sendDlssgOptions(const sl::ViewportHandle&, sl::DLSSGOptions);
+    static void resendDlssgOptions();
+    static void followDlssgProviderLimit();
     static void updateDlssgOptions();
     static sl::Result hkslDLSSGSetOptions(const sl::ViewportHandle&, const sl::DLSSGOptions&);
     static sl::Result hkslDLSSGGetState(const sl::ViewportHandle&, sl::DLSSGState&, const sl::DLSSGOptions*);

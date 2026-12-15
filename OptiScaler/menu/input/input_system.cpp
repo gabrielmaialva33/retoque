@@ -1376,13 +1376,6 @@ void EndFrame(bool menuVisible)
     ClearTransientState();
 }
 
-void SetMenuVisible(bool visible)
-{
-    std::unique_lock lock(_state.Mutex);
-
-    ApplyMenuVisibilityChangeLocked(visible);
-}
-
 bool IsFocused()
 {
     std::unique_lock lock(_state.Mutex);

@@ -11,7 +11,7 @@ def run(folder):
     native = native[native.index('static VkResult hkvkCreateDevice('):]
     assert 'const bool nr = Config::Instance()->DlssNrEnabled.value_or_default();' in native
     nstart = native.index('        const bool storageInternal =')
-    nend = native.index('\n        {\n            // With NR on', nstart)
+    nend = native.index('        const uint32_t extensionCount =', nstart)
     observe = native.index('        if (result == VK_SUCCESS && storageEnabled)', nend)
     native_part = native[nstart:nend] + native[observe:native.index('        // Observe while', observe)]
     host = host[host.index('VkResult VKAPI_CALL hkCreateDevice('):]

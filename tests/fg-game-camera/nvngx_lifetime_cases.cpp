@@ -3,6 +3,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <memory>
+#include <string_view>
+#include <unordered_set>
 
 using NVSDK_NGX_Result = unsigned;
 constexpr unsigned NVSDK_NGX_Result_Success = 1, NVSDK_NGX_Result_Fail = 2;
@@ -17,10 +20,31 @@ struct ID3D12GraphicsCommandList
 };
 struct NVSDK_NGX_Parameter
 {
+    template <typename T> NVSDK_NGX_Result Get(const char*, T*) { return NVSDK_NGX_Result_Fail; }
 };
+enum class API
+{
+    DX12,
+    Vulkan
+};
+struct NVNGX_Parameters : NVSDK_NGX_Parameter
+{
+    NVNGX_Parameters(API, bool) {}
+    void CopyTo(NVNGX_Parameters*) {}
+    template <typename T> void Set(const char*, T) {}
+};
+namespace NGX_AllocTypes
+{
+constexpr uint32_t Unknown = 0, InternDynamic = 1, InternPersistent = 2;
+constexpr std::string_view AllocKey = "alloc";
+} // namespace NGX_AllocTypes
+static const char* CreateUintKeys[] = { "unused" };
 using NVSDK_NGX_Feature = int;
+constexpr NVSDK_NGX_Feature NVSDK_NGX_Feature_FrameGeneration = 0;
 using VkDevice = void*;
 using VkCommandBuffer = void*;
+#define VK_NULL_HANDLE nullptr
+#define VK_IMAGE_LAYOUT_UNDEFINED 0
 using BOOLEAN = unsigned char;
 constexpr BOOLEAN FALSE = 0;
 #define NTAPI
@@ -93,14 +117,36 @@ struct Provider
         ++releases;
         return releaseResult;
     }
+    int vkInputLayout() { return 0; }
 };
 Provider provider;
 Provider* activeProvider = &provider;
+struct ProxyHandle;
+struct ProviderEntry
+{
+    Provider* provider = activeProvider;
+};
+static ProviderEntry activeEntry;
+static ProviderEntry* ActiveEntry() { return activeProvider == nullptr ? nullptr : &activeEntry; }
+static ProviderEntry* UpdateActive(API) { return ActiveEntry(); }
+static std::mutex switchMutex, handlesMutex;
+static std::unordered_set<ProxyHandle*> liveHandles;
+static std::atomic_int managedState = 0;
+static std::atomic_uint32_t generation = 0, lastIdCreated = 0;
+static bool IsLive(ProxyHandle* handle) { return liveHandles.contains(handle); }
+struct InitArgs
+{
+    VkDevice device = VK_NULL_HANDLE;
+};
+static std::shared_ptr<const InitArgs> GetInitArgs(API) { return nullptr; }
+struct NvngxReprojection_Dx12
+{
+    static void FeatureReleased() {}
+};
+// @handle@
 class Nvngx_FG
 {
   public:
-    // @handle@
-    static inline std::atomic_uint32_t lastIdCreated = 0;
     static Provider* getProvider() { return activeProvider; }
     // @declarations@
 };

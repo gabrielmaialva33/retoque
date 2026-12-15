@@ -23,6 +23,7 @@
 
 #define LOG_FUNC() ((void) 0)
 #define LOG_DEBUG(...) ((void) 0)
+#define LOG_WARN(...) ((void) 0)
 
 // @CUSTOM_OPTIONAL@
 

@@ -16,6 +16,27 @@
 
 HWND DLSSG_Dx12::Hwnd() { return _hwnd; }
 
+// Streamline gets the device the swapchain is created on, the one the game renders with
+static bool InitStreamlineDevice(ID3D12CommandQueue* cmdQueue)
+{
+    if (StreamlineProxy::IsD3D12Inited())
+        return true;
+
+    ID3D12Device* device = nullptr;
+
+    if (cmdQueue == nullptr || cmdQueue->GetDevice(IID_PPV_ARGS(&device)) != S_OK || device == nullptr)
+    {
+        LOG_ERROR("Can't get the device of the swapchain's command queue");
+        return false;
+    }
+
+    // Streamline holds its own reference
+    auto result = StreamlineProxy::InitWithD3D12(device);
+    device->Release();
+
+    return result;
+}
+
 bool DLSSG_Dx12::CreateSwapchainInternal(IDXGIFactory* factory, ID3D12CommandQueue* cmdQueue,
                                          DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swapChain)
 {
@@ -25,13 +46,11 @@ bool DLSSG_Dx12::CreateSwapchainInternal(IDXGIFactory* factory, ID3D12CommandQue
         return false;
     }
 
-    auto* device = State::Instance().currentD3D12Device;
     const bool sessionReady = StreamlineProxy::IsD3D12Inited();
-    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, device != nullptr,
-                                                            !sessionReady && device != nullptr &&
-                                                                StreamlineProxy::InitWithD3D12(device)))
+    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, cmdQueue != nullptr,
+                                                            !sessionReady && InitStreamlineDevice(cmdQueue)))
     {
-        LOG_ERROR("Streamline D3D12 session is not available{}", device == nullptr ? " (no D3D12 device)" : "");
+        LOG_ERROR("Streamline D3D12 session is not available{}", cmdQueue == nullptr ? " (no command queue)" : "");
         return false;
     }
 
@@ -117,13 +136,11 @@ bool DLSSG_Dx12::CreateSwapchain1Internal(IDXGIFactory* factory, ID3D12CommandQu
         return false;
     }
 
-    auto* device = State::Instance().currentD3D12Device;
     const bool sessionReady = StreamlineProxy::IsD3D12Inited();
-    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, device != nullptr,
-                                                            !sessionReady && device != nullptr &&
-                                                                StreamlineProxy::InitWithD3D12(device)))
+    if (!StreamlineSessionPolicy::SwapchainMayUseStreamline(sessionReady, cmdQueue != nullptr,
+                                                            !sessionReady && InitStreamlineDevice(cmdQueue)))
     {
-        LOG_ERROR("Streamline D3D12 session is not available{}", device == nullptr ? " (no D3D12 device)" : "");
+        LOG_ERROR("Streamline D3D12 session is not available{}", cmdQueue == nullptr ? " (no command queue)" : "");
         return false;
     }
 
@@ -410,6 +427,8 @@ void DLSSG_Dx12::ReleaseObjects()
 
 void DLSSG_Dx12::CreateObjects(ID3D12Device* InDevice)
 {
+    // The game's queue is the real one, it can't execute command lists of ReShade's device
+    InDevice = Util::WithoutReShade(InDevice);
     _device = InDevice;
 
     if (_uiCommandAllocator[0] != nullptr)
@@ -713,6 +732,9 @@ bool DLSSG_Dx12::SetResource(Dx12Resource* inputResource)
         return false;
     }
 
+    // Streamline and our shaders are on the real device
+    inputResource->cmdList = Util::WithoutReShade(inputResource->cmdList);
+
     auto fResource = &_frameResources[fIndex][type];
     fResource->type = type;
     fResource->state = inputResource->state;
@@ -895,18 +917,6 @@ bool DLSSG_Dx12::ReleaseSwapchain(HWND hwnd)
     }
 
     MenuOverlayDx::CleanupRenderTarget(true, NULL);
-
-    // if (_fgContext != nullptr)
-    //     DestroyFGContext();
-
-    // if (!State::Instance().isShuttingDown)
-    //{
-    //     if (_swapChainContext != nullptr)
-    //         DestroySwapchainContext();
-
-    //    _swapChainContext = nullptr;
-    //    State::Instance().currentFGSwapchain = nullptr;
-    //}
 
     ReleaseObjects();
 

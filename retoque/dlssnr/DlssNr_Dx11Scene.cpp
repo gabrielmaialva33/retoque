@@ -59,8 +59,7 @@ bool FrameGenerationActive()
     return (state.currentFG && state.currentFG->IsActive()) || (state.currentVkFG && state.currentVkFG->IsActive()) ||
            state.dlssgLastSetMode != sl::DLSSGMode::eOff || state.DlssgDetectedInterpolationCount() > 0 ||
            state.dlssgGameRequestsFg.load() || state.fsrfgInputActive || state.dlssgInputGameEnabled ||
-           state.activeFgOutput != FGOutput::NoFG ||
-           (state.activeFgInput != FGInput::NoFG && state.activeFgInput != FGInput::ForceXeLL);
+           state.activeFgOutput != FGOutput::NoFG || state.activeFgInput != FGInput::NoFG;
 }
 void Refuse(const char* why)
 {
