@@ -77,6 +77,13 @@ lists every commit and how it was merged.
 - A local Release build under Wine/MSVC passed: `OptiScaler.dll` SHA-256
   `6b84403d170f1a2dbdb45d7355f859696d7e6a4d0f20095fb8f1e4774f9df8bd`. This is a local validation binary, **not the
   shipped CI binary**.
+- CI release workflow on the tagged commit `62b63e92`: strict host tier **172/172 PASS**, Release build with
+  MSBuild 18.12.3.55912, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
+  `OptiScaler.dll` `1f23b61bc04c639f468949a8c4172386aa3f44498e2d8fdb96f1ba687ecc551d`,
+  `nvngx.dll_dlssnr.dll` forwarder `2bb4a3cb0c0a6891a59b6c896c28f670a0d83935455b802a085c3d6cbc888d35`,
+  `RetoqueWindowHost.exe` `bf7ea638faba283f6cde2bf032abd6282e3af0654130c64c8fe504d0c2f618ab`.
+- `Retoque-Setup-0.3.5.exe` read back with the setup's own code: the bundle checks, the app's validator unpacks its
+  43 files and stages them as an update to 0.3.5. `SHA256SUMS` matches the four app assets.
 - No game, GPU, Proton or native-Windows run was done for this release's new code. Host tests and a successful build do
   not prove image quality, performance or native D3D12 correctness.
 
