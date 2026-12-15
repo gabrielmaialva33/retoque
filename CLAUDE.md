@@ -4,28 +4,6 @@
 Retoque extends OptiScaler with NR, presentation and Proton integrations. The default branch is
 `dlss-neural-rendering`; the upstream we integrate is `optiscaler/master`, not the older Dagherbou fork.
 
-## Non-negotiable boundaries
-
-- Check status, branch, worktrees and recent reflog before writing. Other agents and the user work concurrently.
-  Preserve their changes. Use an isolated branch/worktree for unproven work; never reset another checkout.
-- Never commit, merge or push without the user's authorization for that operation. The default branch has
-  historically been mirrored externally; do not assume a local commit there remains private.
-- Keep upstream files at upstream paths. Fork-owned implementation belongs in `retoque/`, tooling in `tools/`,
-  suites in `tests/` and design/measurement records in `docs/`. Do not reorganize `OptiScaler/` for aesthetics.
-- Read the module's README and relevant design note before changing behavior. Preserve rejected experiments
-  and their evidence. The authoritative NR rules are [DEVELOPMENT.md](docs/dlssnr/design/DEVELOPMENT.md).
-- NR disabled/default paths must remain unchanged. No control for an unavailable feature; config keys round-trip
-  through declaration, read, save and shipped INI. C++ constants and HLSL cbuffer layout stay append-only/in sync.
-- Never free resources still used by the GPU. Preserve lock order and recording/completion identity; abandon
-  resources after device loss when a safe drain cannot be proved. Do not introduce speculative lifetime changes.
-- Never overwrite DLLs in a running game. Use receipt-based installers; inspect the actually loaded proxy.
-  Keep one proxy per game folder even though a second copy now has a pass-through guard.
-- Third-party binaries (NVIDIA DLSS, dlssg_for_sm86, NR model archives, ReShade) are redistributed only as
-  byte-identical copies in the separate `retoque-components` mirror (owner decision, 2026-12-04), never committed
-  here. Never mirror or redistribute Lossless Scaling/LSFG files. Preserve third-party licences and
-  `Licenses/RenoDX_ATTRIBUTION.txt`. Keep personal paths, network addresses, tokens and raw local captures out of Git.
-- Do not commit `x64/`, `.winx/`, build stamps, temporary clones or machine-local scripts. A successful build or
-  host test does not prove GPU behavior, image quality, performance or native Windows compatibility.
 
 ## Read by task
 
