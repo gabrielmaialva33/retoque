@@ -174,7 +174,12 @@ impl TaskHub {
     ) {
         let lane = match name {
             "status" | "ini" | "logs" | "model-usage" | "doctor" => Lane::Fast,
-            "dlss-download" | "nr-model-fetch" | "sm86-download" | "payload-fetch" | "reshade-download" => Lane::Net,
+            "dlss-download"
+            | "nr-model-fetch"
+            | "sm86-download"
+            | "payload-fetch"
+            | "reshade-download"
+            | "lsfg-bundle-download" => Lane::Net,
             _ => Lane::Heavy,
         };
         let scoped = matches!(

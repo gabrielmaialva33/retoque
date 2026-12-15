@@ -913,6 +913,7 @@ mod failed_job_tests {
             "sm86-download",
             "leftovers",
             "lsfg-prepare",
+            "lsfg-bundle-download",
         ] {
             app.jobs
                 .spawn(job, None, |_| -> Outcome { panic!("synthetic worker failure") });

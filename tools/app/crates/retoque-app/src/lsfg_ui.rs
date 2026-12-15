@@ -18,6 +18,9 @@ pub(crate) struct State {
     download_consent: bool,
     /// The compiler download is being asked for (consent dialog open).
     pub(crate) asking: bool,
+    asking_bundle: bool,
+    bundle_download: bool,
+    downloaded: u64,
     cancel: Arc<AtomicBool>,
     progress: Option<prepare::Progress>,
     result: Option<prepare::Result<prepare::PreparedCache>>,
@@ -31,6 +34,7 @@ impl State {
     /// The preparation job never reported (it could not start or stopped unexpectedly): stop waiting for it.
     pub(crate) fn failed(&mut self, message: String) {
         self.running = false;
+        self.bundle_download = false;
         self.progress = None;
         self.then_optimize = None;
         self.result = Some(Err(prepare::Error::Failed(message)));
@@ -50,6 +54,14 @@ pub enum Event {
         request: u64,
         result: prepare::Result<prepare::PreparedCache>,
     },
+    BundleProgress {
+        request: u64,
+        bytes: u64,
+    },
+    BundleFinished {
+        request: u64,
+        result: prepare::Result<retoque_data::lsfg_bundle::Downloaded>,
+    },
 }
 impl RetoqueApp {
     fn lsfg_source(&self) -> Option<&Path> {
@@ -59,17 +71,20 @@ impl RetoqueApp {
             .or(self.tuning.lossless.as_deref())
             .or(self.tuning.detected_lossless.as_deref())
     }
-    /// Starts (or joins) shader preparation for "Optimize automatically". App data only; false when there is no
-    /// Lossless Scaling folder to prepare from.
+    /// Starts (or joins) shader preparation for "Optimize automatically". Without a local installation, asks for
+    /// the pinned ready package; app data only and no network before that separate confirmation.
     pub(crate) fn lsfg_prepare_for_optimize(&mut self, target: PathBuf) -> bool {
         self.lsfg_ensure_started();
+        self.lsfg.then_optimize = Some((target, self.tuning.facts_generation));
         if self.lsfg.source.is_none() {
-            return false;
+            if !self.lsfg.running {
+                self.lsfg.asking_bundle = true;
+            }
+            return true;
         }
         if !self.lsfg.running {
             self.lsfg_start(false);
         }
-        self.lsfg.then_optimize = Some((target, self.tuning.facts_generation));
         true
     }
     fn lsfg_ensure_started(&mut self) {
@@ -97,6 +112,8 @@ impl RetoqueApp {
         self.lsfg.request += 1;
         let request = self.lsfg.request;
         self.lsfg.running = true;
+        self.lsfg.bundle_download = false;
+        self.lsfg.downloaded = 0;
         self.lsfg.download_consent |= consent;
         let consent = self.lsfg.download_consent;
         self.lsfg.result = None;
@@ -124,27 +141,83 @@ impl RetoqueApp {
             Outcome::Lsfg(Event::Finished { request, result })
         });
     }
+    fn lsfg_bundle_start(&mut self) {
+        if self.lsfg.running {
+            return;
+        }
+        self.lsfg.request += 1;
+        let request = self.lsfg.request;
+        self.lsfg.running = true;
+        self.lsfg.bundle_download = true;
+        self.lsfg.downloaded = 0;
+        self.lsfg.result = None;
+        self.lsfg.progress = Some(prepare::Progress::Downloading);
+        self.lsfg.cancel = Arc::new(AtomicBool::new(false));
+        let cancel = self.lsfg.cancel.clone();
+        let ctx = self.context.clone();
+        self.jobs.spawn("lsfg-bundle-download", None, move |tx| {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let data = prepare::data_dir()?;
+                let mut previous = 0;
+                retoque_data::lsfg_bundle::download(
+                    &data,
+                    true,
+                    &retoque_data::lsfg_bundle::MirrorFetcher,
+                    &cancel,
+                    &mut |bytes| {
+                        if bytes.saturating_sub(previous) >= 256 * 1024
+                            || bytes == retoque_data::lsfg_bundle::PACKAGE_SIZE
+                        {
+                            previous = bytes;
+                            let _ = tx.send(Outcome::Lsfg(Event::BundleProgress { request, bytes }));
+                            ctx.request_repaint();
+                        }
+                    },
+                )
+            }))
+            .unwrap_or_else(|_| {
+                Err(prepare::Error::Failed(
+                    "LSFG package download worker stopped unexpectedly".into(),
+                ))
+            });
+            Outcome::Lsfg(Event::BundleFinished { request, result })
+        });
+    }
+    fn lsfg_finished(&mut self, result: prepare::Result<prepare::PreparedCache>) {
+        self.lsfg.running = false;
+        self.lsfg.bundle_download = false;
+        let failed = result.is_err();
+        self.lsfg.result = Some(result);
+        // Resume a one-click optimization only for the same game and facts it was started for.
+        if let Some((target, generation)) = self.lsfg.then_optimize.take() {
+            let same = self.view.target.as_ref() == Some(&target) && self.tuning.facts_generation == generation;
+            if failed {
+                if same {
+                    self.tuning.sm86.error = Some(self.tr("optimize.lsfg_failed").into());
+                }
+            } else if same {
+                self.optimize_automatically();
+            }
+        }
+    }
     pub(crate) fn lsfg_event(&mut self, event: Event) {
         match event {
             Event::Progress { request, progress } if request == self.lsfg.request => {
                 self.lsfg.progress = Some(progress)
             }
-            Event::Finished { request, result } if request == self.lsfg.request => {
-                self.lsfg.running = false;
-                let failed = result.is_err();
-                self.lsfg.result = Some(result);
-                // Resume a one-click optimization only for the same game and facts it was started for.
-                if let Some((target, generation)) = self.lsfg.then_optimize.take() {
-                    let same = self.view.target.as_ref() == Some(&target) && self.tuning.facts_generation == generation;
-                    if failed {
-                        if same {
-                            self.tuning.sm86.error = Some(self.tr("optimize.lsfg_failed").into());
-                        }
-                    } else if same {
-                        self.optimize_automatically();
-                    }
-                }
+            Event::Finished { request, result } if request == self.lsfg.request => self.lsfg_finished(result),
+            Event::BundleProgress { request, bytes } if request == self.lsfg.request => {
+                self.lsfg.downloaded = bytes;
             }
+            Event::BundleFinished { request, result } if request == self.lsfg.request => match result {
+                Ok(downloaded) => {
+                    self.saved.lossless_dir = Some(downloaded.source.clone());
+                    self.tuning.lossless = Some(downloaded.source.clone());
+                    self.lsfg.source = Some(downloaded.source);
+                    self.lsfg_finished(Ok(downloaded.cache));
+                }
+                Err(error) => self.lsfg_finished(Err(error)),
+            },
             _ => {}
         }
     }
@@ -155,21 +228,31 @@ impl RetoqueApp {
     pub(crate) fn autotune_readiness(&mut self, ui: &mut egui::Ui) {
         self.lsfg_ensure_started();
         if self.lsfg.running {
-            let key = if self.lsfg.progress == Some(prepare::Progress::Downloading) {
-                "lsfg.downloading"
+            if self.lsfg.bundle_download {
+                widgets::busy(
+                    ui,
+                    self.lang,
+                    self.tr("lsfg.bundle_downloading"),
+                    (self.lsfg.downloaded > 0).then_some(self.lsfg.downloaded),
+                    Some(retoque_data::lsfg_bundle::PACKAGE_SIZE),
+                );
             } else {
-                "lsfg.preparing"
-            };
-            match self.lsfg.progress {
-                // Shaders, not bytes: the same bar and wording as `widgets::busy`, counted.
-                Some(prepare::Progress::Compiling { done, total }) if total > 0 => {
-                    ui.add(egui::ProgressBar::new(done as f32 / total as f32).text(format!(
-                        "{} · {done} {} {total}",
-                        self.tr(key),
-                        self.tr("progress.of")
-                    )));
+                let key = if self.lsfg.progress == Some(prepare::Progress::Downloading) {
+                    "lsfg.downloading"
+                } else {
+                    "lsfg.preparing"
+                };
+                match self.lsfg.progress {
+                    // Shaders, not bytes: the same bar and wording as `widgets::busy`, counted.
+                    Some(prepare::Progress::Compiling { done, total }) if total > 0 => {
+                        ui.add(egui::ProgressBar::new(done as f32 / total as f32).text(format!(
+                            "{} · {done} {} {total}",
+                            self.tr(key),
+                            self.tr("progress.of")
+                        )));
+                    }
+                    _ => widgets::busy(ui, self.lang, self.tr(key), None, None),
                 }
-                _ => widgets::busy(ui, self.lang, self.tr(key), None, None),
             }
             if ui.button(self.tr("lsfg.cancel")).clicked() {
                 self.lsfg.cancel.store(true, Ordering::Relaxed);
@@ -190,7 +273,11 @@ impl RetoqueApp {
                 prepare::Error::Cancelled => {
                     ui.label(self.tr("lsfg.cancelled"));
                     if ui.button(self.tr("lsfg.retry")).clicked() {
-                        self.lsfg_start(false);
+                        if self.lsfg.source.is_some() {
+                            self.lsfg_start(false);
+                        } else {
+                            self.lsfg.asking_bundle = true;
+                        }
                     }
                 }
                 prepare::Error::Failed(reason) => {
@@ -215,7 +302,11 @@ impl RetoqueApp {
                         );
                     });
                     if retry {
-                        self.lsfg_start(false);
+                        if self.lsfg.source.is_some() {
+                            self.lsfg_start(false);
+                        } else {
+                            self.lsfg.asking_bundle = true;
+                        }
                     }
                 }
             }
@@ -223,6 +314,10 @@ impl RetoqueApp {
             ui.colored_label(theme::palette(ui).GOOD, self.tr("auto.ls_ready"));
         } else if self.lsfg.source.is_none() {
             ui.colored_label(theme::palette(ui).WARN, self.tr("auto.ls_missing"));
+            ui.add(egui::Label::new(self.tr("lsfg.bundle_help")).wrap());
+            if ui.button(self.tr("lsfg.bundle_download_confirm")).clicked() {
+                self.lsfg.asking_bundle = true;
+            }
         } else {
             ui.label(self.tr("lsfg.found"));
         }
@@ -238,6 +333,10 @@ impl RetoqueApp {
                 self.autotune_refresh(target);
             }
             self.lsfg_ensure_started();
+        }
+        if self.lsfg.asking_bundle {
+            let ctx = ui.ctx().clone();
+            self.lsfg_bundle_consent(&ctx);
         }
     }
     /// Asks before downloading the shader compiler; preparation starts only on "Download".
@@ -271,6 +370,44 @@ impl RetoqueApp {
                 self.lsfg_start(true);
             }
             Some(widgets::Answer::Cancel) => self.lsfg.asking = false,
+            None => {}
+        }
+    }
+    fn lsfg_bundle_consent(&mut self, ctx: &egui::Context) {
+        use retoque_data::lsfg_bundle as bundle;
+        let lang = self.lang;
+        let details = |ui: &mut egui::Ui| {
+            ui.add(egui::Label::new(RichText::new(t(lang, "lsfg.bundle_details")).small()).wrap());
+            ui.add(egui::Label::new(RichText::new(bundle::asset_url()).small().monospace()).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("SHA-256 {}", bundle::PACKAGE_SHA256))
+                        .small()
+                        .monospace(),
+                )
+                .wrap(),
+            );
+        };
+        match widgets::consent_modal(
+            ctx,
+            lang,
+            "lsfg-ready-package",
+            t(lang, "lsfg.bundle_title"),
+            &[t(lang, "lsfg.bundle_prompt")],
+            &download_label(lang, Some(bundle::PACKAGE_SIZE)),
+            t(lang, "cancel"),
+            Some(&details),
+        ) {
+            Some(widgets::Answer::Confirm) => {
+                self.lsfg.asking_bundle = false;
+                self.lsfg_bundle_start();
+            }
+            Some(widgets::Answer::Cancel) => {
+                self.lsfg.asking_bundle = false;
+                if self.lsfg.then_optimize.take().is_some() {
+                    self.tuning.sm86.error = None;
+                }
+            }
             None => {}
         }
     }
@@ -389,6 +526,33 @@ mod tests {
         }
     }
     #[test]
+    fn ready_bundle_requires_visible_consent_without_local_files() {
+        for lang in [Lang::En, Lang::Pt] {
+            let mut app = crate::app_tests::shell_tests::app();
+            app.lang = lang;
+            app.lsfg.then_optimize = Some(("/synthetic/game".into(), 0));
+            app.tuning.sm86.error = Some(AppError::info("pending"));
+            let mut harness = Harness::new_ui_state(|ui, app| app.autotune_readiness(ui), app);
+            harness.run();
+            harness
+                .get_by_role_and_label(egui::Role::Button, t(lang, "lsfg.bundle_download_confirm"))
+                .click();
+            harness.run_steps(3);
+            harness.get_by_label(t(lang, "lsfg.bundle_prompt"));
+            assert!(!harness.state().lsfg.running);
+            assert!(!harness.state().jobs.busy());
+            harness
+                .get_by_role_and_label(egui::Role::Button, t(lang, "cancel"))
+                .click();
+            harness.run_steps(3);
+            assert!(harness.query_by_label(t(lang, "lsfg.bundle_prompt")).is_none());
+            assert!(harness.state().lsfg.then_optimize.is_none());
+            assert!(harness.state().tuning.sm86.error.is_none());
+            assert!(!harness.state().lsfg.running);
+            assert!(!harness.state().jobs.busy());
+        }
+    }
+    #[test]
     fn one_click_resumes_only_for_the_same_game_after_shaders_are_ready() {
         let lang = Lang::En;
         let ready = || {
@@ -454,11 +618,49 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(message, t(lang, "optimize.lsfg_failed"));
         assert!(app.review.is_none());
-        // No Lossless Scaling folder at all: refuse up front.
+        // No local folder: wait for the ready-package confirmation, never start a download implicitly.
         let mut app = crate::app_tests::shell_tests::app();
         app.view.target = Some("/synthetic/game".into());
-        assert!(!app.lsfg_prepare_for_optimize("/synthetic/game".into()));
-        assert!(app.lsfg.then_optimize.is_none());
+        assert!(app.lsfg_prepare_for_optimize("/synthetic/game".into()));
+        assert!(app.lsfg.asking_bundle);
+        assert!(app.lsfg.then_optimize.is_some());
+        assert!(!app.jobs.busy());
+    }
+    #[test]
+    fn bundle_completion_binds_verified_source_and_stale_completion_is_inert() {
+        let downloaded = || retoque_data::lsfg_bundle::Downloaded {
+            source: "/synthetic/lsfg-package".into(),
+            cache: prepare::PreparedCache {
+                directory: "/synthetic/cache".into(),
+                dll_sha256: "hash".into(),
+            },
+        };
+        let mut app = crate::app_tests::shell_tests::app();
+        app.lsfg.running = true;
+        app.lsfg.bundle_download = true;
+        app.lsfg.request = 8;
+        app.lsfg_event(Event::BundleFinished {
+            request: 7,
+            result: Ok(downloaded()),
+        });
+        assert!(app.saved.lossless_dir.is_none());
+        assert!(!app.autotune_ready());
+        assert!(app.lsfg.running);
+
+        app.lsfg_event(Event::BundleFinished {
+            request: 8,
+            result: Ok(downloaded()),
+        });
+        assert_eq!(app.saved.lossless_dir, Some("/synthetic/lsfg-package".into()));
+        assert_eq!(app.tuning.lossless, app.saved.lossless_dir);
+        assert!(app.autotune_ready());
+        assert!(!app.lsfg.running);
+        assert!(app.review.is_none());
+        assert!(
+            app.autotune_lsfg_edits(2, &GameFacts::default())
+                .iter()
+                .any(|(section, key, value)| section == "LSFG" && key == "ShaderDir" && value == "/synthetic/cache")
+        );
     }
     #[test]
     fn cancel_and_stale_results_do_not_publish_or_enable() {

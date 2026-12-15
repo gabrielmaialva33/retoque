@@ -741,10 +741,10 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "lsfg.failed",
-        "The LSFG shaders could not be prepared. Try again; if it keeps failing, make a diagnostic file.",
-        "Não foi possível preparar os shaders do LSFG. Tente de novo; se continuar falhando, gere um arquivo de diagnóstico.",
+        "The LSFG package could not be downloaded or its shaders could not be prepared. Try again; if it keeps failing, make a diagnostic file.",
+        "Não foi possível baixar o pacote do LSFG ou preparar os shaders. Tente de novo; se continuar falhando, gere um arquivo de diagnóstico.",
     ),
-    ("lsfg.retry", "Retry preparation", "Tentar preparar novamente"),
+    ("lsfg.retry", "Try again", "Tentar novamente"),
     (
         "lsfg.download_prompt",
         "Preparing the LSFG shaders needs Microsoft's shader compiler. Retoque downloads it from Microsoft's official release into the app's data, checks it and prepares the shaders. Your game does not change.",
@@ -769,6 +769,32 @@ const TEXT: &[(&str, &str, &str)] = &[
         "lsfg.download_confirm",
         "Download the compiler…",
         "Baixar o compilador…",
+    ),
+    (
+        "lsfg.bundle_help",
+        "You can use the verified ready package instead: no local Lossless Scaling installation or shader compiler is needed.",
+        "Você pode usar o pacote pronto verificado: não precisa de instalação local do Lossless Scaling nem de compilador de shaders.",
+    ),
+    (
+        "lsfg.bundle_download_confirm",
+        "Download ready LSFG…",
+        "Baixar LSFG pronto…",
+    ),
+    (
+        "lsfg.bundle_downloading",
+        "Downloading ready LSFG…",
+        "Baixando o LSFG pronto…",
+    ),
+    ("lsfg.bundle_title", "Download ready LSFG", "Baixar o LSFG pronto"),
+    (
+        "lsfg.bundle_prompt",
+        "Retoque downloads the pinned LSFG 3.1 package with its source DLL and all 99 ready shaders into app data. No local Lossless Scaling installation or DXC is needed. Your game changes only in a later review.",
+        "O Retoque baixa o pacote fixado do LSFG 3.1 com a DLL de origem e os 99 shaders prontos nos dados do app. Não precisa de instalação local do Lossless Scaling nem de DXC. Seu jogo só muda numa revisão posterior.",
+    ),
+    (
+        "lsfg.bundle_details",
+        "Only github.com/gabrielmaialva33/retoque-components and GitHub's release asset CDN. The exact archive size/SHA-256, x64 source DLL, 99 DXIL files and both manifests are verified against compiled pins; unlisted files are refused. Lossless Scaling terms apply.",
+        "Somente github.com/gabrielmaialva33/retoque-components e o CDN de assets do GitHub. Tamanho/SHA-256 exatos do pacote, DLL x64 de origem, 99 DXIL e os dois manifests são conferidos com pins compilados; arquivos fora da lista são recusados. Valem os termos do Lossless Scaling.",
     ),
     (
         "sm86.error.0",
@@ -1016,18 +1042,18 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "optimize.lsfg_unavailable",
-        "Lossless Scaling was not found, so LSFG shaders cannot be prepared. Choose its folder in Components › Frame generation. No changes were applied.",
-        "O Lossless Scaling não foi encontrado, então os shaders do LSFG não podem ser preparados. Escolha a pasta dele em Componentes › Geração de quadros. Nenhuma alteração foi aplicada.",
+        "LSFG is not ready. Download the verified package or choose a Lossless Scaling folder in Components › Frame generation. No changes were applied.",
+        "O LSFG não está pronto. Baixe o pacote verificado ou escolha a pasta do Lossless Scaling em Componentes › Geração de quadros. Nenhuma alteração foi aplicada.",
     ),
     (
         "optimize.lsfg_preparing",
-        "Preparing the LSFG shaders first (app data only). The review opens when they are ready.",
-        "Preparando os shaders do LSFG primeiro (só nos dados do app). A revisão abre quando estiverem prontos.",
+        "Downloading or preparing the LSFG shaders first (app data only, after your confirmation). The review opens when they are ready.",
+        "Baixando ou preparando os shaders do LSFG primeiro (só nos dados do app, após sua confirmação). A revisão abre quando estiverem prontos.",
     ),
     (
         "optimize.lsfg_failed",
-        "LSFG shader preparation failed; see Components › Frame generation. No changes were applied.",
-        "A preparação dos shaders do LSFG falhou; veja Componentes › Geração de quadros. Nenhuma alteração foi aplicada.",
+        "LSFG download or shader preparation failed; see Components › Frame generation. No changes were applied.",
+        "O download do LSFG ou a preparação dos shaders falhou; veja Componentes › Geração de quadros. Nenhuma alteração foi aplicada.",
     ),
     (
         "optimize.experimental_omitted",
@@ -1113,8 +1139,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "set.lsfg_note",
-        "Experimental. Needs FSR frame generation and your own Lossless Scaling files; features that are not available cannot run.",
-        "Experimental. Precisa da geração de quadros FSR e dos seus próprios arquivos do Lossless Scaling; recursos indisponíveis não funcionam.",
+        "Experimental. Needs FSR frame generation and licensed LSFG files, local or from Retoque's verified component package; features that are not available cannot run.",
+        "Experimental. Precisa da geração de quadros FSR e de arquivos licenciados do LSFG, locais ou do pacote verificado do Retoque; recursos indisponíveis não funcionam.",
     ),
     ("mdl.version", "Version", "Versão"),
     ("mdl.dll_filter", "NR model (.dll)", "Modelo NR (.dll)"),
@@ -2567,8 +2593,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "auto.ls_help",
-        "Select a multiplier to review the changes. Your Lossless Scaling files are referenced, never copied. Restart the game after applying.",
-        "Escolha o multiplicador para revisar os ajustes. Seus arquivos do Lossless Scaling são usados no local, sem cópia. Reinicie o jogo após aplicar.",
+        "Select a multiplier to review the changes. Use your local Lossless Scaling installation or the verified ready package; files stay in app data and are never copied into the game. Restart the game after applying.",
+        "Escolha o multiplicador para revisar os ajustes. Use sua instalação do Lossless Scaling ou o pacote pronto verificado; os arquivos ficam nos dados do app e nunca são copiados para o jogo. Reinicie o jogo após aplicar.",
     ),
     ("auto.off", "Off…", "Desligado…"),
     ("auto.x2", "x2…", "x2…"),

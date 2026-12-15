@@ -431,7 +431,13 @@ pub enum Event {
 pub fn environment() -> Event {
     Event::Environment {
         gpus: gpu::detect(),
-        lossless: lsfg::find_lossless_scaling(None),
+        lossless: lsfg::find_lossless_scaling(None).or_else(|| {
+            let data = retoque_data::lsfg_prepare::data_dir().ok()?;
+            retoque_data::lsfg_bundle::installed(&data)
+                .ok()
+                .flatten()
+                .map(|bundle| bundle.source)
+        }),
         kit_cache: std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(|p| p.join("first-run-cache/sm86")))

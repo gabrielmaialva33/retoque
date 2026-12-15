@@ -332,8 +332,8 @@ pub fn all() -> &'static [Setting] {
             AUTO_BOOL,
             "LSFG (experimental)",
             "LSFG (experimental)",
-            "Needs FSR frame generation output and your own Lossless Scaling shaders. Frames LSFG cannot handle fall back to FidelityFX.",
-            "Precisa da saída de geração de quadros FSR e dos shaders do seu Lossless Scaling. Quadros que o LSFG não suporta usam o FidelityFX."
+            "Needs FSR frame generation output and licensed LSFG shaders, from a local installation or Retoque's verified component package. Frames LSFG cannot handle fall back to FidelityFX.",
+            "Precisa da saída de geração de quadros FSR e de shaders licenciados do LSFG, de uma instalação local ou do pacote verificado do Retoque. Quadros que o LSFG não suporta usam o FidelityFX."
         ),
         setting!(
             "LSFG",

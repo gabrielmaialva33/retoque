@@ -511,7 +511,7 @@ impl RetoqueApp {
                             self.tuning.sm86.pending = None;
                         }
                         "leftovers" => self.library_state.leftovers_busy = false,
-                        "lsfg-prepare" => self.lsfg.failed(message.clone()),
+                        "lsfg-prepare" | "lsfg-bundle-download" => self.lsfg.failed(message.clone()),
                         _ => {}
                     }
                     if job == "library-status" {
