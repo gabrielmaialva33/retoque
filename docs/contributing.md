@@ -57,4 +57,6 @@ material evidence paths/hashes, known coverage gaps and any decisions made witho
 personal absolute paths, credentials or raw proprietary model data in public records.
 
 A package is not qualified merely because its source tests pass. Follow [release validation](releases/VALIDATION.md)
-and keep publication a separate human decision. User-supplied NR/LSFG models stay outside distributed artifacts.
+and keep publication a separate human decision. NR models and LSFG data stay out of source, app and game-payload
+artifacts. Only the separately authorized `retoque-components` mirror may carry the pinned LSFG package, and its
+publication is also manual.

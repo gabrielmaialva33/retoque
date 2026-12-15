@@ -4,8 +4,9 @@ A self-contained module that executes Lossless Scaling's frame generation algori
 natively on D3D12 inside OptiScaler, integrated as the interpolation backend for frame generation
 or presented through Retoque's custom multi-frame generation (MFG) swapchain at x2, x3, and x4.
 
-LSFG shaders and models originate from the user's licensed Lossless Scaling installation (`lsfg-vk.dll`)
-and are not redistributed in this repository.
+LSFG shaders and models originate from a licensed Lossless Scaling installation (`lsfg-vk.dll`). They are not
+redistributed in this repository, the app or game payloads. The app can instead download a separately authorized,
+hash-pinned source-DLL/99-DXIL package from `gabrielmaialva33/retoque-components`; Lossless Scaling terms still apply.
 
 The pass structure follows lsfg-vk `v1.0.0` (MIT) and `8b0da266` (GPL-3.0-or-later); resource ids, bindings and
 constants are the user's DLL's own interface (`tools/lsfg-study/derive_ids.py`). See

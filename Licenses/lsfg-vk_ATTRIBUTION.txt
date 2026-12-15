@@ -27,8 +27,9 @@ run time and by tools/lsfg-study/derive_ids.py. Retoque's epsilon0..4 is
 lsfg-vk's delta[5..9].
 
 lsfg-vk 2.0.0 and later are CC BY-NC-ND 4.0. They are not a source for this
-code. Lossless Scaling's shaders and models are not part of Retoque and are
-never redistributed.
+code. Lossless Scaling's shaders and models are not part of Retoque's source,
+app or game payloads. A separately authorized component-mirror package may
+carry pinned copies; that distribution does not relicense them as GPL or MIT.
 
 The MIT notice of v1.0.0 is reproduced below. The GPL-3.0 text is LICENSE at
 the repository root.

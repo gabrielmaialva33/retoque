@@ -215,9 +215,25 @@ sm86 proposal. The verified confidence tier is reserved for feature-specific run
 initialization never upgrades a frame-generation proposal. UI consumers can translate the new keys through
 `retoque_data::messages::text`; existing recommendation title/why keys remain unchanged.
 
-## Automatic Lossless Scaling shader preparation
+## Ready LSFG package and automatic Lossless Scaling shader preparation
 
-The LSFG card finds the user's `lsfg-vk.dll` and prepares all 99 shaders on the heavy worker lane. It uses a bounded
+Without a local Lossless Scaling installation, the LSFG card offers the separately authorized ready package after an
+explicit download confirmation. `retoque_data::lsfg_bundle` accepts only the compiled mirror URL, exact archive size
+and SHA-256, then an allowlist of 102 members: the x64 `lsfg-vk.dll`, all 99 DXIL shaders and the cache's two JSON
+files. It also verifies the source DLL hash, PE architecture, pipeline manifest, layout and every shader hash. The
+current `lsfg-3.1-d22b2d3f` package is 1,814,561 bytes, SHA-256
+`78b3e378561d7c60e83f4a2ed29890bd068ee0bb8b43be98ce5e4c0aabce8293`. Only GitHub's release-asset CDN may
+follow the mirror redirect; cancellation is checked between download chunks and writes. There is no alternate
+upstream URL for this generated package.
+
+The source goes to `lsfg-packages/<sha256-of-dll>/`; the verified cache goes independently to
+`lsfg-cache/<sha256-of-dll>/`. Existing valid caches are reused, partial destinations are never overwritten, and a
+complete result is checked again before the UI marks LSFG ready. This is app data, never a game write. Selecting a
+multiplier still proposes `[LSFG] DllPath` and `ShaderDir` through the ordinary settings review. Package readiness
+is not GPU, image-quality or runtime qualification, and Lossless Scaling terms continue to apply.
+
+For a different or user-owned build, the LSFG card finds the user's `lsfg-vk.dll` and prepares all 99 shaders on the
+heavy worker lane. It uses a bounded
 PE resource reader, statically linked SPIRV-Cross (`spirv-cross2` 0.7.2), and dynamically loaded Microsoft DXC
 v1.8.2505.1. There is no Python, Wine, command-line compiler, or system DXC dependency. SM 6.0, `main`, `-O3`, and
 the binding-to-register-space remap match `tools/lsfg-study/convert.py`; this does not enable native FP16.
@@ -226,7 +242,7 @@ DXC libraries are looked up beside the app executable, then in the app data fold
 If missing, the UI asks before downloading the pinned official Microsoft GitHub release over HTTPS. The only
 redirect destination permitted is GitHub's release asset CDN (`release-assets.githubusercontent.com`). The download
 has a 64 MiB cap, a timeout and a compiled-in SHA-256; archive extraction only accepts the needed library and
-license filenames. The app performs no other network operation. Tests use injected fetchers and never download.
+license filenames. Local preparation performs no other network operation. Tests use injected fetchers and never download.
 
 App data is `$XDG_DATA_HOME/retoque` or `$HOME/.local/share/retoque` on Linux, `%LOCALAPPDATA%/Retoque` on Windows.
 Completed shaders live in `lsfg-cache/<sha256-of-user-dll>/0.cso` through `98.cso`. Publication uses a temporary
@@ -245,7 +261,8 @@ actual game configuration, so a prepared but unconfigured app cache does not hid
 Windows kit builds run `bash tools/app/scripts/fetch-dxc.sh <kit-directory>` to download and verify the pinned
 Windows package, stage `dxcompiler.dll` and `dxil.dll` beside the app, and include its license files. This is a
 build-time download only, not a game payload. The workstation's `build-kit.sh` invokes this helper. Never put
-Lossless Scaling DLLs, SPIR-V or generated `.cso` files into a distribution or Git.
+Lossless Scaling DLLs, SPIR-V or generated `.cso` files into Git, the app or a game payload. The separately
+authorized, pinned `retoque-components` package is the only distribution route for those files.
 
 Offline parity/diagnostic runner (all paths are supplied explicitly):
 
@@ -473,14 +490,27 @@ that it cannot load external add-ons. No ReShade binary is committed or bundled 
 ## Component mirror
 
 Third-party downloads come first from release assets of `gabrielmaialva33/retoque-components`, kept apart from
-this repository. Each mirrored file is a byte-identical copy of its upstream release file, and the app keeps every
-upstream size/SHA-256 pin: a missing or altered mirror file falls back to the upstream URL and can never install
+this repository. Ordinary mirrored files are byte-identical copies of their upstream release files, and the app keeps
+every upstream size/SHA-256 pin: a missing or altered mirror file falls back to the upstream URL and can never install
 something the upstream pin would refuse (`retoque-data/src/mirror.rs`). Releases: `dlss-<version>` (NVIDIA DLSS
 DLLs and `LICENSE.txt`), `reshade-<version>` (official installer), `sm86-<version>` (the official
-`dlssg-release-*.zip`), `dlssnr-*` (the rhi-repo NR model archives, same tag and file names) and `catalog`
-(`components.json` naming the offered sm86 release with its SHA-256, and `models.json`, a copy of
-ApolloF's catalog). `scripts/build-components-mirror.py` downloads, verifies and stages every asset; publishing is a
-separate manual `gh` step. Lossless Scaling files are never mirrored.
+`dlssg-release-*.zip`), `dlssnr-*` (the rhi-repo NR model archives, same tag and file names), `catalog`
+(`components.json` naming the offered sm86 release with its SHA-256, and `models.json`, a copy of ApolloF's catalog),
+and `lsfg-3.1-<dll-hash-prefix>` (the generated ready package described above). The LSFG package is the explicit
+exception to byte-identical upstream mirroring: its source DLL and conversion cache come from a maintainer-supplied
+licensed installation, and its own compiled archive/DLL/DXIL pins replace an upstream fallback.
+
+`scripts/build-components-mirror.py` downloads, verifies and stages the ordinary assets. LSFG is staged only by an
+explicit local invocation, with no network or publication:
+
+```bash
+python3 -I tools/app/scripts/build-components-mirror.py --out <staging-dir> --only lsfg \
+  --lsfg-source '<Lossless Scaling folder>' --lsfg-cache '<app-data>/lsfg-cache/<dll-sha256>'
+```
+
+The builder reproduces the archive deterministically and refuses any mismatch with the app's compiled pins. It writes
+`SHA256SUMS` and a `publish.sh` that the maintainer reviews; every publication, including LSFG, remains a separate
+manual `gh` step.
 
 Retoque keeps its proxy and loads `ReShade64.dll` using `[Plugins] LoadReshade=true`. Installation refuses separate
 proxy/executable directories, a remaining ReShade proxy (use the existing `keep_reshade` migration), and Special K.

@@ -53,6 +53,21 @@ The Windows GNU target statically links the MinGW GCC C++ runtime to avoid requi
 end-user machines. GCC's runtime is GPL-3.0 with the GCC Runtime Library Exception 3.1; retain the applicable
 runtime notices. See <https://www.gnu.org/licenses/gcc-exception-3.1.html>.
 
+## Ready Lossless Scaling/LSFG package (optional; not embedded in the application)
+
+After explicit confirmation, the app can download the separately authorized `lsfg-3.1-d22b2d3f` package from
+`gabrielmaialva33/retoque-components`. It contains the maintainer-supplied `lsfg-vk.dll` and the 99 DXIL shaders
+produced by the documented conversion pipeline, plus their two manifests. The package is not part of Retoque's
+source repository, GPL application archives or game payloads, and no Lossless Scaling code or data is relicensed as
+GPL, MIT or Apache. Lossless Scaling's own terms apply; publication remains a manual maintainer action requiring
+redistribution authorization.
+
+The app enforces the archive's exact size and SHA-256, the x64 DLL's content hash, the pipeline/layout manifests and
+every shader's content hash before marking the package ready. The pinned package is 1,814,561 bytes with SHA-256
+`78b3e378561d7c60e83f4a2ed29890bd068ee0bb8b43be98ce5e4c0aabce8293`; the source DLL's SHA-256 is
+`d22b2d3f77b31fb7926a08dec2a118c6e83ba6e772fe0f16476abf986c865804`. No proprietary test fixture is committed.
+Local conversion remains available for other user-supplied builds.
+
 ## Official dlssg_for_sm86 downloads (optional; not embedded in the application)
 
 The app can fetch `sdli1995/dlssg_for_sm86`'s official release archive only after confirmation, from Retoque's
