@@ -4,8 +4,8 @@ Retoque brings DLSS Neural Rendering (NR), Lossless Scaling frame generation and
 OptiScaler, with a desktop app (Windows and Linux) that finds your games and installs, updates and removes Retoque
 in each one after showing you exactly what will change.
 
-This release brings Retoque up to date with upstream OptiScaler (23 commits). The app only drops a frame-generation
-option that upstream removed.
+This release brings Retoque up to date with upstream OptiScaler (23 commits). The app can now download a ready LSFG
+package, and offers dlssg_for_sm86 0.4.3-bugfix2 for RTX 20/30 cards.
 
 ## Assets
 
@@ -20,7 +20,8 @@ option that upstream removed.
 | `Retoque-v0.3.5.zip.manifest.json` | CI's record of that zip: source commit, member hashes, host-test result |
 
 The DLLs are the ones CI built for `Retoque-v0.3.5.zip`, so every asset carries the same `OptiScaler.dll`. Nothing
-from NVIDIA, Lossless Scaling or dlssg_for_sm86 is in these files; `nvngx_dlssnr.dll` (the NR model) is never shipped.
+from NVIDIA, Lossless Scaling or dlssg_for_sm86 is in these files (the app downloads those separately, when you ask);
+`nvngx_dlssnr.dll` (the NR model) is never shipped.
 
 ## Start playing
 
@@ -38,6 +39,19 @@ Then pick a game and press **Update**. The setup is not signed: the first time, 
 **Linux.** Extract the tarball and run `retoque-app`.
 
 ## What changed
+
+### In the app
+
+- **LSFG without preparing the shaders yourself.** The LSFG card and one-click optimization offer a ready package
+  (1.8 MB: `lsfg-vk.dll` and its converted shaders) from Retoque's separate component mirror. The app shows the
+  address, size and SHA-256 and downloads only after you confirm. Lossless Scaling's own terms apply to those files.
+  Once installed, the package is used before a local Lossless Scaling folder; preparing your own copy still works. If
+  the package is later damaged, the app offers it again.
+- **dlssg_for_sm86 0.4.3-bugfix2** (RTX 20/30 frame generation) is offered, and is preferred over a cached 0.4.3.
+  Older Retoque versions refuse that version name and keep getting 0.4.3.
+- The "Combo" NGX frame-generation replacement, which upstream removed, is gone from the settings.
+
+### In games
 
 Everything below comes from upstream OptiScaler, merged with Retoque's own NR, frame-generation and Proton behavior
 kept. The
@@ -72,18 +86,12 @@ lists every commit and how it was merged.
 
 - Full strict host tier: **172/172 PASS**, no skips, on the merged source.
 - Release-commit checks: `python3 tools/check_docs.py` passed; the tooling suites passed **10/10**; app
-  `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` (Linux) and `cargo test --workspace` (**667 passed**,
-  0 failed, 6 ignored) passed.
+  `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` (Linux) and `cargo test --workspace` (**683 passed**,
+  0 failed, 7 ignored) passed. The app's code also accepted the public LSFG package and the public sm86 catalog, and
+  imported the real 0.4.3-bugfix2 archive.
 - A local Release build under Wine/MSVC passed: `OptiScaler.dll` SHA-256
   `6b84403d170f1a2dbdb45d7355f859696d7e6a4d0f20095fb8f1e4774f9df8bd`. This is a local validation binary, **not the
   shipped CI binary**.
-- CI release workflow on the tagged commit `62b63e92`: strict host tier **172/172 PASS**, Release build with
-  MSBuild 18.12.3.55912, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
-  `OptiScaler.dll` `1f23b61bc04c639f468949a8c4172386aa3f44498e2d8fdb96f1ba687ecc551d`,
-  `nvngx.dll_dlssnr.dll` forwarder `2bb4a3cb0c0a6891a59b6c896c28f670a0d83935455b802a085c3d6cbc888d35`,
-  `RetoqueWindowHost.exe` `bf7ea638faba283f6cde2bf032abd6282e3af0654130c64c8fe504d0c2f618ab`.
-- `Retoque-Setup-0.3.5.exe` read back with the setup's own code: the bundle checks, the app's validator unpacks its
-  43 files and stages them as an update to 0.3.5. `SHA256SUMS` matches the four app assets.
 - No game, GPU, Proton or native-Windows run was done for this release's new code. Host tests and a successful build do
   not prove image quality, performance or native D3D12 correctness.
 
