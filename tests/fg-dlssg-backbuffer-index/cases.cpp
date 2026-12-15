@@ -59,6 +59,8 @@ int main()
                                        "a frame token only for OptiScaler's own markers", where);
                                 expect(count("ePresentStart") == (ownMarkers && tokenOk ? 1 : 0),
                                        "ePresentStart only with OptiScaler's own token", where);
+                                expect(count("eRenderSubmitEnd") == (ownMarkers && tokenOk ? 1 : 0),
+                                       "eRenderSubmitEnd immediately before ePresentStart", where);
                                 expect((tokenResult == sl::Result::eOk) == (ownMarkers && tokenOk),
                                        "tokenResult eOk only with a token", where);
                                 expect((token != nullptr) == (ownMarkers && tokenOk), "token set only when made",
@@ -68,6 +70,13 @@ int main()
                                 if (ownMarkers)
                                     expect(!events.empty() && events.front() == "GetCurrentBackBufferIndex",
                                            "index queried before slGetNewFrameToken", where);
+                                if (ownMarkers && tokenOk)
+                                {
+                                    const auto submit = std::find(events.begin(), events.end(), "eRenderSubmitEnd");
+                                    expect(submit != events.end() && std::next(submit) != events.end() &&
+                                               *std::next(submit) == "ePresentStart",
+                                           "eRenderSubmitEnd directly precedes ePresentStart", where);
+                                }
                             }
 
     std::printf("FG DLSS-G back buffer index: %d cases, %d failures\n", cases, failures);

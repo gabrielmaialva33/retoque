@@ -8,6 +8,7 @@
 #include <concepts>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -92,6 +93,16 @@ struct StreamlineHooks
 };
 
 // Only the SDK boundary is fake: retain arguments and return a controllable driver result.
+struct Nvngx_FG
+{
+    static inline uint64_t generation = 0;
+    static inline bool switchPending = false;
+    static inline int providerLimit = std::numeric_limits<int>::max();
+    static uint64_t Generation() { return generation; }
+    static bool SwitchPending() { return switchPending; }
+    static int limitToProvider(int count) { return std::min(count, providerLimit); }
+};
+
 struct StreamlineProxy
 {
     static inline std::vector<sl::DLSSGOptions> dlssgCalls;
@@ -116,11 +127,17 @@ class DLSSG_Common
 {
     // @cache-members@
     sl::ViewportHandle _viewport { 0 };
+    uint64_t _providerState = UINT64_MAX;
+    int _streamlineMaxInterpolationCount = 3;
     int _maxInterpolationCount = 3;
     int _framesToInterpolate = 1;
+    bool _streamlineSupportsDMFG = true;
+    bool _supportsDMFG = true;
 
   public:
     bool liveCountChange = false;
+    void LimitToProvider();
+    void FollowProvider();
     int TargetCount() const;
     virtual bool SupportsLiveCountChanges() const { return liveCountChange; }
     bool SetOptions(bool gameMarkersReachStreamline);

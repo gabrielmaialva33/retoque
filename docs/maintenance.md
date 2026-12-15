@@ -75,6 +75,7 @@ Do not assume the main branch still points where another session left it; inspec
 | [2026-11-26](linux-proton/upstream-20261126.md) | Custom D3D11 providers, Vulkan/DXVK guards, FG ownership, XeLL/XeFG fixes and per-preset OptiSharpen; runtime qualification pending |
 | [2026-12-03](linux-proton/upstream-20261203.md) | FSR4 INT8 clamp, XeSS UE, HUDFix instance tracking, game quirks, DRED folded into the fork's module, FSR2 Vk device, overlay hide options, Agility version from the supplied dll, constant-rate Flip Meter; runtime qualification pending |
 | [2026-12-09](linux-proton/upstream-20261209.md) | LatencyFlex 2, hook serialization, RDR2 Vulkan FG, NGX exports/memory release, explicit FG queue ownership, Flip Meter Vulkan/presenter fixes, Vulkan DLSS-G counts/layouts and AntiLag; runtime qualification pending |
+| [2026-12-14](linux-proton/upstream-20261214.md) | Live Nvngx FG switching, reprojection, D3D-on-Vulkan present modes, ReShade unwrap, bridge/provider/Streamline fixes, OptiSharpen B50-E1, LFX2 Vulkan and option cleanup; runtime qualification pending |
 
 The archived [patch table](history/maintainer-notes-20261029.md#linux--proton-patches-this-forks-own-layer)
 preserves earlier decisions, including ports deliberately not taken. Check current source before reusing its

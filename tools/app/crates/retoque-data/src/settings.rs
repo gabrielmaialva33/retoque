@@ -78,7 +78,6 @@ impl Setting {
             ("FrameGen", _, "Nukems") => ("Nukem's replacement", "Substituto do Nukem"),
             ("FrameGen", _, "Arturs") => ("Artur's replacement", "Substituto do Artur"),
             ("FrameGen", _, "FFX") => ("FidelityFX replacement", "Substituto FidelityFX"),
-            ("FrameGen", _, "Combo") => ("Combined replacements", "Substitutos combinados"),
             ("LSFG", "Multiplier", "2") => ("2× frames", "2× quadros"),
             ("LSFG", "Multiplier", "3") => ("3× frames", "3× quadros"),
             ("LSFG", "Multiplier", "4") => ("4× frames", "4× quadros"),
@@ -321,7 +320,7 @@ pub fn all() -> &'static [Setting] {
         setting!(
             "FrameGen",
             "FGNvngxReplacement",
-            Kind::Choice(&["auto", "None", "Nukems", "Arturs", "FFX", "Combo"]),
+            Kind::Choice(&["auto", "None", "Nukems", "Arturs", "FFX"]),
             "DLSSG replacement",
             "Substituto DLSSG",
             "Only used with the NVIDIA NGX source or DLSS frame generation output. Needs the replacement's files.",

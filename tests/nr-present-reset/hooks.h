@@ -27,9 +27,14 @@ enum Boolean : char
     eTrue,
     eInvalid
 };
+struct CameraVector
+{
+    float x = 0, y = 0, z = 0;
+};
 struct Constants
 {
     Boolean reset = eInvalid;
+    CameraVector cameraPos, cameraUp, cameraRight, cameraFwd;
 };
 using FrameToken = uint32_t;
 using ViewportHandle = uint32_t;
@@ -79,8 +84,17 @@ bool o_slSetConstants_interposer_sl1(const sl1::Constants&, uint32_t, uint32_t)
 }
 struct StreamlineHooks
 {
+    static void followDlssgProviderLimit() {}
     static sl::Result hkslSetConstants(const sl::Constants&, const sl::FrameToken&, const sl::ViewportHandle&);
     static bool hkslSetConstants_sl1(const sl1::Constants&, uint32_t, uint32_t);
+};
+struct NvngxReprojection_Dx12
+{
+    static bool WantsRenderedCameras() { return false; }
+};
+struct IFGFeature
+{
+    static void PublishRenderedCamera(const float*, const float*, const float*, const float*) {}
 };
 
 namespace sl

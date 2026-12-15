@@ -240,12 +240,12 @@ for call, label in (('g_fwd.init(', 'Vulkan NGX init'), ('g_fwd.create(', 'Vulka
 gated('retoque/dlssnr/DlssNrFeature_Vk.cpp', 'NVNGXProxy::InitVulkan(', 1, GATE_NGX, set(), 'Vulkan core bring-up')
 
 # vkCreateDevice: OptiScaler's hook and the present host's, each around its call down, only with NR on.
-hooks = gated('OptiScaler/hooks/Vulkan_Hooks.cpp', 'o_vkCreateDevice(physicalDevice, &localCreateInfo', 1, GATE_DEVICE,
+hooks = gated('OptiScaler/hooks/Vulkan_Hooks.cpp', 'o_vkCreateDevice(physicalDevice, &localCreateInfo', 2, GATE_DEVICE,
               set(), 'vkCreateDevice (OptiScaler)')
 host = gated('retoque/dlssnr/DlssNr_VkPresentHost.cpp', 'o_CreateDevice(physical,', 1, GATE_DEVICE, set(),
              'vkCreateDevice (present host)')
 nr_on = 'Config::Instance()->DlssNrEnabled.value_or_default(), "vkCreateDevice'
-say(' '.join(hooks.split()).count(GATE_DEVICE + ' ' + nr_on) == 1, 'OptiScaler\'s hook gates only with [DlssNr] Enabled (NR off unchanged)')
+say(' '.join(hooks.split()).count(GATE_DEVICE + ' ' + nr_on) == 2, 'OptiScaler\'s hook gates both create calls only with [DlssNr] Enabled (NR off unchanged)')
 say(' '.join(host.split()).count(GATE_DEVICE + ' ' + nr_on) == 1, 'the present host\'s hook gates only with [DlssNr] Enabled')
 body = host[host.index('VkResult VKAPI_CALL hkCreateDevice('):]
 body = body[:body.index('\n}\n')]

@@ -17,6 +17,10 @@ template <typename... T> void testLog(T&&...) {}
 #define LOG_INFO(...) testLog(__VA_ARGS__)
 #define LOG_WARN(...) testLog(__VA_ARGS__)
 #define LOG_ERROR(...) testLog(__VA_ARGS__)
+namespace Util
+{
+template <typename T> T WithoutReShade(T value) { return value; }
+} // namespace Util
 #define BUFFER_COUNT 4
 #define SAFE_RELEASE(p)                                                                                                \
     do                                                                                                                 \

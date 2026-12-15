@@ -115,7 +115,7 @@ assert first == ('if (State::Instance().activeFgInput == FGInput::NoFG || State:
 # Wiring, read off the source; each guard is a substring the mutant below removes.
 sl = SL_HOOKS.read_text()
 load = function(sl, 'bool StreamlineHooks::hkdlssg_slOnPluginLoad(')
-options = function(sl, 'sl::Result StreamlineHooks::hkslDLSSGSetOptions(')
+options = function(sl, 'sl::Result StreamlineHooks::sendDlssgOptions(')
 menu = MENU.read_text()
 WIRING = {
     'plugin load asks the rule with the API': (load, 'StreamlineOwnFg::MakesFgSwapchainD3D12(renderApi == sl::RenderAPI::eVulkan'),

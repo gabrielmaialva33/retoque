@@ -212,47 +212,6 @@ inline void HookNgxApi(HMODULE nvngx)
     }
 }
 
-inline void UnhookApis()
-{
-    // NvApi hook stays, it is only installed when nvapi gets loaded
-    if (Original_D3D11_GetFeatureRequirements != nullptr || Original_D3D12_GetFeatureRequirements != nullptr)
-    {
-        DetourTransactionBegin();
-        DetourUpdateThread(GetCurrentThread());
-
-        if (Original_D3D11_GetFeatureRequirements != nullptr)
-            DetourDetach(&(PVOID&) Original_D3D11_GetFeatureRequirements, Hooked_Dx11_GetFeatureRequirements);
-
-        if (Original_D3D12_GetFeatureRequirements != nullptr)
-            DetourDetach(&(PVOID&) Original_D3D12_GetFeatureRequirements, Hooked_Dx12_GetFeatureRequirements);
-
-        if (Original_Vulkan_GetFeatureRequirements != nullptr)
-            DetourDetach(&(PVOID&) Original_Vulkan_GetFeatureRequirements, Hooked_Vulkan_GetFeatureRequirements);
-
-        if (Original_Vulkan_GetFeatureInstanceExtensionRequirements != nullptr)
-            DetourDetach(&(PVOID&) Original_Vulkan_GetFeatureInstanceExtensionRequirements,
-                         Hooked_Vulkan_GetFeatureInstanceExtensionRequirements);
-
-        if (Original_Vulkan_GetFeatureDeviceExtensionRequirements != nullptr)
-            DetourDetach(&(PVOID&) Original_Vulkan_GetFeatureDeviceExtensionRequirements,
-                         Hooked_Vulkan_GetFeatureDeviceExtensionRequirements);
-
-        auto detourResult = DetourTransactionCommit();
-        if (detourResult != NO_ERROR)
-        {
-            LOG_ERROR("Failed to unhook NVSDK_NGX_XXXXXX_GetFeatureRequirements: {:X}", detourResult);
-        }
-        else
-        {
-            Original_D3D11_GetFeatureRequirements = nullptr;
-            Original_D3D12_GetFeatureRequirements = nullptr;
-            Original_Vulkan_GetFeatureRequirements = nullptr;
-            Original_Vulkan_GetFeatureInstanceExtensionRequirements = nullptr;
-            Original_Vulkan_GetFeatureDeviceExtensionRequirements = nullptr;
-        }
-    }
-}
-
 #pragma endregion
 
 typedef uint32_t (*PFN_NVSDK_NGX_GetSnippetVersion)(void);
@@ -827,6 +786,9 @@ class NVNGXProxy
         return result;
     }
 
+    inline static bool _dx12WithoutReShade = false;
+    inline static bool _vulkanInited = false;
+
     inline static void LogCallback(const char* message, NVSDK_NGX_Logging_Level loggingLevel,
                                    NVSDK_NGX_Feature sourceComponent)
     {
@@ -1129,10 +1091,28 @@ class NVNGXProxy
     }
 
     // DirectX12
+    // DLSSG output's Streamline shares NGX with the game and is on the real device. NGX's descriptors don't work
+    // on ReShade's command lists then, so the game's device and command lists are unwrapped for NGX too.
+    // Stays as it was at NGX's init, the output can change later.
+    static ID3D12Device* NgxDevice(ID3D12Device* device)
+    {
+        if (!_dx12Inited)
+            _dx12WithoutReShade = State::Instance().activeFgOutput == FGOutput::DLSSG;
+
+        return _dx12WithoutReShade ? Util::WithoutReShade(device) : device;
+    }
+
+    static ID3D12GraphicsCommandList* NgxCommandList(ID3D12GraphicsCommandList* cmdList)
+    {
+        return _dx12WithoutReShade ? Util::WithoutReShade(cmdList) : cmdList;
+    }
+
     static bool InitDx12(ID3D12Device* InDevice)
     {
         if (_dx12Inited)
             return true;
+
+        InDevice = NgxDevice(InDevice);
 
         InitNVNGX();
 

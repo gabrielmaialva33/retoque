@@ -16,6 +16,7 @@ enum class API{DX11,DX12,Vulkan};
 namespace NGX_AllocTypes {constexpr uint32_t Unknown=0,NVDynamic=1,InternDynamic=2,NVPersistent=3;constexpr std::string_view AllocKey="alloc";}
 struct NVSDK_NGX_Parameter{uint32_t kind=0;virtual ~NVSDK_NGX_Parameter()=default;int Get(const char*,uint32_t* out){*out=kind;return 1;}};
 struct NVNGX_Parameters:NVSDK_NGX_Parameter{NVNGX_Parameters(API,bool){kind=2;}};
+struct Nvngx_FG { static void CaptureNativeParameters(NVSDK_NGX_Parameter*,API) {} };
 static void InitNGXParameters(NVSDK_NGX_Parameter*,API){}
 static void SetNGXParamAllocType(NVSDK_NGX_Parameter& p,uint32_t k){p.kind=k;}
 static int frees=0,gets=0;

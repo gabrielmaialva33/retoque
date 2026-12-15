@@ -43,8 +43,6 @@ enum class FGInput : uint32_t
     FSRFG30,
     XeFG,
     Synthesized, // Presented image only, for titles that call no upscaler
-
-    ForceXeLL, // Do not expose this option
 };
 
 template <> struct EnumConfig<FGInput>
@@ -52,11 +50,10 @@ template <> struct EnumConfig<FGInput>
     static constexpr auto default_value = FGInput::NoFG;
 
     static constexpr std::pair<FGInput, std::string_view> mapping[] = {
-        { FGInput::NoFG, "NoFG" },           { FGInput::Upscaler, "Upscaler" },
-        { FGInput::DLSSG, "DLSSG" },         { FGInput::NvngxFG, "NvngxFG" },
-        { FGInput::FSRFG, "FSRFG" },         { FGInput::FSRFG30, "FSRFG30" },
-        { FGInput::XeFG, "XeFG" },           { FGInput::Synthesized, "Synthesized" },
-        { FGInput::ForceXeLL, "ForceXeLL" },
+        { FGInput::NoFG, "NoFG" },   { FGInput::Upscaler, "Upscaler" },
+        { FGInput::DLSSG, "DLSSG" }, { FGInput::NvngxFG, "NvngxFG" },
+        { FGInput::FSRFG, "FSRFG" }, { FGInput::FSRFG30, "FSRFG30" },
+        { FGInput::XeFG, "XeFG" },   { FGInput::Synthesized, "Synthesized" },
     };
 };
 
@@ -90,7 +87,6 @@ enum class FGNvngxReplacement : uint32_t
     Nukems,
     Arturs,
     FFX,
-    Combo,
     Custom, // State::fgNvngxCustom folder in custom
 };
 
@@ -100,9 +96,13 @@ template <> struct EnumConfig<FGNvngxReplacement>
     static constexpr auto default_value = FGNvngxReplacement::Custom;
 
     static constexpr std::pair<FGNvngxReplacement, std::string_view> mapping[] = {
-        { FGNvngxReplacement::None, "None" },     { FGNvngxReplacement::Nukems, "Nukems" },
-        { FGNvngxReplacement::Arturs, "Arturs" }, { FGNvngxReplacement::FFX, "FFX" },
-        { FGNvngxReplacement::Combo, "Combo" },
+        { FGNvngxReplacement::None, "None" },
+        { FGNvngxReplacement::Nukems, "Nukems" },
+        { FGNvngxReplacement::Arturs, "Arturs" },
+        { FGNvngxReplacement::FFX, "FFX" },
+
+        // FFX + Enabler in older configs, only read: EnumToCode returns the first match, so "Arturs" is what gets saved
+        { FGNvngxReplacement::Arturs, "Combo" },
     };
 };
 
@@ -232,6 +232,8 @@ class State
     FGOutput activeFgOutput = FGOutput::NoFG;
     FGNvngxReplacement activeFgNvngx = FGNvngxReplacement::None;
     std::string fgNvngxCustom;
+    // The custom FG Nvngx provider the session started with, a live switch doesn't change it: with Nvngx_FG managed
+    // the one in use is Nvngx_FG::ActiveCustomName()
     std::string activeFgNvngxCustom;
     // Config::FSRFGProvider FSR FG was started with, applied after a restart
     std::string activeFsrFgProvider;
@@ -351,6 +353,9 @@ class State
     uint32_t vkPresentModeMask = 0;
     int vkGamePresentMode = -1;
     bool vkPresentModeChanged = false;
+
+    // The D3D game runs on dxvk/vkd3d-proton, its frames are presented through a Vulkan swapchain
+    bool dxgiOnVulkan = false;
 
     // XeFG Dynamic MFG with "Use target as cap": its target while it runs (0 = no cap), the FPS limit when lower
     float xefgDynamicCapFps = 0.0f;
@@ -587,20 +592,15 @@ class State
     /// <param name="dllName">Lower case dll name without `.dll` at the end. Leave blank for skipping all dll's</param>
     static void DisableChecks(UINT owner, std::string dllName = "")
     {
-        // if (_skipOwner == 0 || _skipOwner < owner)
-        //{
         _skipOwner = owner;
         _skipChecks = true;
         _skipDllName[_skipOwner] = dllName;
-        //}
     };
 
     static void EnableChecks(UINT owner)
     {
         _skipDllName.erase(_skipOwner);
 
-        // if (_skipOwner == owner)
-        //{
         if (_skipDllName.size() > 0)
         {
             // loop in reverse to get the last added owner
@@ -612,7 +612,6 @@ class State
         }
 
         _skipChecks = (_skipOwner != 0);
-        //}
     };
 
     static void DisableServeOriginal(UINT owner)

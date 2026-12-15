@@ -62,7 +62,9 @@ struct InputCollection
         static InputCollection c;
         return c;
     }
+    unsigned presentMarks = 0;
     void startCollectingForFrame(uint32_t) {}
+    void markPresentStart(uint32_t) { ++presentMarks; }
 };
 sl::RenderAPI renderApi = sl::RenderAPI::eD3D12;
 unsigned forwarded = 0, starts = 0, ends = 0;

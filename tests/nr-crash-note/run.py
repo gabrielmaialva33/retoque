@@ -139,9 +139,9 @@ require(read('retoque/dlssnr/DlssNr_Menu.cpp').count('CrashNote::') == 0, 'the p
 
 dllmain = read('OptiScaler/dllmain.cpp')
 require('#include <dlssnr/DlssNr_CrashNote.h>' in dllmain, 'dllmain.cpp includes the crash note header')
-require(re.search(r'if \(lpReserved != nullptr\)\s*break;\s*(?://[^\n]*\n\s*)*DlssNr::CrashNote::Uninstall\(\);',
-                  dllmain),
-        'the filter is given back on an unload (FreeLibrary) only: at process exit nothing is undone')
+require(re.search(r'if \(lpReserved != nullptr\)\s*\{\s*CameraGate_Dx12::OnProcessExit\(\);\s*break;\s*\}\s*'
+                  r'(?://[^\n]*\n\s*)*DlssNr::CrashNote::Uninstall\(\);', dllmain),
+        'the filter is given back on an unload (FreeLibrary) only: process exit only stores the camera-gate exit flag')
 require(dllmain.count('CrashNote::') == 1, 'dllmain only uninstalls')
 
 vcxproj = read('OptiScaler/OptiScaler.vcxproj')

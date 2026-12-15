@@ -188,9 +188,15 @@ struct State
         return state;
     }
 };
+enum class API
+{
+    Vulkan
+};
 struct Nvngx_FG
 {
-    inline static unsigned shutdownCalls = 0, shutdown1Calls = 0;
+    inline static unsigned shutdownCalls = 0, shutdown1Calls = 0, releaseRetiredCalls = 0;
+    static bool Managed() { return false; }
+    static void ReleaseRetired(API) { ++releaseRetiredCalls; }
     static NVSDK_NGX_Result VULKAN_Shutdown() { ++shutdownCalls; return NVSDK_NGX_Result_Success; }
     static NVSDK_NGX_Result VULKAN_Shutdown1(VkDevice) { ++shutdown1Calls; return NVSDK_NGX_Result_Success; }
 };

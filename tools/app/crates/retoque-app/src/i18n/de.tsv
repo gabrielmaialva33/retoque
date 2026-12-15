@@ -1048,7 +1048,6 @@ choice.synthesized_experimental	Synthetisiert (experimentell)
 choice.nukem_s_replacement	Ersatz von Nukem
 choice.artur_s_replacement	Ersatz von Artur
 choice.fidelityfx_replacement	FidelityFX-Ersatz
-choice.combined_replacements	Kombinierter Ersatz
 choice.2_frames	2× Frames
 choice.3_frames	3× Frames
 choice.4_frames	4× Frames

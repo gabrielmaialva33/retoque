@@ -30,7 +30,6 @@ save = re.search(r'ini.SetValue\("DLSSG", "OverrideInterpolationCount",.*?;', co
 unit = (HERE / "fakes.h").read_text().replace("// @optional@", optional)
 unit = unit.replace("// @read@", read).replace("// @save@", save)
 unit = unit.replace("// @serializer@", function(config, "template <typename T> std::string GetIntValue("))
-unit += function((ROOT / 'OptiScaler/framegen/nvngx/Nvngx_FG.cpp').read_text(), 'int Nvngx_FG::limitToProvider(')
 unit += function(config, "std::optional<int> Config::readInt(")
 for name in ("g_dlssgMfgGeneration", "g_dlssgMfgGetter"):
     declaration = re.search(r"static std::atomic<[^;]+ " + name + r"[^;]+;", hooks)
@@ -42,6 +41,11 @@ if "static void RefreshDlssgMfgMax(" in hooks:
     unit += function(hooks, "static void RefreshDlssgMfgMax(")
 if "static void FilterTransientReflexStatus(" in hooks:
     unit += function(hooks, "static void FilterTransientReflexStatus(")
+for name, signature in (("dlssgDynamicAllowed", "bool StreamlineHooks::dlssgDynamicAllowed("),
+                        ("sendDlssgOptions", "sl::Result StreamlineHooks::sendDlssgOptions("),
+                        ("resendDlssgOptions", "void StreamlineHooks::resendDlssgOptions("),
+                        ("followDlssgProviderLimit", "void StreamlineHooks::followDlssgProviderLimit(")):
+    unit += function(hooks, signature)
 for name in ("hkslDLSSGSetOptions", "hkslDLSSGGetState"):
     unit += function(hooks, "sl::Result StreamlineHooks::" + name + "(")
 unit += function(hooks, "void StreamlineHooks::updateDlssgOptions(")

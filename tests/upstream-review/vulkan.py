@@ -56,8 +56,9 @@ static PFN_vkDeviceWaitIdle lookup(VkDevice,const char*){return idle;}
 [[maybe_unused]] static auto o_vkGetDeviceProcAddr=&lookup;
 static void destroyed(VkDevice,const VkAllocationCallbacks*){assert(!EXPECT_STORAGE_FORGET || !DlssNr::VkStorage::Registry().known);++realDestroy;events.push_back(callbacks);}
 static auto o_vkDestroyDevice=&destroyed;
-static std::mutex _hookedDevicesMutex,_passThroughSwapchainsMutex;
+static std::mutex _hookedDevicesMutex,_passThroughSwapchainsMutex,_gameDevicesMutex,_dxgiMutex;
 static std::unordered_set<uint64_t> _hookedDevices;
+static std::unordered_map<VkDevice,int> _gameDevices,_dxgiDevices;
 static std::vector<std::pair<VkDevice,int>> _passThroughSwapchains;
 static VkDevice _lowLatency2Device=nullptr,_fifoLatestReadyDevice=nullptr,_device=nullptr;
 struct VulkanHooks {static void* LowLatencySwapchain(){return nullptr;}static void ForgetLowLatencySwapchain(void*){}static void DestroyDevice(PFN_vkDestroyDevice,VkDevice,const VkAllocationCallbacks*);};

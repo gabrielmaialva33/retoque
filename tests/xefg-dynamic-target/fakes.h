@@ -26,6 +26,7 @@ struct Config
     Option<float> FGXeFGFramerateTargetDMFG; // [XeFG] FramerateTargetDMFG, 0 = auto
     std::optional<bool> ForceVsync;          // [Framerate] ForceVsync, unset = the game's own interval
     Option<UINT> VsyncInterval;
+    Option<bool> VsyncThroughVulkan { true };
 
     static Config* Instance()
     {
@@ -39,6 +40,7 @@ struct State
     std::atomic<bool> fgPresentVsync { false };
     bool SCAllowTearing = false;
     bool realExclusiveFullscreen = false;
+    bool dxgiOnVulkan = false;
 
     static State& Instance()
     {

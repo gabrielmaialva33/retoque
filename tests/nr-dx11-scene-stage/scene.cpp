@@ -180,8 +180,7 @@ enum class DLSSGMode
 enum class FGInput
 {
     NoFG,
-    NvngxFG,
-    ForceXeLL
+    NvngxFG
 };
 enum class FGOutput
 {

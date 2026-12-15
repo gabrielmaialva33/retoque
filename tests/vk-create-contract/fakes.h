@@ -93,6 +93,8 @@ struct State
     // @creatingD3DDevice@ (the production declaration from State.h, put here by run.py)
     // @vkAntiLagSupported@ (the production declaration from State.h, put here by run.py)
     VkInstance VulkanInstance = VK_NULL_HANDLE;
+    bool vulkanHooksSkipped = false;
+    bool dxgiOnVulkan = false;
 
     static State& Instance()
     {
@@ -145,6 +147,10 @@ struct IFGFeature_Vk
 inline thread_local IFGFeature_Vk* gFakeFG = nullptr;
 static IFGFeature_Vk* CreateFGFeature() { return gFakeFG; }
 static bool IsDxgiBackedCaller(void*) { return false; }
+static bool AddCalibratedTimestamps(VkPhysicalDevice, VkDeviceCreateInfo&, std::vector<const char*>&) { return false; }
+static void TrackGameDevice(VkInstance, VkPhysicalDevice, VkDevice, const VkDeviceCreateInfo*) {}
+static std::mutex _dxgiMutex;
+static std::unordered_map<VkDevice, VkPhysicalDevice> _dxgiDevices;
 static void HookDevice(VkDevice) {}
 
 namespace Hudfix_Vk

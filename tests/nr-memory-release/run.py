@@ -163,7 +163,7 @@ assert 'load(std::memory_order_acquire)' in body(lifetime, 'bool OffReleaseDrain
 
 # 6. DLSS-G out-of-VRAM is noted where such a refusal can arrive; both results pass through unchanged.
 hooks = (ROOT / 'OptiScaler/hooks/Streamline_Hooks.cpp').read_text(encoding='utf-8-sig')
-hook_fn = body(hooks, 'sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewport,')
+hook_fn = body(hooks, 'sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,')
 assert hook_fn.count('NoteOutOfVram(DlssNr::MemoryRelease::NowMs())') == 1
 assert 'if (result == sl::Result::eWarnOutOfVRAM)' in hook_fn
 record_lambda = hook_fn[hook_fn.index('const auto recordGameRequest'):hook_fn.index('return result;')]

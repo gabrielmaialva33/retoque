@@ -129,7 +129,6 @@ class MenuCommon
   private:
     // internal values
     inline static HWND _handle = nullptr;
-    // inline static WNDPROC _oWndProc = nullptr;
     inline static bool _isVisible = false;
     inline static bool _isInited = false;
     inline static bool _isUWP = false;
@@ -244,6 +243,8 @@ class MenuCommon
     static void RenderFsrCommonSettings(RenderMenuContext& ctx);
     static void RenderFramerateSettings(RenderMenuContext& ctx);
     static void RenderVsyncSettings(RenderMenuContext& ctx);
+    static void RenderDxgiVsyncSettings(RenderMenuContext& ctx);
+    static void RenderPresentModeSettings(RenderMenuContext& ctx);
     static void RenderLowLatencySettings(RenderMenuContext& ctx);
     static void RenderActiveImageSettings(RenderMenuContext& ctx);
     static void RenderUpscaleRatioSettings(RenderMenuContext& ctx);

@@ -39,9 +39,11 @@ assert 'dlssgLastSetMode' not in rule and 'dlssgDetectedInterpolationCount' not 
 state_h = (ROOT / 'OptiScaler/State.h').read_text()
 assert 'std::atomic<bool> dlssgGameRequestsFg { false };' in state_h
 hook = (ROOT / 'OptiScaler/hooks/Streamline_Hooks.cpp').read_text()
-setter = body(hook, 'sl::Result StreamlineHooks::hkslDLSSGSetOptions(')
+entry = body(hook, 'sl::Result StreamlineHooks::hkslDLSSGSetOptions(')
+setter = body(hook, 'sl::Result StreamlineHooks::sendDlssgOptions(')
 request = setter.index('const bool gameRequestsFg = newOptions.mode != sl::DLSSGMode::eOff;')
-assert setter.index('lastDlssgOptions = newOptions;') < request < setter.index('applyMenuDlssgInterlock(newOptions')
+assert entry.index('lastDlssgOptions = newOptions;') < entry.index('return sendDlssgOptions(viewport, newOptions);')
+assert request < setter.index('applyMenuDlssgInterlock(newOptions')
 assert request < setter.index('if (state.activeFgInput != FGInput::DLSSG && state.activeFgOutput == FGOutput::DLSSG)')
 # Published only once Streamline accepted the call, and only from the one viewport that drives DLSS-G (kkyleeb21's
 # D18 0.4.1, 3f61eb29): a failed call changed nothing, and two viewports would toggle the one signal between them.
@@ -53,9 +55,11 @@ assert 'return o_slDLSSGSetOptions(' not in setter                     # every c
 assert setter.count('return recordGameRequest(o_slDLSSGSetOptions(viewport, newOptions));') == 3
 assert 'std::atomic<uint64_t> dlssgGameViewports { 0 };' in state_h
 assert '#include <hooks/Streamline_DlssgRequest.h>' in hook
-update = body(hook, 'void StreamlineHooks::updateDlssgOptions(')       # our own replay is not the game's request
-assert re.search(r'replayingDlssgOptions = true;\s*hkslDLSSGSetOptions\(lastDlssgViewport, lastDlssgOptions\);'
-                 r'\s*replayingDlssgOptions = false;', update)
+resend = body(hook, 'void StreamlineHooks::resendDlssgOptions(')       # our own replay is not the game's request
+assert re.search(r'replayingDlssgOptions = true;\s*sendDlssgOptions\(lastDlssgViewport, lastDlssgOptions\);'
+                 r'\s*replayingDlssgOptions = false;', resend)
+update = body(hook, 'void StreamlineHooks::updateDlssgOptions(')
+assert 'dlssgMenuResendPending = true;' in update and 'resendDlssgOptions();' in update
 assert 'if (on)\n        seenOn = true;' in rule                        # arms only after the game asked for DLSS-G
 assert '!MenuOverlayBase::IsVisible()' in rule                         # never for our own menu
 assert 'StreamlineDlssgRequest::MultipleViewports(State::Instance().dlssgGameViewports)' in rule  # one viewport
