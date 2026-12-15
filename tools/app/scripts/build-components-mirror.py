@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Stage the assets of Retoque's component mirror (gabrielmaialva33/retoque-components).
 
-Every file is downloaded from its upstream source and checked against the same pins the app enforces (read from
-the Rust sources, so there is one source of truth). Nothing is published: the output holds one directory per
+Ordinary files are downloaded from their upstream source and checked against the same pins the app enforces (read
+from the Rust sources, so there is one source of truth); the explicit LSFG step uses local inputs instead. Nothing
+is published: the output holds one directory per
 release tag plus `publish.sh`, which a maintainer reviews and runs by hand.
 
     python3 -I tools/app/scripts/build-components-mirror.py --out <dir> [--sm86 0.4.3] [--only dlss,reshade,sm86,models]
+    python3 -I tools/app/scripts/build-components-mirror.py --out <dir> --only lsfg --lsfg-source <Lossless Scaling folder> --lsfg-cache <verified cache folder>
 
-Lossless Scaling/LSFG files are never mirrored.
+LSFG is staged only on explicit request from a maintainer-supplied licensed installation and converted cache.
+Publication remains manual; Retoque's source repository and app/payload archives never contain these files.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import io
 import json
 import re
 import shlex
+import struct
 import sys
 import urllib.request
 import zipfile
@@ -63,6 +67,13 @@ def const(src: str, name: str) -> str:
     if not m:
         raise SystemExit(f"pin {name} not found")
     return m.group(1)
+
+
+def integer(src: str, name: str) -> int:
+    m = re.search(rf"const {name}: u64 = ([0-9_]+)", src)
+    if not m:
+        raise SystemExit(f"pin {name} not found")
+    return int(m.group(1).replace("_", ""))
 
 
 def dlss(out: Path) -> None:
@@ -140,12 +151,105 @@ def models(out: Path) -> None:
     put(out, "catalog", "models.json", raw)
 
 
+def read_input(path: Path, limit: int) -> bytes:
+    if not path.is_file() or path.is_symlink():
+        raise SystemExit(f"not a regular file: {path}")
+    with path.open("rb") as file:
+        data = file.read(limit + 1)
+    if not data or len(data) > limit:
+        raise SystemExit(f"{path}: empty or exceeds {limit} bytes")
+    return data
+
+
+def valid_x64_dll(data: bytes) -> bool:
+    if len(data) < 90 or not data.startswith(b"MZ"):
+        return False
+    pe = struct.unpack_from("<I", data, 60)[0]
+    if not 64 <= pe <= len(data) - 26 or data[pe:pe + 4] != b"PE\0\0":
+        return False
+    return (
+        struct.unpack_from("<H", data, pe + 4)[0] == 0x8664
+        and struct.unpack_from("<H", data, pe + 20)[0] >= 2
+        and struct.unpack_from("<H", data, pe + 22)[0] & 0x2000
+        and struct.unpack_from("<H", data, pe + 24)[0] == 0x20B
+    )
+
+
+def deterministic_zip(entries: dict[str, bytes]) -> bytes:
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        for name in sorted(entries):
+            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, entries[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    return output.getvalue()
+
+
+def lsfg_archive(source: Path, cache: Path, dll_hash: str, pipeline: str) -> bytes:
+    dll = read_input(source / "lsfg-vk.dll", 128 << 20)
+    if sha256(dll) != dll_hash or not valid_x64_dll(dll):
+        raise SystemExit("LSFG source DLL does not match the pinned x64 DLL")
+    manifest_raw = read_input(cache / "manifest.json", 32 << 10)
+    layout_raw = read_input(cache / "layout.json", 1 << 20)
+    manifest = json.loads(manifest_raw)
+    layout = json.loads(layout_raw)
+    if (
+        manifest.get("pipeline") != pipeline
+        or manifest.get("dll_sha256") != dll_hash
+        or not isinstance(manifest.get("shaders"), list)
+        or len(manifest["shaders"]) != 99
+        or set(layout) != {str(rid) for rid in range(99)}
+        or any(not isinstance(bindings, dict) or any(kind not in ("b", "s", "t", "u") for kind in bindings.values())
+               for bindings in layout.values())
+    ):
+        raise SystemExit("LSFG cache manifest/layout does not match the preparation pipeline")
+    entries = {
+        "cache/manifest.json": manifest_raw,
+        "cache/layout.json": layout_raw,
+        "source/lsfg-vk.dll": dll,
+    }
+    for rid, expected in enumerate(manifest["shaders"]):
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise SystemExit(f"LSFG shader {rid}: invalid manifest hash")
+        shader = read_input(cache / f"{rid}.cso", 4 << 20)
+        if len(shader) < 32 or not shader.startswith(b"DXBC") or sha256(shader) != expected:
+            raise SystemExit(f"LSFG shader {rid}: cache pin mismatch")
+        entries[f"cache/{rid}.cso"] = shader
+    if len(entries) != 102 or sum(map(len, entries.values())) > 16 << 20:
+        raise SystemExit("LSFG package has an invalid member count or unpacked size")
+    data = deterministic_zip(entries)
+    if len(data) > 16 << 20:
+        raise SystemExit("LSFG package exceeds the download cap")
+    return data
+
+
+def lsfg(out: Path, source: Path | None, cache: Path | None) -> None:
+    if source is None or cache is None:
+        raise SystemExit("--only lsfg requires --lsfg-source and --lsfg-cache")
+    src = rust("lsfg_bundle.rs")
+    tag, asset, dll_hash = const(src, "TAG"), const(src, "ASSET"), const(src, "DLL_SHA256")
+    pipeline = const(rust("lsfg_prepare/mod.rs"), "PIPELINE")
+    data = lsfg_archive(source, cache, dll_hash, pipeline)
+    pinned_size, pinned_hash = integer(src, "PACKAGE_SIZE"), const(src, "PACKAGE_SHA256")
+    if (pinned_size and pinned_size != len(data)) or (set(pinned_hash) != {"0"} and pinned_hash != sha256(data)):
+        raise SystemExit("LSFG package no longer matches the app's compiled pins")
+    if not pinned_size or set(pinned_hash) == {"0"}:
+        print(f"  new PACKAGE_SIZE: {len(data)}")
+        print(f"  new PACKAGE_SHA256: {sha256(data)}")
+    put(out, tag, asset, data)
+
+
 def publish_script(out: Path) -> None:
     lines = ["#!/usr/bin/env bash", "# Review before running. Publishes the staged mirror assets.", "set -euo pipefail",
              f"REPO={REPO}", 'cd "$(dirname "$0")"']
     for d in sorted(p for p in out.iterdir() if p.is_dir()):
         files = " ".join(shlex.quote(f"{d.name}/{f.name}") for f in sorted(d.iterdir()))
-        notes = shlex.quote(f"Byte-identical mirror of upstream files for Retoque ({d.name}). Upstream licences apply.")
+        description = (f"Ready LSFG package for Retoque ({d.name}); source DLL and DXIL pins are verified by the app. "
+                       "Lossless Scaling terms apply." if d.name.startswith("lsfg-") else
+                       f"Byte-identical mirror of upstream files for Retoque ({d.name}). Upstream licences apply.")
+        notes = shlex.quote(description)
         lines.append(f'gh release view {d.name} -R "$REPO" >/dev/null 2>&1 || '
                      f'gh release create {d.name} -R "$REPO" --title {d.name} --notes {notes}')
         lines.append(f'gh release upload {d.name} -R "$REPO" --clobber {files}')
@@ -163,10 +267,12 @@ def main() -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--sm86", help="upstream tag to mirror (default: latest)")
     ap.add_argument("--only", default="dlss,reshade,sm86,models")
+    ap.add_argument("--lsfg-source", type=Path, help="licensed Lossless Scaling folder containing lsfg-vk.dll")
+    ap.add_argument("--lsfg-cache", type=Path, help="verified cache containing 0.cso through 98.cso and both JSON files")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     steps = {"dlss": lambda: dlss(a.out), "reshade": lambda: reshade(a.out), "sm86": lambda: sm86(a.out, a.sm86),
-             "models": lambda: models(a.out)}
+             "models": lambda: models(a.out), "lsfg": lambda: lsfg(a.out, a.lsfg_source, a.lsfg_cache)}
     for part in a.only.split(","):
         print(f"[{part}]")
         steps[part.strip()]()

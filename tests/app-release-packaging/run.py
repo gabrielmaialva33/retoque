@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows app release packaging: the app archive (make_app_release.py) and the setup (make_setup.py)."""
+"""App release and component packaging: app/setup archives and the deterministic LSFG mirror package."""
 from pathlib import Path
 import sys
 import unittest
