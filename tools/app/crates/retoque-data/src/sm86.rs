@@ -17,6 +17,8 @@ pub const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 8192;
 const ASSET_PREFIX: &str = "https://github.com/sdli1995/dlssg_for_sm86/releases/download/";
+// Retoque's explicitly pinned bugfix package; other suffixes and prereleases remain unsupported.
+const BUGFIX_VERSION: &str = "0.4.3-bugfix2";
 /// The mirror's catalog naming the sm86 release Retoque offers.
 pub fn mirror_catalog_url() -> String {
     crate::mirror::asset_url(crate::mirror::CATALOG_TAG, "components.json")
@@ -35,12 +37,29 @@ fn hash_ok(hash: &str) -> bool {
 }
 fn version_ok(v: &str) -> bool {
     let v = v.strip_prefix('v').unwrap_or(v);
+    if v == BUGFIX_VERSION {
+        return true;
+    }
     let parts: Vec<_> = v.split('.').collect();
     parts.len() == 3
         && parts
             .iter()
             .all(|s| !s.is_empty() && s.len() <= 8 && s.bytes().all(|b| b.is_ascii_digit()))
         && (parts[0] != "0" || parts[1].parse::<u32>().is_ok_and(|minor| minor >= 4))
+}
+
+fn version_key(v: &str) -> (u32, u32, u32, u32) {
+    let v = v.strip_prefix('v').unwrap_or(v);
+    if v == BUGFIX_VERSION {
+        return (0, 4, 3, 2);
+    }
+    let mut parts = v.split('.').filter_map(|part| part.parse::<u32>().ok());
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        0,
+    )
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -427,11 +446,7 @@ impl Cache {
             records
                 .iter()
                 .filter(|r| r.component_id == c.id)
-                .map(|r| {
-                    let version = r.release.version.strip_prefix('v').unwrap_or(&r.release.version);
-                    let parts: Vec<u32> = version.split('.').filter_map(|n| n.parse().ok()).collect();
-                    (parts[0], parts[1], parts[2])
-                })
+                .map(|r| version_key(&r.release.version))
                 .max()
         };
         catalog.sort_by_cached_key(|c| std::cmp::Reverse(key(c)));
@@ -829,6 +844,51 @@ mod tests {
             assert!(!allowed_url(url, false), "{url}");
         }
     }
+    #[test]
+    fn bugfix2_is_a_supported_mirror_release_and_cache_upgrade() {
+        struct Catalog(Vec<u8>);
+        impl Fetcher for Catalog {
+            fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+                if url == mirror_catalog_url() {
+                    Ok(self.0.clone())
+                } else {
+                    Err(io::Error::other("no upstream fallback expected"))
+                }
+            }
+        }
+        let digest = "ab".repeat(32);
+        let mirror_json = format!(
+            r#"{{"schema":1,"sm86":{{"version":"0.4.3-bugfix2","published_at":"2026-12-06T23:53:53Z","asset":"dlssg-release-0.4.3-bugfix2-x64.zip","size":145644848,"sha256":"{digest}"}}}}"#
+        );
+        let r = latest(&Catalog(mirror_json.into_bytes())).unwrap();
+        assert_eq!(r.version, "0.4.3-bugfix2");
+        assert_eq!(
+            r.url,
+            "https://github.com/gabrielmaialva33/retoque-components/releases/download/sm86-0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip"
+        );
+        assert!(allowed_url(&r.url, false));
+
+        let t = tempfile::tempdir().unwrap();
+        let cache = Cache::open(&t.path().join("cache")).unwrap();
+        let catalog = ComponentCatalog::open(Some(&t.path().join("catalog"))).unwrap();
+        let old = archive(None);
+        let mut base = release(&old);
+        base.version = "0.4.3".into();
+        base.asset = "dlssg-release-0.4.3-x64.zip".into();
+        base.url = format!("{ASSET_PREFIX}{}/{}", base.version, base.asset);
+        let (base_component, _) = cache.import_archive(&base, &old, &catalog).unwrap();
+        let fixed = archive(Some(("dlssg_sm86/runtime/fix.dll", b"MZ bugfix2")));
+        let mut bugfix = release(&fixed);
+        bugfix.version = "0.4.3-bugfix2".into();
+        bugfix.asset = "dlssg-release-0.4.3-bugfix2-x64.zip".into();
+        bugfix.url = mirror_asset_url(&bugfix.version, &bugfix.asset);
+        let (bugfix_component, _) = cache.import_archive(&bugfix, &fixed, &catalog).unwrap();
+        let mut choices = vec![base_component, bugfix_component.clone()];
+        cache.prefer_latest(&mut choices).unwrap();
+        assert_eq!(choices[0].id, bugfix_component.id);
+        assert_eq!(choices[0].version.as_deref(), Some("0.4.3-bugfix2"));
+    }
+
     #[test]
     fn official_endpoints_only_and_no_api_redirects() {
         assert!(allowed_url(LATEST, false));
