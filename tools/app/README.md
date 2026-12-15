@@ -228,9 +228,14 @@ upstream URL for this generated package.
 
 The source goes to `lsfg-packages/<sha256-of-dll>/`; the verified cache goes independently to
 `lsfg-cache/<sha256-of-dll>/`. Existing valid caches are reused, partial destinations are never overwritten, and a
-complete result is checked again before the UI marks LSFG ready. This is app data, never a game write. Selecting a
-multiplier still proposes `[LSFG] DllPath` and `ShaderDir` through the ordinary settings review. Package readiness
-is not GPU, image-quality or runtime qualification, and Lossless Scaling terms continue to apply.
+complete result is checked again before the UI marks LSFG ready. A verified Mirror installation always takes
+precedence over saved, per-game and Steam-detected local folders. Its download consent is shell-wide, so optimization
+from the banner or command palette opens it in any tab. If the managed DLL or cache later fails verification, only
+that managed reference is cleared and the same package is offered again instead of retrying an invalid local source;
+an unrelated user-chosen local folder is preserved but is not silently selected during Mirror recovery. This is app
+data, never a game write. Selecting a multiplier still proposes `[LSFG] DllPath` and `ShaderDir` through the ordinary
+settings review. Package readiness is not GPU, image-quality or runtime qualification, and Lossless Scaling terms
+continue to apply.
 
 For a different or user-owned build, the LSFG card finds the user's `lsfg-vk.dll` and prepares all 99 shaders on the
 heavy worker lane. It uses a bounded
