@@ -13,7 +13,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 const MAX_DLL: usize = 128 * 1024 * 1024;
-const PIPELINE: &str = "lsfg-sm60-cross-0.7.2-sys-aa217ae-dxc-1.8.2505.1-v1";
+pub const PIPELINE: &str = "lsfg-sm60-cross-0.7.2-sys-aa217ae-dxc-1.8.2505.1-v1";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     MissingCompiler,
@@ -67,14 +67,14 @@ pub fn data_dir() -> Result<PathBuf> {
     path.filter(|p| p.is_absolute())
         .ok_or_else(|| Error::Failed("Application data directory is unavailable".into()))
 }
-fn check_cancel(cancel: &AtomicBool) -> Result<()> {
+pub(crate) fn check_cancel(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {
         Err(Error::Cancelled)
     } else {
         Ok(())
     }
 }
-fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>> {
+pub(crate) fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>> {
     let (file, meta) = retoque_discovery::io::open_regular_file(path).map_err(Error::Failed)?;
     if meta.len() > max as u64 {
         return Err(Error::Failed("Input exceeds size limit".into()));
@@ -89,7 +89,7 @@ fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>> {
 fn digest(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
 }
-fn verified_cache(path: &Path, hash: &str) -> bool {
+pub(crate) fn verified_cache(path: &Path, hash: &str) -> bool {
     if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
         return false;
     }

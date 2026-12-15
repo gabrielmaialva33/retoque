@@ -1,7 +1,8 @@
-//! Retoque's mirror of third-party components: byte-identical copies of upstream release files, published as
-//! release assets of one repository kept apart from Retoque's own. Every consumer keeps its upstream size and
-//! SHA-256 pin, tries the mirror first and falls back to the upstream URL, so a missing or altered mirror file
-//! never installs anything the upstream pin would refuse.
+//! Retoque's mirror of third-party components: byte-identical upstream files plus explicitly pinned generated
+//! packages, published as release assets of one repository kept apart from Retoque's own. Ordinary consumers keep
+//! their upstream size and SHA-256 pin, try the mirror first and fall back to the upstream URL, so a missing or
+//! altered mirror file never installs anything the upstream pin would refuse. The generated LSFG package instead
+//! has its own compiled pins and no upstream fallback (`lsfg_bundle`).
 use std::io;
 
 pub const REPO: &str = "gabrielmaialva33/retoque-components";

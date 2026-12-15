@@ -1,6 +1,7 @@
 //! Shared synchronous HTTPS transport; each caller supplies its own source/redirect policy.
 use std::{
     io::{self, Read},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 /// GitHub hands out each connection at a few hundred KiB/s, so a fixed deadline fails large files on an ordinary
@@ -29,12 +30,39 @@ pub(crate) fn get(
     progress: &mut dyn FnMut(u64),
     allowed: impl Fn(&str, bool) -> bool,
 ) -> io::Result<Vec<u8>> {
+    get_inner(url, limit, progress, None, allowed)
+}
+pub(crate) fn get_cancellable(
+    url: &str,
+    limit: u64,
+    progress: &mut dyn FnMut(u64),
+    cancel: &AtomicBool,
+    allowed: impl Fn(&str, bool) -> bool,
+) -> io::Result<Vec<u8>> {
+    get_inner(url, limit, progress, Some(cancel), allowed)
+}
+fn get_inner(
+    url: &str,
+    limit: u64,
+    progress: &mut dyn FnMut(u64),
+    cancel: Option<&AtomicBool>,
+    allowed: impl Fn(&str, bool) -> bool,
+) -> io::Result<Vec<u8>> {
+    let check_cancel = || {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            Err(io::Error::new(io::ErrorKind::Interrupted, "download cancelled"))
+        } else {
+            Ok(())
+        }
+    };
+    check_cancel()?;
     if !allowed(url, false) {
         return Err(invalid("unapproved download URL"));
     }
     let agent = agent(limit, "Retoque-sm86-release");
     let mut current = url.to_owned();
     for _ in 0..5 {
+        check_cancel()?;
         if !allowed(&current, current != url) {
             return Err(invalid("refused sm86 release redirect"));
         }
@@ -71,6 +99,7 @@ pub(crate) fn get(
         let mut reader = response.body_mut().as_reader();
         let mut buf = [0u8; 65536];
         loop {
+            check_cancel()?;
             let n = reader.read(&mut buf)?;
             if n == 0 {
                 break;
