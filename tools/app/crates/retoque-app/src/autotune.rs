@@ -393,6 +393,7 @@ pub struct UiState {
     pub sm86: optimize::UiState,
     pub gpus: Option<Vec<gpu::Gpu>>,
     pub detected_lossless: Option<PathBuf>,
+    pub detected_bundle: Option<PathBuf>,
     pub selected_component: Option<String>,
     pub catalog: Option<Result<Vec<components::Component>, AppError>>,
     pub installed: Option<Result<Vec<String>, AppError>>,
@@ -412,6 +413,7 @@ pub enum Event {
     Environment {
         gpus: Vec<gpu::Gpu>,
         lossless: Option<PathBuf>,
+        bundle: Option<PathBuf>,
         kit_cache: Option<PathBuf>,
     },
     Catalog(Result<Vec<components::Component>, AppError>),
@@ -429,15 +431,16 @@ pub enum Event {
     },
 }
 pub fn environment() -> Event {
+    let bundle = retoque_data::lsfg_prepare::data_dir().ok().and_then(|data| {
+        retoque_data::lsfg_bundle::installed(&data)
+            .ok()
+            .flatten()
+            .map(|bundle| bundle.source)
+    });
     Event::Environment {
         gpus: gpu::detect(),
-        lossless: lsfg::find_lossless_scaling(None).or_else(|| {
-            let data = retoque_data::lsfg_prepare::data_dir().ok()?;
-            retoque_data::lsfg_bundle::installed(&data)
-                .ok()
-                .flatten()
-                .map(|bundle| bundle.source)
-        }),
+        lossless: lsfg::find_lossless_scaling(None),
+        bundle,
         kit_cache: std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(|p| p.join("first-run-cache/sm86")))

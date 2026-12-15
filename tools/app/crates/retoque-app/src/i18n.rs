@@ -756,6 +756,11 @@ const TEXT: &[(&str, &str, &str)] = &[
         "Os shaders precisam do compilador de shaders da Microsoft, que ainda não foi baixado.",
     ),
     (
+        "lsfg.mirror_recovery",
+        "The Mirror package needs to be verified or downloaded again. Your game was not changed.",
+        "O pacote do Mirror precisa ser verificado ou baixado novamente. Seu jogo não foi alterado.",
+    ),
+    (
         "lsfg.consent_title",
         "Download the shader compiler",
         "Baixar o compilador de shaders",
@@ -2593,8 +2598,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "auto.ls_help",
-        "Select a multiplier to review the changes. Use your local Lossless Scaling installation or the verified ready package; files stay in app data and are never copied into the game. Restart the game after applying.",
-        "Escolha o multiplicador para revisar os ajustes. Use sua instalação do Lossless Scaling ou o pacote pronto verificado; os arquivos ficam nos dados do app e nunca são copiados para o jogo. Reinicie o jogo após aplicar.",
+        "Select a multiplier to review the changes. The verified Mirror package is preferred when available; a local installation is the fallback. Files stay in app data and are never copied into the game. Restart the game after applying.",
+        "Escolha o multiplicador para revisar os ajustes. O pacote verificado do Mirror tem preferência; uma instalação local é o fallback. Os arquivos ficam nos dados do app e nunca são copiados para o jogo. Reinicie o jogo após aplicar.",
     ),
     ("auto.off", "Off…", "Desligado…"),
     ("auto.x2", "x2…", "x2…"),

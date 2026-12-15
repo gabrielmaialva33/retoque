@@ -55,11 +55,13 @@ impl RetoqueApp {
             Event::Environment {
                 gpus,
                 lossless,
+                bundle,
                 kit_cache,
             } => {
                 self.tuning.sm86.kit_cache = kit_cache;
                 self.tuning.gpus = Some(gpus);
                 self.tuning.detected_lossless = lossless;
+                self.tuning.detected_bundle = bundle;
             }
             Event::Catalog(result) => self.tuning.catalog = Some(result),
             Event::Facts {

@@ -26,6 +26,10 @@ pub fn asset_url() -> String {
     crate::mirror::asset_url(TAG, ASSET)
 }
 
+pub fn source_dir(data: &Path) -> PathBuf {
+    data.join("lsfg-packages").join(DLL_SHA256)
+}
+
 fn cache_dir(data: &Path, hash: &str) -> PathBuf {
     data.join("lsfg-cache").join(hash)
 }

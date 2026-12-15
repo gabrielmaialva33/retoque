@@ -13,6 +13,7 @@ use std::sync::{
 #[derive(Default)]
 pub(crate) struct State {
     source: Option<PathBuf>,
+    mirror_recovery: bool,
     request: u64,
     running: bool,
     download_consent: bool,
@@ -65,9 +66,13 @@ pub enum Event {
 }
 impl RetoqueApp {
     fn lsfg_source(&self) -> Option<&Path> {
-        self.saved
-            .lossless_dir
+        if self.lsfg.mirror_recovery || self.lsfg.bundle_download {
+            return None;
+        }
+        self.tuning
+            .detected_bundle
             .as_deref()
+            .or(self.saved.lossless_dir.as_deref())
             .or(self.tuning.lossless.as_deref())
             .or(self.tuning.detected_lossless.as_deref())
     }
@@ -149,6 +154,7 @@ impl RetoqueApp {
         let request = self.lsfg.request;
         self.lsfg.running = true;
         self.lsfg.bundle_download = true;
+        self.lsfg.mirror_recovery = true;
         self.lsfg.downloaded = 0;
         self.lsfg.result = None;
         self.lsfg.progress = Some(prepare::Progress::Downloading);
@@ -183,10 +189,40 @@ impl RetoqueApp {
             Outcome::Lsfg(Event::BundleFinished { request, result })
         });
     }
+    fn lsfg_recover_mirror(&mut self) {
+        let Some(source) = self.lsfg.source.clone() else { return };
+        let managed = self.tuning.detected_bundle.as_deref() == Some(source.as_path())
+            || prepare::data_dir()
+                .ok()
+                .is_some_and(|data| retoque_data::lsfg_bundle::source_dir(&data) == source);
+        if !managed {
+            return;
+        }
+        self.tuning.detected_bundle = None;
+        if self.saved.lossless_dir.as_deref() == Some(source.as_path()) {
+            self.saved.lossless_dir = None;
+        }
+        if self.tuning.lossless.as_deref() == Some(source.as_path()) {
+            self.tuning.lossless = None;
+        }
+        self.lsfg.source = None;
+        self.lsfg.mirror_recovery = true;
+        self.lsfg.asking_bundle = true;
+    }
+    pub(crate) fn lsfg_worker_failed(&mut self, message: String) {
+        self.lsfg.failed(message);
+        self.lsfg_recover_mirror();
+    }
     fn lsfg_finished(&mut self, result: prepare::Result<prepare::PreparedCache>) {
         self.lsfg.running = false;
         self.lsfg.bundle_download = false;
         let failed = result.is_err();
+        if matches!(
+            &result,
+            Err(prepare::Error::Failed(_) | prepare::Error::MissingCompiler)
+        ) {
+            self.lsfg_recover_mirror();
+        }
         self.lsfg.result = Some(result);
         // Resume a one-click optimization only for the same game and facts it was started for.
         if let Some((target, generation)) = self.lsfg.then_optimize.take() {
@@ -213,7 +249,9 @@ impl RetoqueApp {
                 Ok(downloaded) => {
                     self.saved.lossless_dir = Some(downloaded.source.clone());
                     self.tuning.lossless = Some(downloaded.source.clone());
+                    self.tuning.detected_bundle = Some(downloaded.source.clone());
                     self.lsfg.source = Some(downloaded.source);
+                    self.lsfg.mirror_recovery = false;
                     self.lsfg_finished(Ok(downloaded.cache));
                 }
                 Err(error) => self.lsfg_finished(Err(error)),
@@ -259,6 +297,12 @@ impl RetoqueApp {
             }
         } else if let Some(Err(error)) = &self.lsfg.result {
             match error {
+                prepare::Error::MissingCompiler if self.lsfg.mirror_recovery => {
+                    ui.add(egui::Label::new(self.tr("lsfg.mirror_recovery")).wrap());
+                    if ui.button(self.tr("lsfg.bundle_download_confirm")).clicked() {
+                        self.lsfg.asking_bundle = true;
+                    }
+                }
                 prepare::Error::MissingCompiler => {
                     ui.label(self.tr("lsfg.found"));
                     ui.add(egui::Label::new(self.tr("lsfg.need_compiler")).wrap());
@@ -328,6 +372,7 @@ impl RetoqueApp {
         if ui.button(self.tr("auto.choose_lossless")).clicked()
             && let Some(path) = rfd::FileDialog::new().pick_folder()
         {
+            self.lsfg.mirror_recovery = false;
             self.saved.lossless_dir = Some(path);
             if let Some(target) = self.view.target.clone() {
                 self.autotune_refresh(target);
@@ -650,6 +695,103 @@ mod tests {
         assert!(!app.jobs.busy());
     }
     #[test]
+    fn installed_mirror_wins_over_every_local_source() {
+        let mut app = crate::app_tests::shell_tests::app();
+        app.saved.lossless_dir = Some("/synthetic/saved-local".into());
+        app.tuning.lossless = Some("/synthetic/game-local".into());
+        app.tuning.detected_lossless = Some("/synthetic/steam-local".into());
+        app.tuning.detected_bundle = Some("/synthetic/mirror".into());
+        assert_eq!(app.lsfg_source(), Some(Path::new("/synthetic/mirror")));
+        app.saved.lossless_dir = Some("/synthetic/other-local".into());
+        assert_eq!(app.lsfg_source(), Some(Path::new("/synthetic/mirror")));
+    }
+
+    #[test]
+    fn failed_mirror_is_cleared_and_reoffered_without_silently_using_local_files() {
+        let mirror = PathBuf::from("/synthetic/mirror");
+        let mut app = crate::app_tests::shell_tests::app();
+        app.saved.lossless_dir = Some(mirror.clone());
+        app.tuning.lossless = Some(mirror.clone());
+        app.tuning.detected_bundle = Some(mirror.clone());
+        app.tuning.detected_lossless = Some("/synthetic/local".into());
+        app.lsfg.source = Some(mirror);
+        app.lsfg.running = true;
+        app.lsfg.request = 9;
+        app.lsfg_event(Event::Finished {
+            request: 9,
+            result: Err(prepare::Error::Failed("missing managed DLL".into())),
+        });
+        assert!(app.saved.lossless_dir.is_none());
+        assert!(app.tuning.lossless.is_none());
+        assert!(app.tuning.detected_bundle.is_none());
+        assert!(app.lsfg.source.is_none());
+        assert!(app.lsfg.mirror_recovery);
+        assert!(app.lsfg.asking_bundle);
+        assert!(app.lsfg_source().is_none());
+        assert!(!app.lsfg.running);
+        assert!(!app.autotune_ready());
+        assert!(!app.jobs.busy());
+    }
+
+    #[test]
+    fn saved_mirror_is_recovered_even_when_startup_detection_already_failed() {
+        let mirror = retoque_data::lsfg_bundle::source_dir(&prepare::data_dir().unwrap());
+        let mut app = crate::app_tests::shell_tests::app();
+        app.saved.lossless_dir = Some(mirror.clone());
+        app.tuning.detected_lossless = Some("/synthetic/local".into());
+        app.lsfg.source = Some(mirror);
+        app.lsfg.running = true;
+        app.lsfg.request = 10;
+        app.lsfg_event(Event::Finished {
+            request: 10,
+            result: Err(prepare::Error::Failed("corrupt managed DLL".into())),
+        });
+        assert!(app.saved.lossless_dir.is_none());
+        assert!(app.lsfg.mirror_recovery);
+        assert!(app.lsfg.asking_bundle);
+        assert!(app.lsfg_source().is_none());
+    }
+
+    #[test]
+    fn missing_compiler_on_saved_mirror_also_recovers_the_package() {
+        let mirror = retoque_data::lsfg_bundle::source_dir(&prepare::data_dir().unwrap());
+        let mut app = crate::app_tests::shell_tests::app();
+        app.saved.lossless_dir = Some(mirror.clone());
+        app.lsfg.source = Some(mirror);
+        app.lsfg.running = true;
+        app.lsfg.request = 12;
+        app.lsfg_event(Event::Finished {
+            request: 12,
+            result: Err(prepare::Error::MissingCompiler),
+        });
+        assert!(app.saved.lossless_dir.is_none());
+        assert!(app.lsfg.mirror_recovery);
+        assert!(app.lsfg.asking_bundle);
+        assert!(app.lsfg_source().is_none());
+        app.lsfg.asking_bundle = false;
+        let mut harness = Harness::new_ui_state(|ui, app| app.autotune_readiness(ui), app);
+        harness.run();
+        harness.get_by_label(t(Lang::En, "lsfg.mirror_recovery"));
+        assert!(harness.query_by_label(t(Lang::En, "lsfg.need_compiler")).is_none());
+    }
+
+    #[test]
+    fn local_failure_does_not_start_mirror_recovery() {
+        let mut app = crate::app_tests::shell_tests::app();
+        app.saved.lossless_dir = Some("/synthetic/local".into());
+        app.lsfg.source = app.saved.lossless_dir.clone();
+        app.lsfg.running = true;
+        app.lsfg.request = 11;
+        app.lsfg_event(Event::Finished {
+            request: 11,
+            result: Err(prepare::Error::Failed("unreadable local DLL".into())),
+        });
+        assert_eq!(app.saved.lossless_dir, Some("/synthetic/local".into()));
+        assert!(!app.lsfg.mirror_recovery);
+        assert!(!app.lsfg.asking_bundle);
+    }
+
+    #[test]
     fn bundle_completion_binds_verified_source_and_stale_completion_is_inert() {
         let downloaded = || retoque_data::lsfg_bundle::Downloaded {
             source: "/synthetic/lsfg-package".into(),
@@ -676,6 +818,8 @@ mod tests {
         });
         assert_eq!(app.saved.lossless_dir, Some("/synthetic/lsfg-package".into()));
         assert_eq!(app.tuning.lossless, app.saved.lossless_dir);
+        assert_eq!(app.tuning.detected_bundle, app.saved.lossless_dir);
+        assert!(!app.lsfg.mirror_recovery);
         assert!(app.autotune_ready());
         assert!(!app.lsfg.running);
         assert!(app.review.is_none());
