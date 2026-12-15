@@ -98,6 +98,7 @@ impl RetoqueApp {
     }
     pub(crate) fn autotune_gpu(&mut self, ui: &mut egui::Ui) {
         self.sm86_dialog(ui.ctx());
+        self.lsfg_dialog(ui.ctx());
         let Some(gpus) = &self.tuning.gpus else {
             ui.add(egui::Label::new(self.tr("auto.gpu_reading")).wrap());
             return;

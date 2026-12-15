@@ -334,9 +334,10 @@ impl RetoqueApp {
             }
             self.lsfg_ensure_started();
         }
+    }
+    pub(crate) fn lsfg_dialog(&mut self, ctx: &egui::Context) {
         if self.lsfg.asking_bundle {
-            let ctx = ui.ctx().clone();
-            self.lsfg_bundle_consent(&ctx);
+            self.lsfg_bundle_consent(ctx);
         }
     }
     /// Asks before downloading the shader compiler; preparation starts only on "Download".
@@ -526,13 +527,35 @@ mod tests {
         }
     }
     #[test]
+    fn optimize_requested_bundle_consent_is_visible_outside_the_lsfg_card() {
+        for lang in [Lang::En, Lang::Pt] {
+            let mut app = crate::app_tests::shell_tests::app();
+            app.lang = lang;
+            app.view.target = Some("/synthetic/game".into());
+            assert!(app.lsfg_prepare_for_optimize("/synthetic/game".into()));
+            assert!(app.lsfg.asking_bundle);
+            let mut harness = Harness::new_ui_state(|ui, app| app.autotune_gpu(ui), app);
+            harness.run_steps(3);
+            harness.get_by_label(t(lang, "lsfg.bundle_prompt"));
+            assert!(!harness.state().lsfg.running);
+            assert!(!harness.state().jobs.busy());
+        }
+    }
+
+    #[test]
     fn ready_bundle_requires_visible_consent_without_local_files() {
         for lang in [Lang::En, Lang::Pt] {
             let mut app = crate::app_tests::shell_tests::app();
             app.lang = lang;
             app.lsfg.then_optimize = Some(("/synthetic/game".into(), 0));
             app.tuning.sm86.error = Some(AppError::info("pending"));
-            let mut harness = Harness::new_ui_state(|ui, app| app.autotune_readiness(ui), app);
+            let mut harness = Harness::new_ui_state(
+                |ui, app| {
+                    app.autotune_readiness(ui);
+                    app.lsfg_dialog(ui.ctx());
+                },
+                app,
+            );
             harness.run();
             harness
                 .get_by_role_and_label(egui::Role::Button, t(lang, "lsfg.bundle_download_confirm"))
