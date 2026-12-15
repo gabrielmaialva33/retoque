@@ -17,8 +17,6 @@ pub const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 8192;
 const ASSET_PREFIX: &str = "https://github.com/sdli1995/dlssg_for_sm86/releases/download/";
-// Retoque's explicitly pinned bugfix package; other suffixes and prereleases remain unsupported.
-const BUGFIX_VERSION: &str = "0.4.3-bugfix2";
 /// The mirror's catalog naming the sm86 release Retoque offers.
 pub fn mirror_catalog_url() -> String {
     crate::mirror::asset_url(crate::mirror::CATALOG_TAG, "components.json")
@@ -35,31 +33,32 @@ fn sha(bytes: &[u8]) -> String {
 fn hash_ok(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
-fn version_ok(v: &str) -> bool {
-    let v = v.strip_prefix('v').unwrap_or(v);
-    if v == BUGFIX_VERSION {
-        return true;
+/// `[v]MAJOR.MINOR.PATCH`, optionally followed by `-bugfix` or `-bugfixN` (upstream's re-releases of a version, e.g.
+/// 0.4.3-bugfix2). Ordered: a bugfix release is newer than the plain version and older than the next patch.
+fn version_key(v: &str) -> Option<(u32, u32, u32, u32)> {
+    fn number(s: &str, max_len: usize) -> Option<u32> {
+        (!s.is_empty() && s.len() <= max_len && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok())?
     }
-    let parts: Vec<_> = v.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|s| !s.is_empty() && s.len() <= 8 && s.bytes().all(|b| b.is_ascii_digit()))
-        && (parts[0] != "0" || parts[1].parse::<u32>().is_ok_and(|minor| minor >= 4))
+    let v = v.strip_prefix('v').unwrap_or(v);
+    let (numbers, bugfix) = match v.split_once('-') {
+        None => (v, 0),
+        Some((numbers, suffix)) => match suffix.strip_prefix("bugfix")? {
+            "" => (numbers, 1),
+            n if n.starts_with('0') => return None,
+            n => (numbers, number(n, 3)?),
+        },
+    };
+    let mut parts = numbers.split('.');
+    let key = (
+        number(parts.next()?, 8)?,
+        number(parts.next()?, 8)?,
+        number(parts.next()?, 8)?,
+        bugfix,
+    );
+    (parts.next().is_none() && (key.0 != 0 || key.1 >= 4)).then_some(key)
 }
-
-fn version_key(v: &str) -> (u32, u32, u32, u32) {
-    let v = v.strip_prefix('v').unwrap_or(v);
-    if v == BUGFIX_VERSION {
-        return (0, 4, 3, 2);
-    }
-    let mut parts = v.split('.').filter_map(|part| part.parse::<u32>().ok());
-    (
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-        0,
-    )
+fn version_ok(v: &str) -> bool {
+    version_key(v).is_some()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -166,8 +165,30 @@ fn mirror_latest(fetcher: &dyn Fetcher) -> io::Result<Release> {
     #[derive(Deserialize)]
     struct Catalog {
         schema: u32,
-        sm86: Entry,
+        sm86: serde_json::Value,
+        /// Apps up to 0.3.4 read `sm86` and refuse a `-bugfixN` version there, so such a release is offered here.
+        #[serde(default)]
+        sm86_bugfix: Option<serde_json::Value>,
     }
+    let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid mirror catalog"))?;
+    if catalog.schema != 1 {
+        return Err(invalid("invalid mirror catalog"));
+    }
+    // The newer of the two; an unusable bugfix entry leaves the plain one
+    let plain = mirror_entry(catalog.sm86);
+    match catalog.sm86_bugfix.map(mirror_entry) {
+        Some(Ok(bugfix))
+            if plain
+                .as_ref()
+                .map_or(true, |p| version_key(&bugfix.version) > version_key(&p.version)) =>
+        {
+            Ok(bugfix)
+        }
+        _ => plain,
+    }
+}
+
+fn mirror_entry(entry: serde_json::Value) -> io::Result<Release> {
     #[derive(Deserialize)]
     struct Entry {
         version: String,
@@ -176,11 +197,10 @@ fn mirror_latest(fetcher: &dyn Fetcher) -> io::Result<Release> {
         size: u64,
         sha256: String,
     }
-    let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid mirror catalog"))?;
-    if catalog.schema != 1 || !hash_ok(&catalog.sm86.sha256) {
+    let e: Entry = serde_json::from_value(entry).map_err(|_| invalid("invalid mirror catalog"))?;
+    if !hash_ok(&e.sha256) {
         return Err(invalid("invalid mirror catalog"));
     }
-    let e = catalog.sm86;
     let release = Release {
         url: mirror_asset_url(&e.version, &e.asset),
         version: e.version,
@@ -446,7 +466,7 @@ impl Cache {
             records
                 .iter()
                 .filter(|r| r.component_id == c.id)
-                .map(|r| version_key(&r.release.version))
+                .filter_map(|r| version_key(&r.release.version))
                 .max()
         };
         catalog.sort_by_cached_key(|c| std::cmp::Reverse(key(c)));
@@ -889,6 +909,110 @@ mod tests {
         assert_eq!(choices[0].version.as_deref(), Some("0.4.3-bugfix2"));
     }
 
+    #[test]
+    fn bugfix_versions_are_accepted_and_ordered() {
+        for ok in [
+            "0.4.3",
+            "v0.4.3",
+            "0.4.3-bugfix",
+            "0.4.3-bugfix2",
+            "v0.4.3-bugfix12",
+            "1.0.0",
+        ] {
+            assert!(version_ok(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "0.3.9",
+            "0.4",
+            "0.4.3.1",
+            "0.4.3-",
+            "0.4.3-beta",
+            "0.4.3-bugfix02",
+            "0.4.3-bugfix-2",
+            "0.4.3-bugfix2/..",
+            "0.4.3-bugfix1234",
+            "0.4.-bugfix2",
+            "0.4.+3",
+            "0.4.123456789",
+        ] {
+            assert!(!version_ok(bad), "{bad}");
+        }
+        let ordered = ["0.4.2", "0.4.3", "0.4.3-bugfix", "0.4.3-bugfix2", "0.4.4", "0.4.10"];
+        assert!(ordered.windows(2).all(|w| version_key(w[0]) < version_key(w[1])));
+        assert!(allowed_url(
+            "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip",
+            false
+        ));
+        assert!(allowed_url(
+            &mirror_asset_url("0.4.3-bugfix2", "dlssg-release-0.4.3-bugfix2-x64.zip"),
+            false
+        ));
+        assert!(!allowed_url(
+            &mirror_asset_url("0.4.3-bugfix2", "dlssg-release-0.4.3-x64.zip"),
+            false
+        ));
+    }
+    #[test]
+    fn mirror_bugfix_entry_is_offered_beside_the_plain_one() {
+        struct Catalog(String);
+        impl Fetcher for Catalog {
+            fn get(&self, url: &str, _: u64, _: &mut dyn FnMut(u64)) -> io::Result<Vec<u8>> {
+                if url == mirror_catalog_url() {
+                    Ok(self.0.clone().into_bytes())
+                } else {
+                    Err(io::Error::other("no upstream"))
+                }
+            }
+        }
+        let entry = |v: &str, sha: &str| {
+            format!(
+                r#"{{"version":"{v}","published_at":"2026-12-06T23:53:53Z","asset":"dlssg-release-{v}-x64.zip","size":9,"sha256":"{sha}"}}"#
+            )
+        };
+        let hash = "cd".repeat(32);
+        let offered = |plain: &str, bugfix: &str| {
+            latest(&Catalog(format!(
+                r#"{{"schema":1,"sm86":{plain},"sm86_bugfix":{bugfix}}}"#
+            )))
+            .map(|r| r.version)
+        };
+        let plain = entry("0.4.3", &hash);
+        assert_eq!(
+            offered(&plain, &entry("0.4.3-bugfix2", &hash)).unwrap(),
+            "0.4.3-bugfix2"
+        );
+        // A leftover bugfix entry never hides a newer plain release, and a bad one never takes the plain one away.
+        assert_eq!(
+            offered(&entry("0.4.4", &hash), &entry("0.4.3-bugfix2", &hash)).unwrap(),
+            "0.4.4"
+        );
+        for bad in ["null", "{}", &entry("0.4.3-bugfix2", ""), &entry("0.4.3-beta", &hash)] {
+            assert_eq!(offered(&plain, bad).unwrap(), "0.4.3", "{bad}");
+        }
+    }
+    #[test]
+    fn bugfix_release_is_cached_and_preferred() {
+        let t = tempfile::tempdir().unwrap();
+        let cache = Cache::open(&t.path().join("cache")).unwrap();
+        let catalog = ComponentCatalog::open(Some(&t.path().join("catalog"))).unwrap();
+        let import = |version: &str, bytes: &[u8]| {
+            let mut r = release(bytes);
+            r.version = version.into();
+            r.asset = format!("dlssg-release-{version}-x64.zip");
+            r.url = format!("{ASSET_PREFIX}{}/{}", r.version, r.asset);
+            cache.import_archive(&r, bytes, &catalog).unwrap().0
+        };
+        let plain = import("0.4.3", &archive(None));
+        let bugfix = import(
+            "0.4.3-bugfix2",
+            &archive(Some(("dlssg_sm86/runtime/extra.dll", b"MZ fixed"))),
+        );
+        let mut choices = vec![plain, bugfix.clone()];
+        cache.prefer_latest(&mut choices).unwrap();
+        assert_eq!(choices[0].id, bugfix.id);
+        assert_eq!(choices[0].version.as_deref(), Some("0.4.3-bugfix2"));
+    }
     #[test]
     fn official_endpoints_only_and_no_api_redirects() {
         assert!(allowed_url(LATEST, false));

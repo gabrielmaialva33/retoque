@@ -7,6 +7,7 @@ is published: the output holds one directory per
 release tag plus `publish.sh`, which a maintainer reviews and runs by hand.
 
     python3 -I tools/app/scripts/build-components-mirror.py --out <dir> [--sm86 0.4.3] [--only dlss,reshade,sm86,models]
+        [--components-json <published components.json>]
     python3 -I tools/app/scripts/build-components-mirror.py --out <dir> --only lsfg --lsfg-source <Lossless Scaling folder> --lsfg-cache <verified cache folder>
 
 LSFG is staged only on explicit request from a maintainer-supplied licensed installation and converted cache.
@@ -106,7 +107,7 @@ def reshade(out: Path) -> None:
     put(out, f"reshade-{version}", url.rsplit("/", 1)[1], data)
 
 
-def sm86(out: Path, version: str | None) -> None:
+def sm86(out: Path, version: str | None, published: Path | None) -> None:
     api = f"{SM86_API}/tags/{version}" if version else f"{SM86_API}/latest"
     rel = json.loads(fetch(api, 1 << 20))
     if rel.get("draft") or rel.get("prerelease"):
@@ -124,8 +125,15 @@ def sm86(out: Path, version: str | None) -> None:
     put(out, f"sm86-{number}", name, data)
     entry = {"version": tag, "published_at": rel["published_at"], "asset": name, "size": len(data), "sha256": digest}
     catalog = out / "catalog" / "components.json"
-    current: dict[str, object] = json.loads(catalog.read_text()) if catalog.exists() else {"schema": 1}
-    current["sm86"] = entry
+    base = catalog if catalog.exists() else published
+    current: dict[str, object] = json.loads(base.read_text()) if base else {"schema": 1}
+    if "-bugfix" in number:
+        # Apps up to 0.3.4 refuse a -bugfixN version in "sm86": it goes beside the plain release they keep getting.
+        if "sm86" not in current:
+            raise SystemExit("sm86: a bugfix release needs the published catalog (--components-json)")
+        current["sm86_bugfix"] = entry
+    else:
+        current["sm86"] = entry
     put(out, "catalog", "components.json", (json.dumps(current, indent=2) + "\n").encode())
 
 
@@ -266,13 +274,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--sm86", help="upstream tag to mirror (default: latest)")
+    ap.add_argument("--components-json", type=Path, help="published components.json to extend (bugfix releases)")
     ap.add_argument("--only", default="dlss,reshade,sm86,models")
     ap.add_argument("--lsfg-source", type=Path, help="licensed Lossless Scaling folder containing lsfg-vk.dll")
     ap.add_argument("--lsfg-cache", type=Path, help="verified cache containing 0.cso through 98.cso and both JSON files")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    steps = {"dlss": lambda: dlss(a.out), "reshade": lambda: reshade(a.out), "sm86": lambda: sm86(a.out, a.sm86),
-             "models": lambda: models(a.out), "lsfg": lambda: lsfg(a.out, a.lsfg_source, a.lsfg_cache)}
+    steps = {"dlss": lambda: dlss(a.out), "reshade": lambda: reshade(a.out),
+             "sm86": lambda: sm86(a.out, a.sm86, a.components_json), "models": lambda: models(a.out),
+             "lsfg": lambda: lsfg(a.out, a.lsfg_source, a.lsfg_cache)}
     for part in a.only.split(","):
         print(f"[{part}]")
         steps[part.strip()]()

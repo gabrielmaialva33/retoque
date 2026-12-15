@@ -279,9 +279,9 @@ cargo run -p retoque-data --example prepare_lsfg -- '<Lossless Scaling folder>' 
 
 The frame-generation card gets `sdli1995/dlssg_for_sm86` after confirmation from Retoque's component mirror (see
 [Component mirror](#component-mirror)): the version and SHA-256 pinned by the mirror's `components.json`, else the
-official GitHub release. Release 0.4.3 adds the optional `dlssg_sm86/rr` tree (ray reconstruction). The currently
-offered mirror build is `0.4.3-bugfix2`; only that explicit suffix is accepted alongside numeric upstream versions,
-and the local cache orders it after `0.4.3` without weakening the refusal of arbitrary prerelease suffixes.
+official GitHub release. Release 0.4.3 adds the optional `dlssg_sm86/rr` tree (ray reconstruction).
+Upstream's `-bugfixN` re-releases (0.4.3-bugfix2) come from the catalog's separate `sm86_bugfix` entry, because apps
+up to 0.3.4 refuse such a version in `sm86`; the newer of the two entries is offered.
 A single detected RTX 20/30 gets this offer on first run. The download runs on the worker lane (synchronous
 ureq/rustls), follows only approved HTTPS GitHub asset redirects, and is capped at 256 MiB compressed,
 1 GiB expanded and 8192 entries. GitHub's SHA-256 digest is checked when present; the first accepted hash
@@ -500,8 +500,8 @@ Third-party downloads come first from release assets of `gabrielmaialva33/retoqu
 this repository. Ordinary mirrored files are byte-identical copies of their upstream release files, and the app keeps
 every upstream size/SHA-256 pin: a missing or altered mirror file falls back to the upstream URL and can never install
 something the upstream pin would refuse (`retoque-data/src/mirror.rs`). Releases: `dlss-<version>` (NVIDIA DLSS
-DLLs and `LICENSE.txt`), `reshade-<version>` (official installer), `sm86-<version>` (official and explicitly pinned
-Retoque bugfix `dlssg-release-*.zip` archives), `dlssnr-*` (the rhi-repo NR model archives, same tag and file names),
+DLLs and `LICENSE.txt`), `reshade-<version>` (official installer), `sm86-<version>` (the official
+`dlssg-release-*.zip`, upstream's `-bugfixN` re-releases included), `dlssnr-*` (the rhi-repo NR model archives, same tag and file names),
 `catalog`
 (`components.json` naming the offered sm86 release with its SHA-256, and `models.json`, a copy of ApolloF's catalog),
 and `lsfg-3.1-<dll-hash-prefix>` (the generated ready package described above). The LSFG package is the explicit
