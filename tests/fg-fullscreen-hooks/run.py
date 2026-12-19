@@ -26,7 +26,8 @@ for hook, name in (("hkResizeBuffers(", "CoverAfterResizeBuffers"), ("hkResizeBu
     body = source.index("HRESULT FGHooks::" + hook)
     block = between("    // Window is fixed on next present", "    return result;\n}", body)
     parts.append("void FGHooks::" + name + "(HRESULT result)\n{\n" + block + "}\n")
-pending = between("    if (_borderlessPending)", "    auto& state = State::Instance();", source.index("HRESULT FGHooks::FGPresent("))
+# The pending block follows the foreign-present early return and ends before the ordinary FG configuration.
+pending = between("    if (_borderlessPending)", "    auto config = Config::Instance();", source.index("HRESULT FGHooks::FGPresent("))
 parts.append("void FGHooks::PresentPending() {\n" + pending + "}\n")
 unit = (HERE / "fakes.h").read_text() + "\n".join(parts) + (HERE / "cases.cpp").read_text()
 with tempfile.TemporaryDirectory(prefix="retoque-fg-fullscreen-hooks-") as folder:

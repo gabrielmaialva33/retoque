@@ -19,6 +19,7 @@
 
 #include <misc/IdentifyGpu.h>
 #include <hooks/Reflex_Hooks.h>
+#include <hooks/FgForeignPresentPolicy.h>
 #include <low_latency/input/input_common.h>
 #include <low_latency/low_latency_tech/ll_latencyflex2.h>
 #include <menu/menu_overlay_dx.h>
@@ -1763,6 +1764,46 @@ HRESULT FGHooks::hkFGPresent1(IDXGISwapChain1* This, UINT SyncInterval, UINT Fla
 HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
                            const DXGI_PRESENT_PARAMETERS* pPresentParameters)
 {
+    auto& state = State::Instance();
+
+    // An old XeFG swapchain shares this hook. Its presents are not new FG frames; compare COM identity so the
+    // registered object still counts when it presents through another interface pointer.
+    const bool xefgOutput = state.activeFgOutput == FGOutput::XeFG;
+    bool registeredSwapchain = true;
+    if (xefgOutput && !state.isShuttingDown)
+    {
+        static thread_local FgForeignPresentPolicy::AliasCache aliasCache;
+        bool newAlias = false;
+        registeredSwapchain = FgForeignPresentPolicy::SameObject(
+            This, state.currentFGSwapchain, aliasCache,
+            [](const void* swapchain) -> const void*
+            {
+                IUnknown* identity = nullptr;
+                if (FAILED(((IUnknown*) swapchain)->QueryInterface(IID_PPV_ARGS(&identity))) || identity == nullptr)
+                    return nullptr;
+                identity->Release();
+                return identity;
+            },
+            &newAlias);
+
+        if (newAlias)
+            LOG_INFO("Registered XeFG swapchain presents through another interface pointer: {:X} (registered {:X})",
+                     (size_t) This, (size_t) state.currentFGSwapchain);
+    }
+
+    if (FgForeignPresentPolicy::PassThrough(state.isShuttingDown, xefgOutput, registeredSwapchain))
+    {
+        if (!state.isShuttingDown)
+            LOG_DEBUG("Present of a swapchain other than the registered XeFG one ({:X}, registered {:X}); passing it "
+                      "through",
+                      (size_t) This, (size_t) state.currentFGSwapchain);
+
+        if (pPresentParameters == nullptr)
+            return o_FGSCPresent(This, SyncInterval, Flags);
+        else
+            return o_FGSCPresent1((IDXGISwapChain1*) This, SyncInterval, Flags, pPresentParameters);
+    }
+
     _lastPresentFlags = Flags;
 
     if (_borderlessPending)
@@ -1775,17 +1816,7 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
             RestoreWindow(0, 0);
     }
 
-    auto& state = State::Instance();
     auto config = Config::Instance();
-
-    if (state.isShuttingDown)
-    {
-        if (pPresentParameters == nullptr)
-            return o_FGSCPresent(This, SyncInterval, Flags);
-        else
-            return o_FGSCPresent1((IDXGISwapChain1*) This, SyncInterval, Flags, pPresentParameters);
-    }
-
     auto willPresent = (Flags & DXGI_PRESENT_TEST) == 0;
 
     if (willPresent)

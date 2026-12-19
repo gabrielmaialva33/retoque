@@ -549,6 +549,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="hooks\Ntdll_Hooks.h" />
     <ClInclude Include="hooks\Streamline_Hooks.h" />
     <ClInclude Include="..\retoque\hooks\Streamline_LogRepeat.h" />
+    <ClInclude Include="..\retoque\hooks\FgForeignPresentPolicy.h" />
     <ClInclude Include="..\retoque\resource_tracking\ResourceReferenceIndex.h" />
     <ClInclude Include="..\retoque\hooks\Streamline_DlssgRequest.h" />
     <ClInclude Include="..\retoque\hooks\Streamline_OwnFgSwapchain.h" />
