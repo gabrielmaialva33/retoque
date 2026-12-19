@@ -11,6 +11,10 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def main():
+    # App CI has just built the integration-test CLI. A separate -p build would
+    # resolve a smaller feature set and recompile it and its native dependencies.
+    if directory := os.environ.get('RETOQUE_TEST_APP_BIN_DIR'):
+        return contracts(str(Path(directory).resolve() / 'retoque'))
     if not shutil.which('cargo'):
         print('SKIP: cargo is not on PATH; app-install-parity needs the Rust toolchain')
         return 0
@@ -36,6 +40,10 @@ def main():
     if build.returncode or not executable:
         print('FAIL: could not build the retoque CLI')
         return 1
+    return contracts(executable)
+
+
+def contracts(executable):
     result = subprocess.call([sys.executable, str(REPO / 'tests/deploy-safety/run.py'), '--impl', executable], cwd=REPO)
     if result:
         return result

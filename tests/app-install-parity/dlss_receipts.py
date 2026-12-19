@@ -7,13 +7,17 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 
 def run(_executable):
+    if directory := os.environ.get('RETOQUE_TEST_APP_BIN_DIR'):
+        fixture = [Path(directory).resolve() / 'examples/dlss_fixture']
+    else:
+        fixture = ['cargo', 'run', '--quiet', '-p', 'retoque-core', '--example', 'dlss_fixture', '-j', '4', '--']
     for impl in ['bash', 'powershell']:
         if impl == 'powershell' and not shutil.which('pwsh'):
             print('SKIP: DLSS root PowerShell parity needs pwsh')
             continue
         with tempfile.TemporaryDirectory(prefix='dlss-root-') as temp:
             root = Path(temp)
-            subprocess.run(['cargo', 'run', '--quiet', '-p', 'retoque-core', '--example', 'dlss_fixture', '-j', '4', '--', str(root)], cwd=REPO / 'tools/app', check=True)
+            subprocess.run([*fixture, str(root)], cwd=REPO / 'tools/app', check=True)
             game = root / 'game'
             dll = game / 'Engine/Plugins/Nvidia/DLSS/Binaries/ThirdParty/Win64/nvngx_dlss.dll'
             assert dll.read_bytes() == b'synthetic updated DLSS'

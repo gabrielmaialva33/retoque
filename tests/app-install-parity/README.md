@@ -23,6 +23,9 @@ Cargo compilation uses four jobs and a memory-capped systemd scope when the host
 missing prints an explicit `SKIP`; build and parity failures exit nonzero. This tests Linux file/process semantics,
 not Windows module enumeration or exclusive opens, native Windows operation, or game/GPU compatibility.
 
+Only the app CI job sets `RETOQUE_TEST_APP_BIN_DIR` after a successful workspace test to reuse its `retoque`
+and `examples/dlss_fixture` binaries. Leave it unset for standalone and release runs so Cargo builds from source.
+
 ```bash
 python3 tests/app-install-parity/run.py
 python3 tests/deploy-safety/run.py --impl /path/to/retoque
