@@ -1098,6 +1098,15 @@ game for DLSS-G input with Streamline 2 or newer, and otherwise defaults to off.
 `ForceDMFG` does not force other FG outputs on. `[DLSSG] OverrideForceDMFG`, which affects
 the game's native DLSS-G mode, is a separate setting and is unchanged.
 
+### Experimental game DLSS-G on Ampere (Retoque)
+
+`[DLSSG] BelowAdaUnlock=auto` defaults to false. On RTX 30 (sm_86, not GA100) with real HAGS,
+`true` requests the game's D3D12 Streamline path (`FGInput=nofg`, `FGOutput=nofg`), not a replacement.
+It takes precedence over the Ada patch path. Only [exact provider files](docs/dlssnr/design/mfg-rtx20-30.md)
+are eligible for in-memory changes. `OverrideInterpolationCount` remains separate. Not validated on Ampere;
+crashes or device removal are possible. Never use online, with anti-cheat or with other unlockers.
+Set false or remove the key and restart to revert. Every change requires restart.
+
 ### DLSS-G process preset (Retoque)
 
 `[DLSSG] AdaMfgPreset=auto` leaves the driver response unchanged. With `AdaMfgUnlock=true`,

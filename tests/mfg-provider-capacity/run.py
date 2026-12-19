@@ -52,7 +52,8 @@ unit += function(hooks, "void StreamlineHooks::updateDlssgOptions(")
 unit += (HERE / "cases.cpp").read_text()
 cases = ("setter-preference", "getter-preference", "setter-refresh", "getter-refresh", "downgrade",
          "query-failure", "old-structs", "menu-transitions", "stable-queries", "setter-rebind", "game-get-free", "patch-during-probe", "auto-off",
-         "pause-request-failed", "pause-request-viewports", "pause-request-replay", "own-fg-replaces")
+         "pause-request-failed", "pause-request-viewports", "pause-request-replay", "own-fg-replaces",
+         "ampere-create-refused", "ampere-options-refused")
 if "static void FilterTransientReflexStatus(" in hooks:
     cases += ("reflex-status-hidden", "reflex-status-old-struct", "reflex-status-fg-off", "reflex-status-option-off")
 with tempfile.TemporaryDirectory(prefix="retoque-mfg-capacity-") as folder:

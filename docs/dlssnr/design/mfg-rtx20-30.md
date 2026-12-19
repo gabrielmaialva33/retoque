@@ -1,6 +1,43 @@
 # DLSS-G and MFG on RTX 20 and RTX 30: what stands in the way, and what to do about it
 
-Status: design for review, 2026-10-14. Nothing here is built and nothing has run in a game. The offline part of step 0
+## Ampere implementation, 2026-12-19
+
+Option (a) is implemented for field testing, **not qualified in game**. `[DLSSG] BelowAdaUnlock=auto`
+is off. The constructor snapshots the key; false or removing the line and restarting backs out.
+Use the game's D3D12 Streamline 2 route, no replacement or other loader, real HAGS on.
+Never use online or with anti-cheat. No NVIDIA file is included or modified on disk.
+Owner action before shipping: read the applicable NVIDIA RTX SDK and GeForce software licences and
+review the relevant clauses. No legal determination is made here.
+
+Read-only PE census and planning against the two files, not a driver or game test:
+
+| Version | SHA-256 prefix | Timestamp / image | Advertise / validate / minimum export RVAs | Containers / frame / bare sm_86 | Sites |
+|---|---|---|---|---|---|
+| 310.9.16.0 | `8d59d49b3641` | `6ab69977` / `744000` | `16952` / `36395` / `13fb0` | 71 / **32** / 39 | 131 |
+| 310.9.1.0 | `ff6e90eb78b8` | `6a986031` / `737000` | `16862` / `35e4f` / `13eb0` | 70 / **31** / 39 | 127 |
+
+The original 31-container estimate does **not** cover 310.9.16. The foreign `cadee1aa6db3` file
+has the same PE stamps as the target; [the table](../../../retoque/framegen/dlssg/MfgAmpere.h)
+requires the full file digest as well. The probe now names matching rows. The unlock additionally
+rejects a foreign loader, driver/model-store path, different selected file, wrong export, changed
+code or unexpected frame layout. Each edited LZ4 block must decode to the original text with just
+the directive changed. The network images are untouched. Only a complete transaction, with the
+export last, enables the independent wrapper patches. An unknown build gets no patches.
+
+The startup gate requires raw NVAPI `0x170`, nonzero implementation and game-owned FG. Only the
+matching LUID's Streamline architecture is temporarily changed in the game's `sl.dlss_g` load;
+not NVAPI, SR, HAGS or the other adapters. A committed mapping or, before mapping, an exact hash
+of the discovered game file permits this answer. Discovery cannot predict NGX substitution.
+After admission, preparation failure or a refusal seen through the plugin, options or D3D12
+feature-11 hooks latches off until restart. The next constants/state opportunity replays off if
+options were already sent; subsequent requests cannot turn FG back on. A refusal internal to a
+plugin that bypasses all these hooks is not observable. No in-game claim about retry suppression,
+plugin admission, network selection, image, pacing, resource use or stability follows from the
+[host contracts](../../../tests/mfg-ampere/README.md). The October 4090 result below is a different build.
+
+## Original investigation
+
+Original status: design for review, 2026-10-14. The offline part of step 0
 is done (the provider inventory below); the in-game part, a log-only probe on Rafael's RTX 3060, is the first slice
 proposed. Written against `508d4d2d` on `feat/neurotic-parity`; line numbers are into that tree. NeuRotic line numbers
 are into its clone at `7132a103`, read, not built and not run; nothing is copied. `dlssg_for_sm86` (sdli1995, GPL-3) was
@@ -719,6 +756,12 @@ field is his real value. Remove `dlssg_for_sm86` from the test game first, or th
 provider described is that project's bundle, not the game's. The test plan below has the steps.
 
 ## Test plan with Rafael's RTX 3060 (native Windows)
+
+December update: use the key **off** on the same feature build for step 0. For the game's
+310.9.16.0 expect `row=310.9.16`, `frame 0/32` and, only in step 3, `kernels=ok(32)`.
+The table's 31 applies to 310.9.1.0. Prefer Mortal Shell II offline; confirm the actual mapped
+digest first. Stop on substitutions, missing hooks or unexpected failures. Step 2 remains a
+separate admission-only scratch build, not a mode of the feature DLL.
 
 **Before anything:** remove `dlssg_for_sm86` from the test game, using the `ROLLBACK.md` our kit's `install.ps1` wrote
 (it redirects every `nvngx_dlssg.dll` load to its bundle and answers the architecture itself; with it present, our log

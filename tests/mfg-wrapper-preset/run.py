@@ -80,11 +80,19 @@ def function(text, anchor):
     return text[start:end]
 optional = header[header.index('enum HasDefaultValue'):header.index('constexpr inline int UnboundKey')]
 declaration = re.search(r'CustomOptional<std::string> FGDLSSGAdaMfgPreset[^;]*;', header).group()
+declaration += re.search(r'CustomOptional<bool> FGDLSSGBelowAdaUnlock[^;]*;', header).group()
+declaration += function(header, 'bool BelowAdaUnlockAtStart() const')
 reads = config[config.index('            FGDLSSGAdaMfgPreset.set_from_config('):
                config.index('            FGDLSSGAdaBlackwellKernels.set_from_config(')]
+reads += re.search(r'FGDLSSGBelowAdaUnlock.set_from_config\([^;]+;', config).group()
 save = re.search(r'ini.SetValue\("DLSSG", "AdaMfgPreset",.*?;', config, re.S).group()
+save += re.search(r'ini.SetValue\("DLSSG", "BelowAdaUnlock",.*?;', config, re.S).group()
+startup = re.search(r'_belowAdaUnlockAtStart = [^;]+;', function(config, 'Config::Config()')).group()
+assert 'BelowAdaUnlock=auto' in (repo / 'OptiScaler.ini').read_text().split('[DLSSG]')[1].split('\n[')[0]
 harness = (root / 'config.cpp').read_text()
 for marker, text in (('OPTIONAL', optional), ('DECLARATION', declaration), ('READ', reads), ('SAVE', save),
+                     ('STARTUP', startup), ('BOOL', function(config, 'std::string GetBoolValue(')),
+                     ('READBOOL', function(config, 'std::optional<bool> Config::readBool(')),
                      ('READSTRING', function(config, 'std::optional<std::string> Config::readString('))):
     harness = harness.replace('// @@' + marker + '@@', text)
 with tempfile.TemporaryDirectory(prefix='mfg-preset-config-') as tmp:

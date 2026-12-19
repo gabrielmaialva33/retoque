@@ -703,6 +703,14 @@ tier = "host"
 timeout = 300
 summary = "Synthesized FG's policy (fast-motion response on incoherent motion and its cap, low-fps floor, duplicate-present advice, the HUD keys), its motion statistics, and the NR/FG motion handoff, from the production headers; the HUD mask's thresholds held equal to DLSS-NR's; the UI layer's own mask on the CPU over fixtures (a HUD over a pan taken whole; a swaying silhouette, a moving patch, rain and an edge along the motion not)."
 
+[mfg-ampere]
+path = "mfg-ampere"
+domain = "fg"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 300
+summary = "Ampere-only DLSS-G: exact provider lookup, synthetic compressed PTX and full-module plan, injected rollback at every write, scoped admission and terminal refusal. No DLL or GPU."
+
 [mfg-pattern]
 path = "mfg-pattern"
 domain = "fg"

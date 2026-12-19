@@ -14,6 +14,7 @@
 #include <utility>
 #include <string>
 #include <hooks/Streamline_DlssgRequest.h>
+#include <framegen/dlssg/MfgAmpere.h>
 // [DLSSG] HideTransientReflexStatus: the getter filters the status through the real rule.
 #include <hooks/Streamline_DlssgTransientStatus.h>
 #include <chrono>
@@ -145,6 +146,10 @@ struct Provider
 };
 struct MfgUnlock
 {
+    static inline MfgAmpere::Session ampere;
+    static bool BelowAdaHeld() { return ampere.HoldOff(); }
+    static bool TakeBelowAdaResend() { return ampere.TakeResend(); }
+    static void RefuseBelowAda(const char*, uint32_t) { ampere.Refuse(); }
     static inline uint64_t generation = 0, tries = 0;
     static inline bool patchOnTry = false;
     static uint64_t ProviderGeneration() { return generation; }

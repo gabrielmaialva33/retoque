@@ -184,6 +184,24 @@ int main(int argc, char** argv)
         set();
         require(Provider::sent.mode == sl::DLSSGMode::eOff, "explicit off overridden");
     }
+    else if (name == "ampere-create-refused" || name == "ampere-options-refused")
+    {
+        MfgUnlock::ampere.Finish(true);
+        options.flags = sl::DLSSGFlags::eRetainResourcesWhenOff;
+        if (name == "ampere-options-refused")
+            Provider::setResult = sl::Result::eErrorInvalidParameter;
+        require(set() == Provider::setResult && Provider::sent.mode == sl::DLSSGMode::eOn, "first request changed");
+        Provider::setResult = sl::Result::eOk;
+        if (name == "ampere-create-refused")
+            MfgUnlock::RefuseBelowAda("CreateFeature(11)", 1);
+        StreamlineHooks::followDlssgProviderLimit();
+        require(Provider::sent.mode == sl::DLSSGMode::eOff, "refusal did not replay off");
+        require(std::to_underlying(Provider::sent.flags) == 0, "resources retained after refusal");
+        options.mode = sl::DLSSGMode::eAuto;
+        cfg->FGDLSSGOverrideForceDMFG = true;
+        set();
+        require(Provider::sent.mode == sl::DLSSGMode::eOff, "auto/dynamic defeated refusal");
+    }
     else if (name == "own-fg-replaces")
     {
         // OptiScaler makes the FG swapchain (OptiFG + XeFG), so the game's DLSS-G hooks were cleared at plugin load

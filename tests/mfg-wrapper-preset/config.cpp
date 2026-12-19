@@ -11,10 +11,18 @@
 #include <SimpleIni.h>
 #include "DlssgPresetPolicy.h"
 // @@OPTIONAL@@
+// @@BOOL@@
 class Config
 {
   public:
     // @@DECLARATION@@
+    bool _belowAdaUnlockAtStart = false;
+    std::optional<bool> readBool(std::string section, std::string key);
+    void Start()
+    {
+        Read();
+        // @@STARTUP@@
+    }
     CSimpleIniA ini;
     std::vector<std::string> _log;
     static Config* current;
@@ -30,8 +38,31 @@ class Config
 };
 Config* Config::current = nullptr;
 // @@READSTRING@@
+// @@READBOOL@@
 int main()
 {
+    for (const char* value : { "auto", "junk", "true", "false" })
+    {
+        Config config;
+        config.ini.SetValue("DLSSG", "BelowAdaUnlock", value);
+        config.Start();
+        const bool enabled = std::string(value) == "true";
+        assert(config.BelowAdaUnlockAtStart() == enabled);
+        config.Save();
+        std::string text;
+        config.ini.Save(text);
+        Config restored;
+        restored.ini.LoadData(text);
+        restored.Start();
+        assert(restored.BelowAdaUnlockAtStart() == enabled);
+        // CustomOptional serializes an explicit default (false) as auto.
+        assert(std::string(restored.ini.GetValue("DLSSG", "BelowAdaUnlock")) == (enabled ? "true" : "auto"));
+        config.FGDLSSGBelowAdaUnlock.reset();
+        config.ini.SetValue("DLSSG", "BelowAdaUnlock", enabled ? "false" : "true");
+        config.Read();
+        assert(config.FGDLSSGBelowAdaUnlock.value_or_default() != enabled);
+        assert(config.BelowAdaUnlockAtStart() == enabled);
+    }
     for (const char* text : { "auto", "AUTO", "a", "B", "c", "junk", "4" })
     {
         Config config;
