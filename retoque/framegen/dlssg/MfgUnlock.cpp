@@ -1,13 +1,16 @@
 #include "pch.h"
 
 #include "MfgUnlock.h"
+#include "MfgAmpere.h"
 #include "MfgPatchPlan.h"
 #include "MfgWrapperPolicy.h"
 #include "DlssgPresetPolicy.h"
 #include "MfgProbe.h"
 
 #include <Config.h>
+#include <State.h>
 #include <Util.h>
+#include <proxies/KernelBase_Proxy.h>
 #include <scanner/scanner.h>
 #include <misc/IdentifyGpu.h>
 #include "../../gpu/NvidiaArchitectureGpu.h"
@@ -24,6 +27,7 @@ std::atomic<uint64_t> g_mfgProviderGeneration { 0 };
 std::atomic<HMODULE> g_mfgLastProvider { nullptr };
 // Conservative minimum across all observed providers; unknown version vetoes preset C.
 std::atomic<uint64_t> g_presetRuntime { UINT64_MAX };
+MfgAmpere::Session g_ampere;
 
 static void PublishProviderGeneration(HMODULE provider, bool updated)
 {
@@ -653,7 +657,105 @@ version_t ModuleVersion(HMODULE module)
     return v;
 }
 
+void LogHold(const char* operation, uint32_t result)
+{
+    LOG_WARN("MFG below Ada: {} refused (0x{:x}); holding game DLSS-G off until restart", operation, result);
+}
+
+bool PrepareAmpere(HMODULE module, const MfgAmpere::Row* row, LiveOps& ops)
+{
+    if (!row)
+    {
+        LOG_WARN("MFG below Ada summary ({}, none): unknown, foreign or substituted provider; observe only, no writes",
+                 Describe(module));
+        return false;
+    }
+
+    const auto fn =
+        reinterpret_cast<uintptr_t>(KernelBaseProxy::GetProcAddress_()(module, "NVSDK_NGX_GetGPUArchitecture"));
+    MfgAmpere::Plan plan;
+    const MfgAmpere::Bytes image(reinterpret_cast<const uint8_t*>(module), row->size);
+    if (!MfgAmpere::BuildPlan(*row, image, fn, ops, plan))
+    {
+        LOG_WARN("MFG below Ada summary ({}, {}): layout, gate, export or PTX check failed; no writes",
+                 Describe(module), row->name);
+        return false;
+    }
+
+    const auto outcome = MfgPatch::Commit(plan, ops);
+    if (outcome != MfgPatch::Outcome::Committed)
+    {
+        LOG_ERROR("MFG below Ada summary ({}, {}): provider transaction {}", Describe(module), row->name,
+                  MfgPatch::OutcomeName(outcome));
+        return false;
+    }
+    LOG_INFO("MFG below Ada summary ({}, {}): kernels=ok({}) gates=ok export=ok", Describe(module), row->name,
+             row->count);
+    return true;
+}
+
 } // namespace
+
+bool MfgUnlock::BelowAdaEligible()
+{
+    if (!Config::Instance()->BelowAdaUnlockAtStart())
+        return false;
+    const auto gpu = IdentifyGpu::getPrimaryGpu();
+    const auto arch = gpu.nvidiaArchInfo.architecture_id;
+    const char* reason = MfgAmpere::Refusal(gpu.vendorId == VendorId::Nvidia, arch, gpu.nvidiaArchInfo.implementation);
+    if (!reason &&
+        (State::Instance().activeFgInput != FGInput::NoFG || State::Instance().activeFgOutput != FGOutput::NoFG))
+        reason = "requires game-owned frame generation";
+    if (!reason)
+        return true;
+    static std::atomic<bool> logged { false };
+    if (!logged.exchange(true))
+        LOG_WARN("MFG below Ada: {} (arch 0x{:x}); no writes", reason, static_cast<uint32_t>(arch));
+    return false;
+}
+
+bool MfgUnlock::AdmitBelowAda()
+{
+    if (!BelowAdaEligible() || !g_ampere.CanPrepare())
+        return false;
+    try
+    {
+        const bool early = !g_ampere.Committed() && !KernelBaseProxy::GetModuleHandleW_()(L"nvngx_dlssg.dll") &&
+                           MfgAmpere::Qualify(nullptr);
+        const bool admit = g_ampere.Admit(early);
+        LOG_INFO("MFG below Ada: sl.dlss_g admission: {}", !admit  ? "no qualified provider"
+                                                           : early ? "qualified file"
+                                                                   : "committed provider");
+        return admit;
+    }
+    catch (...)
+    {
+        LOG_WARN("MFG below Ada: cannot qualify game file; admission unchanged");
+        return false;
+    }
+}
+
+void MfgUnlock::RefuseBelowAda(const char* operation, uint32_t result)
+{
+    if (g_ampere.Refuse())
+        LogHold(operation, result);
+}
+
+bool MfgUnlock::BelowAdaHeld() { return g_ampere.HoldOff(); }
+bool MfgUnlock::TakeBelowAdaResend() { return g_ampere.TakeResend(); }
+
+void MfgUnlock::NoteBelowAdaEvaluate(uint32_t result, bool success)
+{
+    if (!success)
+        RefuseBelowAda("EvaluateFeature(11)", result);
+    else if (g_ampere.Committed())
+    {
+        static std::atomic<uint64_t> evaluations { 0 };
+        const auto count = ++evaluations;
+        if (count == 1 || count % 600 == 0)
+            LOG_INFO("MFG below Ada: successful DLSS-G evaluates={}", count);
+    }
+}
 
 MfgUnlock::GateReport MfgUnlock::ProbeGates(HMODULE provider)
 {
@@ -707,10 +809,26 @@ void MfgUnlock::TryApply(HMODULE provider, HMODULE wrapper)
     // non-NVIDIA it returns at its gate (one atomic load once the GPU is known).
     MfgProbe::LogModule(provider);
 
-    if (!Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default())
+    const bool belowAda = Config::Instance()->BelowAdaUnlockAtStart();
+    if (belowAda ? !BelowAdaEligible() || !g_ampere.CanPrepare()
+                 : !Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default())
     {
         PublishProviderGeneration(provider, false);
         return;
+    }
+
+    // File hashing may load bcrypt. Do not hold the patch mutex across a loader call.
+    const MfgAmpere::Row* row = nullptr;
+    if (belowAda && provider)
+    {
+        try
+        {
+            row = MfgAmpere::Qualify(provider);
+        }
+        catch (...)
+        {
+            // Treat an unreadable file like an unknown build.
+        }
     }
 
     // Reached from the load hooks and from Streamline calls on whatever thread makes them.
@@ -732,6 +850,55 @@ void MfgUnlock::TryApply(HMODULE provider, HMODULE wrapper)
     HMODULE observedProvider = provider;
     bool updated = false;
 
+    if (belowAda)
+    {
+        // A private Streamline plugin can arrive before the provider. Remember the path, not
+        // a bare pointer which might refer to a different image by the time G3 commits.
+        static std::wstring pendingWrapper;
+        if (wrapper && !g_ampere.Committed())
+        {
+            wchar_t path[MAX_PATH] {};
+            const auto n = GetModuleFileNameW(wrapper, path, MAX_PATH);
+            if (n && n < MAX_PATH)
+                pendingWrapper.assign(path, n);
+        }
+        // Never patch a pre-existing mapping found by name. Only an actual load notification can
+        // identify the file in time for the core's minimum-architecture query.
+        if (provider && g_ampere.CanPrepare())
+        {
+            const auto done = std::find(snippetsDone.begin(), snippetsDone.end(), provider);
+            const auto base = reinterpret_cast<const uint8_t*>(provider);
+            // The admission byte is last and distinguishes an intact patch from a fresh same-base mapping.
+            if (!row || done == snippetsDone.end() || base[row->minimum + 1] != 0x70)
+            {
+                bool committed = false;
+                try
+                {
+                    if (done == snippetsDone.end())
+                        snippetsDone.push_back(provider);
+                    committed = PrepareAmpere(provider, row, ops);
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MFG below Ada: provider preparation failed");
+                }
+                if (g_ampere.Finish(committed))
+                    LogHold("provider preparation", 0);
+                updated = committed;
+            }
+        }
+        if (!g_ampere.Committed())
+        {
+            PublishProviderGeneration(provider, false);
+            return;
+        }
+        if (!wrapper && !pendingWrapper.empty())
+        {
+            wrapper = GetModuleHandleW(pendingWrapper.c_str());
+            pendingWrapper.clear();
+        }
+    }
+    else
     {
         HMODULE module = provider != nullptr ? provider : GetModuleHandleW(L"nvngx_dlssg.dll");
         observedProvider = module;

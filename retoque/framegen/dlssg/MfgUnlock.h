@@ -51,6 +51,14 @@ namespace MfgUnlock
 // bytes invalidate the per-module latch after a remap at the same address.
 void TryApply(HMODULE provider = nullptr, HMODULE wrapper = nullptr);
 
+// Only the game's sl.dlss_g plugin may request this temporary architecture answer.
+bool BelowAdaEligible();
+bool AdmitBelowAda();
+void RefuseBelowAda(const char* operation, uint32_t result);
+void NoteBelowAdaEvaluate(uint32_t result, bool success);
+bool BelowAdaHeld();
+bool TakeBelowAdaResend();
+
 // Lowest known version across observed providers (zero includes unknown), for the fail-closed C gate.
 uint64_t PresetRuntimeVersion();
 bool PresetProviderObserved();

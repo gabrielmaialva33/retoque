@@ -10,6 +10,7 @@
 #include <misc/IdentifyGpu.h>
 #include <hooks/Reflex_Hooks.h>
 #include <framegen/dlssg/MfgUnlock.h>
+#include <framegen/dlssg/MfgAmpere.h>
 #include <dlssnr/DlssNr_SlBoundaryProbe.h>
 #include <dlssnr/DlssNr_SlNativeNr.h>
 #include <dlssnr/DlssNr_SlTagInventory.h>
@@ -1399,7 +1400,37 @@ bool StreamlineHooks::hkdlssg_slOnPluginLoad(sl::param::IParameters* params, con
         spoofArch(currentArch, sl::kFeatureDLSS_G);
     }
 
-    auto result = o_dlssg_slOnPluginLoad != nullptr && o_dlssg_slOnPluginLoad(params, loaderJSON, pluginJSON);
+    // Game plugin only. Unlike setArch(), leave every other adapter, HAGS and the driver version alone.
+    // Use this sl.common's caps, never a cached pointer from a previous plugin.
+    uint32_t* admission = nullptr;
+    if (!shouldSpoofArch && params && renderApi == sl::RenderAPI::eD3D12 &&
+        State::Instance().streamlineVersion.major == 2 && MfgUnlock::BelowAdaEligible())
+    {
+        SystemCaps* caps = nullptr;
+        sl::param::getPointerParam(params, sl::param::common::kSystemCaps, &caps);
+        const auto gpu = IdentifyGpu::getPrimaryGpu();
+        if (caps && IsWritableMemory(caps, sizeof(SystemCaps)) && caps->gpuCount <= kMaxNumSupportedGPUs)
+        {
+            for (uint32_t i = 0; i < caps->gpuCount; ++i)
+            {
+                auto& adapter = caps->adapters[i];
+                if (adapter.vendor == VendorId::Nvidia && adapter.architecture == 0x170 &&
+                    IsEqualLUID(adapter.id, gpu.luid) && MfgUnlock::AdmitBelowAda())
+                {
+                    admission = &adapter.architecture;
+                    break;
+                }
+            }
+        }
+        if (!admission)
+            LOG_WARN("MFG below Ada: no eligible sl.dlss_g admission; leaving adapter unchanged");
+    }
+
+    auto result = MfgAmpere::PluginLoad(
+        admission,
+        [&] { return o_dlssg_slOnPluginLoad != nullptr && o_dlssg_slOnPluginLoad(params, loaderJSON, pluginJSON); });
+    if (admission && !HasPluginJson(result, pluginJSON))
+        MfgUnlock::RefuseBelowAda("sl.dlss_g load", 0);
 
     if (shouldSpoofArch)
         setArch(currentArch);
@@ -1821,6 +1852,9 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
     const bool gameRequestsFg = newOptions.mode != sl::DLSSGMode::eOff;
     const auto recordGameRequest = [&viewport, gameRequestsFg](sl::Result result)
     {
+        if (gameRequestsFg && result != sl::Result::eOk)
+            MfgUnlock::RefuseBelowAda("slDLSSGSetOptions", static_cast<uint32_t>(result));
+
         // DLSS-G refusing its options for lack of video memory feeds [DlssNr] ReleaseWhenOff's release decision
         // (DlssNr_MemoryRelease.h). The result is passed through unchanged.
         if (result == sl::Result::eWarnOutOfVRAM)
@@ -1847,10 +1881,12 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
     // its DLSS-G cannot run: OptiScaler's frame generation replaces it. Kept from plugin load, not re-checked, so it
     // stays off without its hooks even if OptiScaler's FG fails to start later, and its resources are freed: it does
     // not come back this session (retoque/hooks/Streamline_OwnFgSwapchain.h)
-    if (state.activeFgInput != FGInput::DLSSG && state.gameDlssgReplacedByOwnFg.load(std::memory_order_relaxed))
+    const bool held = MfgUnlock::BelowAdaHeld();
+    if (held ||
+        (state.activeFgInput != FGInput::DLSSG && state.gameDlssgReplacedByOwnFg.load(std::memory_order_relaxed)))
     {
         static std::atomic<bool> loggedReplaced { false };
-        if (!loggedReplaced.exchange(true))
+        if (!held && !loggedReplaced.exchange(true))
             LOG_INFO("The game's own DLSS-G is forced off: OptiScaler's frame generation replaces it (FG Input {}, FG "
                      "Output {})",
                      magic_enum::enum_name(state.activeFgInput), magic_enum::enum_name(state.activeFgOutput));
@@ -2070,6 +2106,11 @@ void StreamlineHooks::followDlssgProviderLimit()
 {
     if (o_slDLSSGSetOptions == nullptr)
         return;
+
+    // A refusal inside present cannot safely call back into Streamline. Replay once on the
+    // game's thread even if the game only sent eOn at startup.
+    if (MfgUnlock::TakeBelowAdaResend() && g_dlssgOptionsGeneration.load() != 0)
+        dlssgMenuResendPending = true;
 
     if (Nvngx_FG::Managed())
     {
@@ -2919,6 +2960,7 @@ void StreamlineHooks::hookInterposer(HMODULE slInterposer)
             if (o_slInit != nullptr)
             {
                 LOG_TRACE("Hooking v2");
+                const bool belowAda = MfgUnlock::BelowAdaEligible();
                 std::lock_guard<std::mutex> detoursLock(g_detoursTransactionMutex);
                 DetourTransactionBegin();
                 s_interposerHooks.Begin();
@@ -2967,6 +3009,10 @@ void StreamlineHooks::hookInterposer(HMODULE slInterposer)
                     {
                         AttachInterposerHook(&(PVOID&) o_slSetTagForFrame, (PVOID) hkslSetTagForFrameNoteOnly);
                     }
+                }
+                else if (o_slSetConstants && belowAda)
+                {
+                    AttachInterposerHook(&(PVOID&) o_slSetConstants, (PVOID) hkslSetConstants);
                 }
 
                 if (State::Instance().activeFgInput == FGInput::DLSSG)

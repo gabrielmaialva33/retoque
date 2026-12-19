@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "MfgProbe.h"
+#include "MfgAmpere.h"
 #include "MfgUnlock.h"
 
 #include <Config.h>
@@ -202,7 +203,7 @@ bool CensusGuarded(const uint8_t* data, size_t size, MfgProbe::Census* out)
 
 using PfnBCryptHash = decltype(&BCryptHash);
 
-std::string Sha256Prefix(const std::filesystem::path& path)
+std::string Sha256(const std::filesystem::path& path)
 {
     std::error_code ec;
     const auto size = std::filesystem::file_size(path, ec);
@@ -243,8 +244,8 @@ std::string Sha256Prefix(const std::filesystem::path& path)
         return "unknown";
 
     std::string out;
-    for (int i = 0; i < 6; ++i) // first six bytes -> twelve hex chars, as the note's inventory records
-        out += std::format("{:02x}", digest[i]);
+    for (auto byte : digest)
+        out += std::format("{:02x}", byte);
     return out;
 }
 
@@ -430,9 +431,11 @@ class ModuleEnv : public MfgProbe::IModuleProbeEnv
             facts.providerVersion = VersionText(v);
 
         ReadPeStampsGuarded(reinterpret_cast<const uint8_t*>(_module), &facts.timeDateStamp, &facts.sizeOfImage);
-        facts.sha256Prefix = path.empty() ? std::string("unknown") : Sha256Prefix(path);
+        const auto digest = path.empty() ? std::string("unknown") : Sha256(path);
+        facts.sha256Prefix = digest.substr(0, 12);
         facts.provenance = path.empty() ? std::string("game") : Provenance(path);
-        facts.row = "none"; // the qualification table is step 3; step 0 only records what identifies the build
+        const auto row = MfgAmpere::Lookup(facts.timeDateStamp, facts.sizeOfImage, digest);
+        facts.row = row ? row->name : "none";
         facts.minArchExport = ReadMinArchExport(_module);
         facts.census = census;
 
@@ -521,6 +524,40 @@ class AdmissionEnv : public MfgProbe::IAdmissionProbeEnv
 };
 
 } // namespace
+
+const MfgAmpere::Row* MfgAmpere::Qualify(void* provider)
+{
+    auto module = static_cast<HMODULE>(provider);
+    const auto& selected = State::Instance().NVNGX_DLSSG_Path;
+    if (ModuleEnv(module).DetectForeignLoader().Any() || (!module && !selected))
+        return nullptr;
+
+    const auto path = module ? ModulePath(module) : std::filesystem::path(*selected);
+    if (path.empty() || _wcsicmp(path.filename().c_str(), L"nvngx_dlssg.dll") != 0 || Provenance(path) != "game")
+        return nullptr;
+    auto lower = path.wstring();
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+    if (lower.contains(L"dlssg_sm86"))
+        return nullptr;
+
+    std::error_code ec;
+    if (module && selected && !std::filesystem::equivalent(path, *selected, ec))
+        return nullptr;
+    if (std::filesystem::file_size(path, ec) > 8 * 1024 * 1024 || ec)
+        return nullptr;
+    const auto digest = Sha256(path);
+    if (module)
+    {
+        uint32_t timestamp = 0, size = 0;
+        ReadPeStampsGuarded(reinterpret_cast<const uint8_t*>(module), &timestamp, &size);
+        return Lookup(timestamp, size, digest);
+    }
+    // A full-file match also pins the file's PE headers. Recheck the mapped stamps at load.
+    for (const auto& row : rows)
+        if (row.digest == digest)
+            return &row;
+    return nullptr;
+}
 
 void MfgProbe::LogModule(void* providerModule)
 {

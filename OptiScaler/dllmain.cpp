@@ -1776,7 +1776,7 @@ void CheckMemoryForProxies()
 static bool MfgUnlockerActive()
 {
     const auto config = Config::Instance();
-    if (config->FGDLSSGAdaMfgUnlock.value_or_default())
+    if (config->FGDLSSGAdaMfgUnlock.value_or_default() || config->BelowAdaUnlockAtStart())
         return true;
 
     return State::Instance().activeFgNvngx == FGNvngxReplacement::None &&

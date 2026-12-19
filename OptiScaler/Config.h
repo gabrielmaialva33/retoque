@@ -1421,7 +1421,9 @@ class Config
 
     CustomOptional<std::string> FGDLSSGAdaMfgPreset { "auto" }; // Process-local DRS read, restart required
     CustomOptional<bool> FGDLSSGAdaMfgUnlock { false };         // See framegen/dlssg/MfgUnlock.h
-    CustomOptional<bool> FGDLSSGAdaBlackwellKernels { false };  // See framegen/dlssg/MfgUnlock.h
+    CustomOptional<bool> FGDLSSGBelowAdaUnlock { false };
+    bool BelowAdaUnlockAtStart() const { return _belowAdaUnlockAtStart; }
+    CustomOptional<bool> FGDLSSGAdaBlackwellKernels { false }; // See framegen/dlssg/MfgUnlock.h
     // With AdaMfgUnlock under Proton: answer the driver's Wine DLSS-G with the game's newer copy
     // (retoque/framegen/dlssg/ProtonDlssgProvider.h)
     CustomOptional<bool> FGDLSSGAdaPreferGameProvider { true };
@@ -1586,6 +1588,7 @@ class Config
     // [DlssNr] ModelFile as the constructor's load left it; never changed after (DlssNrModelFile is the editable
     // value).
     std::string _dlssNrModelFileAtStart = "auto";
+    bool _belowAdaUnlockAtStart = false;
     std::optional<std::string> readString(std::string section, std::string key, bool lowercase = false);
     std::optional<std::wstring> readWString(std::string section, std::string key, bool lowercase = false);
     std::optional<float> readFloat(std::string section, std::string key);

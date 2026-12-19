@@ -17,6 +17,7 @@
 
 #include <framegen/nvngx/Nvngx_FG.h>
 #include <framegen/dlssg/MfgProbe.h>
+#include <framegen/dlssg/MfgUnlock.h>
 #include <upscalers/nvngx/Nvngx_RR.h>
 #include "FG/FSR3_Dx12_FG.h"
 #include "FG/Upscaler_Inputs_Dx12.h"
@@ -795,12 +796,21 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
     const State& state = State::Instance();
     const Config& cfg = *Config::Instance();
 
+    const bool gameFg = InFeatureID == NVSDK_NGX_Feature_FrameGeneration && cfg.BelowAdaUnlockAtStart();
+    if (gameFg && MfgUnlock::BelowAdaHeld())
+    {
+        *OutHandle = nullptr;
+        return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
+    }
+
     // DLSSG replacements and, when managed, NVIDIA's DLSSG behind a handle that can switch providers
     if (InFeatureID == NVSDK_NGX_Feature_FrameGeneration && Nvngx_FG::RoutesFrameGeneration(API::DX12))
     {
         LOG_INFO("Passthrough to Nvngx_FG's CreateFeature for FrameGeneration");
 
         NVSDK_NGX_Result res = Nvngx_FG::D3D12_CreateFeature(InCmdList, InFeatureID, InParameters, OutHandle);
+        if (gameFg && (res != NVSDK_NGX_Result_Success || !*OutHandle))
+            MfgUnlock::RefuseBelowAda("CreateFeature(11)", static_cast<uint32_t>(res));
 
         if (*OutHandle)
         {
@@ -821,6 +831,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
 
             NVSDK_NGX_Result res = NVNGXProxy::D3D12_CreateFeature()(NVNGXProxy::NgxCommandList(InCmdList), InFeatureID,
                                                                      InParameters, OutHandle);
+            if (gameFg && (res != NVSDK_NGX_Result_Success || !*OutHandle))
+                MfgUnlock::RefuseBelowAda("CreateFeature(11)", static_cast<uint32_t>(res));
 
             if (*OutHandle)
             {
@@ -836,6 +848,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
         }
 
         LOG_WARN("Native DLSS passthrough not available for feature {}", (int) InFeatureID);
+        if (gameFg)
+            MfgUnlock::RefuseBelowAda("CreateFeature(11) unavailable", NVSDK_NGX_Result_FAIL_FeatureNotSupported);
         return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
     }
 
@@ -1024,11 +1038,24 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetFeatureRequirements(
         NVNGXProxy::InitNVNGX();
     }
 
+    const auto refusal = [&](NVSDK_NGX_Result result)
+    {
+        if (!isFG || !Config::Instance()->BelowAdaUnlockAtStart())
+            return;
+        // Streamline may query the integrated GPU as well. Its refusal is not the renderer's.
+        DXGI_ADAPTER_DESC desc {};
+        if (!Adapter ||
+            (SUCCEEDED(Adapter->GetDesc(&desc)) && IsEqualLUID(desc.AdapterLuid, IdentifyGpu::getPrimaryGpu().luid)))
+            MfgUnlock::RefuseBelowAda("GetFeatureRequirements(11)", static_cast<uint32_t>(result));
+    };
     if (Config::Instance()->DLSSEnabled.value_or_default() && IdentifyGpu::getPrimaryGpu().dlssCapable &&
         NVNGXProxy::D3D12_GetFeatureRequirements() != nullptr)
     {
         LOG_DEBUG("D3D12_GetFeatureRequirements for ({0})", (int) FeatureDiscoveryInfo->FeatureID);
         auto result = NVNGXProxy::D3D12_GetFeatureRequirements()(Adapter, FeatureDiscoveryInfo, OutSupported);
+        if (isFG && (result != NVSDK_NGX_Result_Success ||
+                     OutSupported->FeatureSupported != NVSDK_NGX_FeatureSupportResult_Supported))
+            refusal(result);
         LOG_DEBUG("D3D12_GetFeatureRequirements result for ({0}): {1:X}", (int) FeatureDiscoveryInfo->FeatureID,
                   (UINT) result);
 
@@ -1040,6 +1067,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetFeatureRequirements(
     }
 
     OutSupported->FeatureSupported = NVSDK_NGX_FeatureSupportResult_AdapterUnsupported;
+    refusal(NVSDK_NGX_Result_FAIL_FeatureNotSupported);
     return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
 }
 
@@ -1254,6 +1282,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
 
     if (feature == NVSDK_NGX_Feature_FrameGeneration)
     {
+        if (cfg.BelowAdaUnlockAtStart() && MfgUnlock::BelowAdaHeld())
+            return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
+
         evalWithoutFG = 0;
 
         int frameCount = 0;
@@ -1320,6 +1351,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
             }
 
             LOG_DEBUG("Native DLSS EvaluateFeature result: 0x{:X}", (uint32_t) result);
+            if (!isUpscale && cfg.BelowAdaUnlockAtStart())
+                MfgUnlock::NoteBelowAdaEvaluate(static_cast<uint32_t>(result), result == NVSDK_NGX_Result_Success);
 
             // Neural Rendering runs over what the upscaler just wrote, on the same list, so frame
             // generation interpolates from enhanced frames and the model still costs one run per
@@ -1335,6 +1368,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
         }
 
         LOG_DEBUG("Native DLSS EvaluateFeature not available for handle {}", handleId);
+        if (feature == NVSDK_NGX_Feature_FrameGeneration && cfg.BelowAdaUnlockAtStart())
+            MfgUnlock::RefuseBelowAda("EvaluateFeature(11) unavailable", NVSDK_NGX_Result_FAIL_FeatureNotFound);
         return NVSDK_NGX_Result_FAIL_FeatureNotFound;
     }
 
@@ -1342,7 +1377,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     if (handleId >= NVNGX_PROVIDER_ID_OFFSET)
     {
         LOG_DEBUG("Passthrough to DLSSG Replacement's EvaluateFeature for handle {}", handleId);
-        return Nvngx_FG::D3D12_EvaluateFeature(InCmdList, InFeatureHandle, InParameters, InCallback);
+        const auto result = Nvngx_FG::D3D12_EvaluateFeature(InCmdList, InFeatureHandle, InParameters, InCallback);
+        if (feature == NVSDK_NGX_Feature_FrameGeneration && cfg.BelowAdaUnlockAtStart())
+            MfgUnlock::NoteBelowAdaEvaluate(static_cast<uint32_t>(result), result == NVSDK_NGX_Result_Success);
+        return result;
     }
 
     if (lastDlssgCameraNear.has_value())

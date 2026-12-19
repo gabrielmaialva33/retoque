@@ -2724,6 +2724,9 @@
     <ClInclude Include="..\retoque\framegen\dlssg\MfgProbe.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\framegen\dlssg\MfgAmpere.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClCompile Include="..\retoque\framegen\dlssg\MfgProbe.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

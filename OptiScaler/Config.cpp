@@ -88,6 +88,7 @@ Config::Config()
 {
     absoluteFileName = Util::DllPath().parent_path() / fileName;
     Reload(absoluteFileName);
+    _belowAdaUnlockAtStart = FGDLSSGBelowAdaUnlock.value_or_default();
 
     // [DlssNr] Dx11SceneStage is a startup choice: the native D3D11 scene route is admitted or not for the process.
     _dlssNrDx11SceneStageAtStart = DlssNrDx11SceneStage.value_or_default();
@@ -404,6 +405,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             FGDLSSGForceDMFG.set_from_config(readBool("DLSSG", "ForceDMFG"));
             FGDLSSGReflexBoost.set_from_config(readBool("DLSSG", "ReflexBoost"));
             FGDLSSGAdaMfgUnlock.set_from_config(readBool("DLSSG", "AdaMfgUnlock"));
+            FGDLSSGBelowAdaUnlock.set_from_config(readBool("DLSSG", "BelowAdaUnlock"));
             FGDLSSGAdaMfgPreset.set_from_config(readString("DLSSG", "AdaMfgPreset", true));
             if (!DlssgPresetPolicy::Parse(FGDLSSGAdaMfgPreset.value_or_default()))
                 FGDLSSGAdaMfgPreset.reset();
@@ -1920,6 +1922,8 @@ bool Config::SaveIni()
         ini.SetValue("DLSSG", "ForceDMFG", GetBoolValue(Instance()->FGDLSSGForceDMFG.value_for_config()).c_str());
         ini.SetValue("DLSSG", "ReflexBoost", GetBoolValue(Instance()->FGDLSSGReflexBoost.value_for_config()).c_str());
         ini.SetValue("DLSSG", "AdaMfgUnlock", GetBoolValue(Instance()->FGDLSSGAdaMfgUnlock.value_for_config()).c_str());
+        ini.SetValue("DLSSG", "BelowAdaUnlock",
+                     GetBoolValue(Instance()->FGDLSSGBelowAdaUnlock.value_for_config()).c_str());
         ini.SetValue("DLSSG", "AdaMfgPreset",
                      Instance()->FGDLSSGAdaMfgPreset.value_for_config().value_or("auto").c_str());
         ini.SetValue("DLSSG", "AdaBlackwellKernels",
