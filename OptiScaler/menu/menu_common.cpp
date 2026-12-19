@@ -9809,9 +9809,10 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
 
         ImGui::Spacing();
         ImGui::TextUnformatted("Hardware (Simple and above)");
-        ShowTooltip("GPU: the driver (temperature, hot spot, power), Windows' GPU engine counters (usage), or hwmon "
-                    "under Proton. CPU temperature: HWiNFO, MSI Afterburner, Core Temp, an AMD APU's driver, or hwmon "
-                    "under Proton. CPU usage: Windows' CPU times. A row whose source is missing is hidden, never zero.");
+        ShowTooltip(
+            "GPU: the driver (temperature, hot spot, power), Windows' GPU engine counters (usage), or hwmon "
+            "under Proton. CPU temperature: HWiNFO, MSI Afterburner, Core Temp, an AMD APU's driver, or hwmon "
+            "under Proton. CPU usage: Windows' CPU times. A row whose source is missing is hidden, never zero.");
 
         // What the last CPU poll found; opening the menu polls nothing. Until a CPU row has been on once, the CPU
         // options stay open: whether a sensor app is running is not known yet.
@@ -9821,7 +9822,8 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
 
         optionCheckbox("GPU Temperature", config->FpsOverlayShowGpuTemp,
                        "GPU temperature, in the GPU row with power and usage when enabled");
-        optionCheckbox("GPU Hotspot", config->FpsOverlayShowGpuHotspot, "AMD junction / NVIDIA hot spot (not on RTX 50)");
+        optionCheckbox("GPU Hotspot", config->FpsOverlayShowGpuHotspot,
+                       "AMD junction / NVIDIA hot spot (not on RTX 50)");
         optionCheckbox("GPU Power", config->FpsOverlayShowGpuPower, "GPU board power draw; shown with the temperature");
         optionCheckbox("GPU Usage", config->FpsOverlayShowGpuUsage,
                        "Busiest GPU engine utilization, as Task Manager shows it");

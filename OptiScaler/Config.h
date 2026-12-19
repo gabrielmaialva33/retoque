@@ -1419,8 +1419,8 @@ class Config
     CustomOptional<float> FGDLSSGFramerateTargetDMFG { 0.0f }; // 0.0 means auto-detects the display refresh rate
 
     CustomOptional<std::string> FGDLSSGAdaMfgPreset { "auto" }; // Process-local DRS read, restart required
-    CustomOptional<bool> FGDLSSGAdaMfgUnlock { false };        // See framegen/dlssg/MfgUnlock.h
-    CustomOptional<bool> FGDLSSGAdaBlackwellKernels { false }; // See framegen/dlssg/MfgUnlock.h
+    CustomOptional<bool> FGDLSSGAdaMfgUnlock { false };         // See framegen/dlssg/MfgUnlock.h
+    CustomOptional<bool> FGDLSSGAdaBlackwellKernels { false };  // See framegen/dlssg/MfgUnlock.h
     // With AdaMfgUnlock under Proton: answer the driver's Wine DLSS-G with the game's newer copy
     // (retoque/framegen/dlssg/ProtonDlssgProvider.h)
     CustomOptional<bool> FGDLSSGAdaPreferGameProvider { true };

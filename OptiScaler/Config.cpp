@@ -1426,20 +1426,13 @@ void Config::WriteOverlaySettings()
     ini.SetValue("Menu", "FpsOverlayType", GetIntValue(FpsOverlayType.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHorizontal", GetBoolValue(FpsOverlayHorizontal.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayShowRatio", GetBoolValue(FpsOverlayShowRatio.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowGpuTemp",
-                 GetBoolValue(FpsOverlayShowGpuTemp.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowGpuHotspot",
-                 GetBoolValue(FpsOverlayShowGpuHotspot.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowGpuPower",
-                 GetBoolValue(FpsOverlayShowGpuPower.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowGpuUsage",
-                 GetBoolValue(FpsOverlayShowGpuUsage.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowCpuTemp",
-                 GetBoolValue(FpsOverlayShowCpuTemp.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowCpuHotspot",
-                 GetBoolValue(FpsOverlayShowCpuHotspot.value_for_config()).c_str());
-    ini.SetValue("Menu", "FpsOverlayShowCpuUsage",
-                 GetBoolValue(FpsOverlayShowCpuUsage.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuTemp", GetBoolValue(FpsOverlayShowGpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuHotspot", GetBoolValue(FpsOverlayShowGpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuPower", GetBoolValue(FpsOverlayShowGpuPower.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowGpuUsage", GetBoolValue(FpsOverlayShowGpuUsage.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuTemp", GetBoolValue(FpsOverlayShowCpuTemp.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuHotspot", GetBoolValue(FpsOverlayShowCpuHotspot.value_for_config()).c_str());
+    ini.SetValue("Menu", "FpsOverlayShowCpuUsage", GetBoolValue(FpsOverlayShowCpuUsage.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayCompactLabels", GetBoolValue(FpsOverlayCompactLabels.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideAverages", GetBoolValue(FpsOverlayHideAverages.value_for_config()).c_str());
     ini.SetValue("Menu", "FpsOverlayHideApi", GetBoolValue(FpsOverlayHideApi.value_for_config()).c_str());
@@ -1926,7 +1919,8 @@ bool Config::SaveIni()
         ini.SetValue("DLSSG", "ForceDMFG", GetBoolValue(Instance()->FGDLSSGForceDMFG.value_for_config()).c_str());
         ini.SetValue("DLSSG", "ReflexBoost", GetBoolValue(Instance()->FGDLSSGReflexBoost.value_for_config()).c_str());
         ini.SetValue("DLSSG", "AdaMfgUnlock", GetBoolValue(Instance()->FGDLSSGAdaMfgUnlock.value_for_config()).c_str());
-        ini.SetValue("DLSSG", "AdaMfgPreset", Instance()->FGDLSSGAdaMfgPreset.value_for_config().value_or("auto").c_str());
+        ini.SetValue("DLSSG", "AdaMfgPreset",
+                     Instance()->FGDLSSGAdaMfgPreset.value_for_config().value_or("auto").c_str());
         ini.SetValue("DLSSG", "AdaBlackwellKernels",
                      GetBoolValue(Instance()->FGDLSSGAdaBlackwellKernels.value_for_config()).c_str());
         ini.SetValue("DLSSG", "AdaPreferGameProvider",

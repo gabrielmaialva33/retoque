@@ -898,8 +898,7 @@ void CostAlertTick(Config* config, bool visible, double frameTimeMs, double base
     // Only when NR and GPU timing are both on, and the route has timing at all. Anything else is an unknown
     // observation, which never triggers and resets the window.
     const bool eligible = config->DlssNrEnabled.value_or_default() && !nativeVulkan &&
-                          !config->DlssNrUseProxy.value_or_default() &&
-                          config->GetDlssNrGpuTimingSettings().Enabled;
+                          !config->DlssNrUseProxy.value_or_default() && config->GetDlssNrGpuTimingSettings().Enabled;
 
     const auto sample = GpuTiming::GetSnapshot();
     const double budget = baseFrameTimeMs > 0.0 ? baseFrameTimeMs : frameTimeMs;
@@ -1953,9 +1952,9 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::PopStyleColor();
         }
 
-        // NR's confirmed GPU cost stayed above the frame budget (DlssNr_CostAlert.h, docs/dlssnr/design/nr-cost-alert.md).
-        // A statement plus a Dismiss button: one notice per session (or until the settings change), never a control
-        // that lowers anything on its own.
+        // NR's confirmed GPU cost stayed above the frame budget (DlssNr_CostAlert.h,
+        // docs/dlssnr/design/nr-cost-alert.md). A statement plus a Dismiss button: one notice per session (or until the
+        // settings change), never a control that lowers anything on its own.
         if (CostAlertShown())
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
