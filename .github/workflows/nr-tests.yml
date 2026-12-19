@@ -1,105 +1,192 @@
-# Runs the host tier of tests/ on Linux.
-#
-# Named nr-tests to keep it distinct from upstream's test.yml, which despite the
-# name runs no tests: it publishes the nightly release.
-#
-# Only the four submodules the host suites actually include are checked out
-# (external/nvapi for nr-drs-override's driver-settings header).
-# external/FidelityFX-SDK is deliberately left alone; it is large, slow, and the
-# build only ever needed twelve headers from it. See CLAUDE.md.
-
 name: NR Tests
 
 on:
   workflow_dispatch:
   push:
-    branches: [dlss-neural-rendering]
-    paths:
-      - 'tests/**'
-      - 'OptiScaler/**'
-      - 'retoque/**'
-      - 'tools/**'
-      - 'docs/**'
-      - '**/*.md'
-      - '.github/workflows/retoque-release.yml'
-      - 'OptiScaler.ini'
-      - '.github/workflows/nr-tests.yml'
+    branches: ['**']
   pull_request:
-    paths:
-      - 'tests/**'
-      - 'OptiScaler/**'
-      - 'retoque/**'
-      - 'tools/**'
-      - 'docs/**'
-      - '**/*.md'
-      - '.github/workflows/retoque-release.yml'
-      - 'OptiScaler.ini'
-      - '.github/workflows/nr-tests.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: nr-tests-${{ github.ref }}
+  group: nr-tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # These host suites run once alongside Cargo, sharing its target directory.
+  APP_SUITES: app-install-parity,app-release-packaging
+
 jobs:
-  host-tier:
-    name: Host tier
+  changes:
+    name: Scope, docs and style
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      host: ${{ steps.scope.outputs.host }}
+      app: ${{ steps.scope.outputs.app }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Check out the submodules the suites include
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select checks
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git submodule update --init --depth 1 \
-            external/simpleini external/spdlog external/vulkan external/nvapi
-
-      - name: FreeType for menu-preview
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev
-
-      - uses: actions/setup-python@v5
+          # Compare the PR merge tree to its base. For pushes, include work cancelled
+          # by a later push, not just the delta from github.event.before.
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            BASE=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nr-tests.yml \
+              --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 \
+              --json headSha --jq '.[0].headSha // empty') || BASE=
+          fi
+          if [[ -n $BASE ]]; then
+            git fetch --no-tags --no-recurse-submodules --depth=1 --filter=blob:none origin "$BASE" || BASE=
+          fi
+          # First push, unavailable baseline or manual dispatch: check everything.
+          echo "Comparing against ${BASE:-no baseline (full run)}"
+          python3 tools/ci_changes.py "$BASE" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Documentation destinations and generated catalog
+        run: python3 tools/check_docs.py
+      - name: Documentation regressions and privacy when the host tier is not selected
+        if: steps.scope.outputs.host == 'false'
+        run: python3 tests/run_all.py --only repo-docs,repo-privacy --jobs 4 --strict
+      - uses: actions/setup-python@v6
+        if: steps.scope.outputs.format == 'true'
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/nr-tests.yml
+      - name: Check OptiScaler and Retoque formatting
+        if: steps.scope.outputs.format == 'true'
+        run: |
+          python3 -m pip install clang-format==22.1.8
+          bash tools/check_format.sh
 
+  host-tier:
+    needs: changes
+    if: needs.changes.outputs.host == 'true'
+    name: Host tier (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the submodules the suites include
+        run: |
+          git submodule update --init --depth 1 --jobs 4 \
+            external/simpleini external/spdlog external/vulkan external/nvapi
+      - name: FreeType for menu-preview
+        run: |
+          if ! pkg-config --exists freetype2; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q libfreetype-dev
+          fi
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/host-requirements.txt
       - name: ControlMask analyzer host-test dependencies
-        run: python3 -m pip install numpy Pillow
-
+        run: python3 -m pip install -r .github/host-requirements.txt
       - name: Toolchain versions
         run: |
           g++ --version | head -1
           clang++ --version | head -1
           python3 --version
-
-      - name: Documentation destinations and generated catalog
-        run: python3 tools/check_docs.py
-
-      - name: Registry check
-        run: python3 tests/run_all.py --list
-
-      - name: Run host tier
-        run: python3 tests/run_all.py --tier host --jobs 4 --strict --log-dir "$RUNNER_TEMP/test-logs"
-
+      - name: Run host partition
+        run: |
+          python3 tests/run_all.py --tier host --jobs 4 --strict --skip "$APP_SUITES" \
+            --shard "${{ matrix.shard }}/${{ strategy.job-total }}" --log-dir "$RUNNER_TEMP/test-logs"
       - name: Upload host reports and logs
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7.0.0
         with:
-          name: test-logs
+          name: test-logs-${{ matrix.shard }}
           path: ${{ runner.temp }}/test-logs
+          if-no-files-found: error
           retention-days: 7
 
-  # Fork-owned twin of upstream's clang-format.yml, which only checks OptiScaler/.
-  # Same action and version; retoque/ holds our NR module.
-  clang-format-retoque:
-    name: Formatting check (retoque)
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.host == 'true'
+    name: ${{ needs.changes.outputs.app == 'true' && 'Linux app and installer contracts' || 'Installer contracts' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '4'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
-      - uses: actions/checkout@v4
-      - name: Run clang-format style check on retoque/
-        uses: jidicula/clang-format-action@v4.18.0
+      - uses: actions/checkout@v6
         with:
-          clang-format-version: '22'
-          check-path: 'retoque'
-          exclude-regex: 'retoque/include/|/precompile/'
+          persist-credentials: false
+          sparse-checkout: |
+            Licenses
+            retoque/dlssnr
+            retoque/translations
+            retoque/window_host
+            tests
+            tools/app
+      - name: Rust formatting
+        if: needs.changes.outputs.app == 'true'
+        working-directory: tools/app
+        run: cargo fmt --all -- --check
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: tools/app
+          cache-bin: false
+          key: ${{ needs.changes.outputs.app == 'true' && 'workspace' || 'cli' }}
+      - name: Linux Clippy
+        if: needs.changes.outputs.app == 'true'
+        working-directory: tools/app
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - name: Linux tests
+        if: needs.changes.outputs.app == 'true'
+        working-directory: tools/app
+        run: cargo test --workspace --locked -- --test-threads 4
+      - name: Installer parity and packaging
+        id: parity
+        env:
+          RETOQUE_TEST_APP_BIN_DIR: ${{ needs.changes.outputs.app == 'true' && 'tools/app/target/debug' || '' }}
+        run: python3 tests/run_all.py --only "$APP_SUITES" --jobs 4 --strict --log-dir "$RUNNER_TEMP/app-logs"
+      - uses: actions/upload-artifact@v7.0.0
+        if: ${{ !cancelled() && steps.parity.outcome != 'skipped' }}
+        with:
+          name: app-logs
+          path: ${{ runner.temp }}/app-logs
+          if-no-files-found: error
+          retention-days: 7
+
+  ci:
+    name: Retoque CI
+    if: always()
+    needs: [changes, host-tier, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every selected job
+        env:
+          HOST: ${{ needs.changes.outputs.host }}
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          [[ '${{ needs.changes.result }}' == success ]]
+          [[ $HOST =~ ^(true|false)$ && $APP =~ ^(true|false)$ ]]
+          host_result=skipped
+          app_result=skipped
+          if [[ $HOST == true ]]; then host_result=success; fi
+          if [[ $APP == true || $HOST == true ]]; then app_result=success; fi
+          [[ '${{ needs.host-tier.result }}' == "$host_result" ]]
+          [[ '${{ needs.app.result }}' == "$app_result" ]]

@@ -1,9 +1,13 @@
 name: clang-format Check
-on: [push, pull_request]
+# Retoque checks both source trees together in nr-tests.yml.
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   formatting-check:
     name: Formatting Check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
     - uses: actions/checkout@v4
     - name: Run clang-format style check for C/C++/Protobuf programs.

@@ -575,5 +575,26 @@ class RunnerDiscovery(unittest.TestCase):
         self.assertIn('domain', result.stderr)
 
 
+class CiScope(unittest.TestCase):
+    def test_change_selection(self):
+        spec = importlib.util.spec_from_file_location('ci_changes', ROOT / 'tools/ci_changes.py')
+        changes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(changes)
+        # A rename contributes both paths. A later documentation edit must not hide a code change.
+        cases = [
+            (['README.md', 'docs/wiki/Home.md', 'tests/repo-docs/run.py'], (False, False, False)),
+            (['tools/app/Cargo.lock', 'tools/app/README.md'], (False, True, False)),
+            (['OptiScaler/Config.cpp', 'docs/old.md'], (True, False, True)),
+            (['tools/app/new.rs', 'retoque/old.h'], (True, True, True)),
+            (['OptiScaler.ini'], (True, True, False)),
+            (['retoque/translations/optional/de.lang'], (True, True, True)),
+            (['.github/workflows/nr-tests.yml'], (True, True, True)),
+            (['external/vulkan'], (True, False, False)),
+        ]
+        for paths, expected in cases:
+            with self.subTest(paths=paths):
+                self.assertEqual(changes.select(paths), expected)
+
+
 if __name__ == "__main__":
     unittest.main()
