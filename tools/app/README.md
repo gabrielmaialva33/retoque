@@ -377,8 +377,12 @@ its folder, refuses a folder with an executable, and refuses a folder that chang
 The app's icon is `crates/retoque-app/assets/retoque.svg` (a retouch stroke across coarse pixels): the window
 uses its 256 px PNG, and on Windows `build.rs` embeds `retoque.ico` (16-256 px) and the version into the executable
 with the MinGW `windres` (`WINDRES` overrides it; without one the build warns and the exe keeps the default icon).
-On Linux, `packaging/linux/retoque.desktop` with `Icon=retoque` and `StartupWMClass=retoque` (the window's app id)
-goes to `~/.local/share/applications/`, and the PNG to `~/.local/share/icons/hicolor/256x256/apps/retoque.png`.
+On Linux the app registers itself at start (`desktop_entry.rs`): `packaging/linux/retoque.desktop` with
+`Icon=retoque`, `StartupWMClass=retoque` (the window's app id) and `Exec`/`TryExec` set to the running executable goes
+to `$XDG_DATA_HOME/applications/`, the PNG to `icons/hicolor/256x256/apps/retoque.png` and the SVG to
+`icons/hicolor/scalable/apps/retoque.svg` there. The entry carries `X-Retoque-Managed=true`; one without it is the
+user's and is never replaced. Nothing is written when the app runs from the temporary folder or with
+`RETOQUE_NO_DESKTOP_ENTRY` set.
 
 The root README shows the icon in `docs/images/retoque-banner.svg` (its shapes repeated, with `theme.rs`'s colours,
 as in `retoque-routes.svg`; change them together) and the window in `docs/images/retoque-app-*.png`: the real app

@@ -21,6 +21,8 @@ fn main() -> eframe::Result {
             default_hook(info);
         }));
     }
+    #[cfg(target_os = "linux")]
+    retoque_app::desktop_entry::register_current();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Retoque")
         .with_app_id("retoque")
