@@ -155,33 +155,7 @@ As opções de linha de comando, a cópia manual e os detalhes do Proton estão 
 Como o OptiScaler, o Retoque é uma DLL que o jogo carrega com o nome de uma DLL do sistema. Ela repassa tudo para a DLL
 real, menos as chamadas que lhe interessam: as chamadas ao upscaler do jogo e os presents dele. É ali que o passe roda.
 
-```mermaid
-flowchart LR
-  game([Jogo]) --> render["Renderiza a cena"]
-  render --> up["DLSS / FSR / XeSS"]
-  up --> nr1{{"NR depois do upscale"}}
-  nr1 --> hud["Desenha o HUD"]
-  hud --> fg["Geração de quadros opcional<br/>DLSS-G ou FSR-FG"]
-  render --> finished["Termina o quadro e o HUD<br/>com ou sem upscaling"]
-  finished --> nr2{{"NR na apresentação"}}
-  nr2 --> fg
-  fg --> screen([Tela])
-
-  subgraph model["o modelo"]
-    fwd["nvngx.dll_dlssnr.dll<br/>encaminhador"] --> ngx[("NVIDIA NGX<br/>nvngx_dlssnr.dll")]
-  end
-  nr1 -.-> fwd
-  nr2 -.-> fwd
-
-  classDef pass fill:#F0A845,stroke:#E07F2C,color:#1A140A
-  classDef step fill:#2B323D,stroke:#404959,color:#D6DBE2
-  classDef edge fill:#121418,stroke:#F0A845,color:#F8C66C
-  classDef data fill:#404959,stroke:#8E97A4,color:#fff
-  class nr1,nr2 pass
-  class render,up,hud,fg,finished,fwd step
-  class game,screen edge
-  class ngx data
-```
+<img src="docs/images/retoque-routes.pt-BR.svg" width="100%" alt="O que o seu jogo tem e onde o Retoque roda o DLSS 5 Neural Rendering nele: depois do upscaler no D3D12 e no Vulkan, pela ponte D3D11 para D3D12, na apresentação em jogos sem upscaler, antes da geração de quadros; e o caminho padrão pelo encaminhador e pelo NVIDIA NGX até o modelo, que não vem incluído.">
 
 - São posicionamentos alternativos. Depois do upscaler (o padrão no D3D12), o passe vê uma imagem linear com a
   profundidade e o movimento do jogo, antes de o HUD ser desenhado; na apresentação, ele cobre jogos sem upscaler e vê

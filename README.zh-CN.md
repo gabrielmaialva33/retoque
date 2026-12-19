@@ -126,33 +126,7 @@ RenoDX 风格的合成、取自游戏自身曝光的白点，以及可选的高�
 
 与 OptiScaler 一样，Retoque 是一个由游戏以系统 DLL 的名称加载的 DLL。它把所有调用转发给真正的 DLL，只拦截它关心的调用：游戏的超分调用和 Present 调用。Pass 就在这里运行。
 
-```mermaid
-flowchart LR
-  game([游戏]) --> render["渲染场景"]
-  render --> up["DLSS / FSR / XeSS"]
-  up --> nr1{{"超分后 NR"}}
-  nr1 --> hud["绘制 HUD"]
-  hud --> fg["可选的帧生成<br/>DLSS-G 或 FSR-FG"]
-  render --> finished["完成画面与 HUD<br/>有无超分均可"]
-  finished --> nr2{{"Present 阶段 NR"}}
-  nr2 --> fg
-  fg --> screen([屏幕])
-
-  subgraph model["模型"]
-    fwd["nvngx.dll_dlssnr.dll<br/>转发器"] --> ngx[("NVIDIA NGX<br/>nvngx_dlssnr.dll")]
-  end
-  nr1 -.-> fwd
-  nr2 -.-> fwd
-
-  classDef pass fill:#F0A845,stroke:#E07F2C,color:#1A140A
-  classDef step fill:#2B323D,stroke:#404959,color:#D6DBE2
-  classDef edge fill:#121418,stroke:#F0A845,color:#F8C66C
-  classDef data fill:#404959,stroke:#8E97A4,color:#fff
-  class nr1,nr2 pass
-  class render,up,hud,fg,finished,fwd step
-  class game,screen edge
-  class ngx data
-```
+<img src="docs/images/retoque-routes.zh-CN.svg" width="100%" alt="你的游戏有什么，以及 Retoque 在哪里运行 DLSS 5 Neural Rendering：在 D3D12 和 Vulkan 上位于超分之后，经由 D3D11 到 D3D12 的桥接层，在没有超分的游戏中位于 Present 阶段，在帧生成之前；以及经转发器和 NVIDIA NGX 到达模型的默认路径（模型不随附）。">
 
 - 这是两种互为替代的位置。在超分之后（D3D12 的默认值），Pass 看到的是线性画面，带有游戏的深度和运动信息，且 HUD 尚未绘制；在 Present 阶段，它能覆盖没有超分的游戏，看到的是最终画面。
 - 带有 DLSS、FSR 2/3 或 XeSS 的游戏可以走超分路线，因为 OptiScaler 会把这些调用转到同一条路径上。超分切换、帧生成和伪装（spoofing）请参阅 [OptiScaler 的 README](https://github.com/optiscaler/OptiScaler#readme)。

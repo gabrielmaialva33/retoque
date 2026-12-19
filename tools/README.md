@@ -251,7 +251,9 @@ See [documentation regressions](../tests/repo-docs/README.md).
 ## make_readme_svgs.py
 
 Regenerates the README header and footer (`docs/images/retoque-header.svg`, `retoque-footer.svg`) from the icon in
-`docs/images/retoque-banner.svg`. Plain Python 3: `python3 tools/make_readme_svgs.py`.
+`docs/images/retoque-banner.svg`, and the routes picture in every README language (`retoque-routes.svg`,
+`retoque-routes.<locale>.svg`) from its `ROUTES_TEXT` table; a label too long for its slot is set smaller. Edit the
+table, not the SVGs. Plain Python 3: `python3 tools/make_readme_svgs.py`.
 
 ## gen-vk-device-chain-types.py
 

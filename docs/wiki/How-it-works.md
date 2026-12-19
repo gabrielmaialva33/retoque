@@ -5,7 +5,7 @@ everything to the real system DLL, except the calls it is interested in: the gam
 its presents. That is where the Neural Rendering pass runs.
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.svg" alt="Inputs: DLSS, FSR 2/3 or XeSS; Direct3D 11; no upscaler at all. Outputs: the Neural Rendering pass after the upscaler on D3D12 and Vulkan, on the D3D11-to-D3D12 bridge, at present time, and before frame generation. The default path ends in the model, through the forwarder and NVIDIA NGX." width="760" />
+  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.svg" width="100%" alt="What your game has, and where Retoque runs DLSS 5 Neural Rendering on it: after the upscaler on D3D12 and Vulkan, through the D3D11-to-D3D12 bridge, at present for games without an upscaler, before frame generation; then the default path through the forwarder and NVIDIA NGX to the model, which is not included." />
 </div>
 
 > [!NOTE]

@@ -3,7 +3,7 @@
 与 OptiScaler 一样，Retoque 是一个由游戏以系统 DLL 的名称加载的 DLL。它把所有调用转发给真正的系统 DLL，只拦截它关心的调用：游戏的超分调用和 Present 调用。Neural Rendering Pass 就在这里运行。
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.svg" alt="输入：DLSS、FSR 2/3 或 XeSS；Direct3D 11；完全没有超分。输出：Neural Rendering Pass，分别在 D3D12 和 Vulkan 的超分之后、在 D3D11 到 D3D12 桥接层上、在 Present 阶段，以及在帧生成之前运行。默认路径经由转发器和 NVIDIA NGX，最终到达模型。" width="760" />
+  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.zh-CN.svg" width="100%" alt="你的游戏有什么，以及 Retoque 在哪里运行 DLSS 5 Neural Rendering：在 D3D12 和 Vulkan 上位于超分之后，经由 D3D11 到 D3D12 的桥接层，在没有超分的游戏中位于 Present 阶段，在帧生成之前；以及经转发器和 NVIDIA NGX 到达模型的默认路径（模型不随附）。" />
 </div>
 
 > [!NOTE]

@@ -5,7 +5,7 @@ tudo para a DLL de sistema real, menos as chamadas que lhe interessam: as chamad
 os presents dele. É ali que o passe de Neural Rendering roda.
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.svg" alt="Entradas: DLSS, FSR 2/3 ou XeSS; Direct3D 11; nenhum upscaler. Saídas: o passe de Neural Rendering depois do upscaler no D3D12 e no Vulkan, na ponte de D3D11 para D3D12, no momento da apresentação e antes da geração de quadros. O caminho padrão termina no modelo, passando pelo encaminhador e pelo NVIDIA NGX." width="760" />
+  <img src="https://raw.githubusercontent.com/gabrielmaialva33/retoque/dlss-neural-rendering/docs/images/retoque-routes.pt-BR.svg" width="100%" alt="O que o seu jogo tem e onde o Retoque roda o DLSS 5 Neural Rendering nele: depois do upscaler no D3D12 e no Vulkan, pela ponte D3D11 para D3D12, na apresentação em jogos sem upscaler, antes da geração de quadros; e o caminho padrão pelo encaminhador e pelo NVIDIA NGX até o modelo, que não vem incluído." />
 </div>
 
 > [!NOTE]

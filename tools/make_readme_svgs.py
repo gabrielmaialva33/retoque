@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates the README header and footer SVGs (docs/images/retoque-header.svg, retoque-footer.svg).
+"""Generates the README's SVGs: header, footer and the routes picture in every README language
+(docs/images/retoque-header.svg, retoque-footer.svg, retoque-routes[.<locale>].svg).
 
 Usage: python3 tools/make_readme_svgs.py [repo] [outdir]  (defaults: this checkout, docs/images). The icon is
 copied from docs/images/retoque-banner.svg, so change the two together.
@@ -153,7 +154,352 @@ footer = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="92" vi
 </svg>
 '''
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# The routes picture (docs/images/retoque-routes[.<locale>].svg): what a game has on the left, where the pass runs on
+# the right, one panel per kind of game, then the default path to the model. Text comes from ROUTES_TEXT; a label
+# that would not fit its slot is set smaller (fit), never clipped.
+from html import escape
+
+ROUTES_FONT = ("'Segoe UI', 'Noto Sans', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', "
+               "'Helvetica Neue', Arial, sans-serif")
+MONO = "'Cascadia Mono', 'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace"
+VENDOR = {"dlss": "#76B900", "fsr": "#ED1C24", "xess": "#3B8FE0"}
+
+ROUTES_TEXT = {
+    "en": dict(
+        alt="What your game has, and where Retoque runs DLSS 5 Neural Rendering on it: after the upscaler on D3D12 "
+            "and Vulkan, through the D3D11-to-D3D12 bridge, at present for games without an upscaler, before frame "
+            "generation; then the default path through the forwarder and NVIDIA NGX to the model, which is not included.",
+        input="INPUT", input_sub="WHAT YOUR GAME HAS", output="OUTPUT", output_sub="WHERE NEURAL RENDERING RUNS",
+        platform="Linux and Proton first · Windows",
+        s1="GAMES WITH AN UPSCALER", dlss_sub="DLSS 2 and later", fsr_sub="FSR 2 and 3", xess_sub="D3D12 or Vulkan",
+        brand_sub="on OptiScaler: every upscaler call, one path",
+        o_d3d12="D3D12, after the upscaler", o_d3d12_sub="linear light, before the HUD is drawn",
+        default="(default)",
+        o_vk="Vulkan, after the upscaler", o_vk_sub="DOOM Eternal",
+        s2="DIRECT3D 11 GAMES", d3d11_sub="with or without an upscaler",
+        bridge="D3D11 → D3D12 bridge", bridge_sub="the game keeps rendering in D3D11",
+        o_bup="After the bridge's upscaler", o_bup_sub="a “w/Dx12” upscaler in the menu",
+        o_bpres="At present, on the bridge", o_bpres_sub="Divinity: Original Sin 2, The Witcher 3 (DX11)",
+        o_bpres_sub2="Sons Of The Forest, with native DLSS guides",
+        s3="NO UPSCALER AT ALL", i_d3d12="Direct3D 12 game", i_d3d12_sub="emulators included (PCSX2)",
+        i_vk="Vulkan", i_vk_sub="native, or D3D through DXVK / vkd3d-proton",
+        present="Present pass", present_sub="the finished picture, before the flip",
+        o_pres="At present, HUD included", o_vkhost="Vulkan present host", o_vkhost_sub="experimental, off by default",
+        s4="FRAME GENERATION", i_frame="The retouched frame", i_frame_sub="no motion vectors? optional synthesized motion",
+        fg="Before frame generation", fg_sub="generated frames inherit the pass",
+        o_dlssg_sub="RTX 40 Multi Frame Generation unlock, experimental",
+        o_fsrfg="FSR frame generation", o_fsrfg_sub="optional LSFG interpolation",
+        s5="THE DEFAULT PATH TO THE MODEL",
+        c1="Retoque's pass", c1_sub="in OptiScaler.dll", c2="Forwarder", c2_sub="nvngx.dll_dlssnr.dll, built here",
+        c3="NVIDIA NGX", c3_sub="feature 18, in the driver", c4="nvngx_dlssnr.dll", c4_sub="the NR model, not included",
+        note="On D3D12, ModelLoader=direct calls NGX without the forwarder.",
+    ),
+    "pt-BR": dict(
+        alt="O que o seu jogo tem e onde o Retoque roda o DLSS 5 Neural Rendering nele: depois do upscaler no D3D12 e "
+            "no Vulkan, pela ponte D3D11 para D3D12, na apresentação em jogos sem upscaler, antes da geração de "
+            "quadros; e o caminho padrão pelo encaminhador e pelo NVIDIA NGX até o modelo, que não vem incluído.",
+        input="ENTRADA", input_sub="O QUE O SEU JOGO TEM", output="SAÍDA", output_sub="ONDE O NEURAL RENDERING RODA",
+        platform="Linux e Proton primeiro · Windows",
+        s1="JOGOS COM UPSCALER", dlss_sub="DLSS 2 ou mais novo", fsr_sub="FSR 2 e 3", xess_sub="D3D12 ou Vulkan",
+        brand_sub="no OptiScaler: toda chamada de upscaler, um só caminho",
+        o_d3d12="D3D12, depois do upscaler", o_d3d12_sub="luz linear, antes de o HUD ser desenhado",
+        default="(padrão)",
+        o_vk="Vulkan, depois do upscaler", o_vk_sub="DOOM Eternal",
+        s2="JOGOS DIRECT3D 11", d3d11_sub="com ou sem upscaler",
+        bridge="Ponte D3D11 → D3D12", bridge_sub="o jogo continua renderizando em D3D11",
+        o_bup="Depois do upscaler da ponte", o_bup_sub="um upscaler “w/Dx12” no menu",
+        o_bpres="Na apresentação, na ponte", o_bpres_sub="Divinity: Original Sin 2, The Witcher 3 (DX11)",
+        o_bpres_sub2="Sons Of The Forest, com as guias do DLSS nativo",
+        s3="JOGOS SEM UPSCALER", i_d3d12="Jogo Direct3D 12", i_d3d12_sub="inclusive emuladores (PCSX2)",
+        i_vk="Vulkan", i_vk_sub="nativo, ou D3D via DXVK / vkd3d-proton",
+        present="Passe na apresentação", present_sub="a imagem pronta, antes do flip",
+        o_pres="Na apresentação, com HUD", o_vkhost="Vulkan present host", o_vkhost_sub="experimental, desligado por padrão",
+        s4="GERAÇÃO DE QUADROS", i_frame="O quadro retocado",
+        i_frame_sub="sem vetores de movimento? movimento sintetizado opcional",
+        fg="Antes da geração de quadros", fg_sub="os quadros gerados herdam o passe",
+        o_dlssg_sub="desbloqueio de MFG na RTX 40, experimental",
+        o_fsrfg="Geração de quadros FSR", o_fsrfg_sub="interpolação LSFG opcional",
+        s5="O CAMINHO PADRÃO ATÉ O MODELO",
+        c1="Passe do Retoque", c1_sub="no OptiScaler.dll", c2="Encaminhador", c2_sub="nvngx.dll_dlssnr.dll, feito aqui",
+        c3="NVIDIA NGX", c3_sub="feature 18, no driver", c4="nvngx_dlssnr.dll", c4_sub="o modelo de NR, não incluído",
+        note="No D3D12, ModelLoader=direct chama o NGX sem o encaminhador.",
+    ),
+    "es": dict(
+        alt="Lo que tiene tu juego y dónde Retoque ejecuta DLSS 5 Neural Rendering en él: tras el escalador en D3D12 "
+            "y Vulkan, mediante el puente de D3D11 a D3D12, en la presentación en juegos sin escalador, antes de la "
+            "generación de fotogramas; y el camino predeterminado por el reenviador y NVIDIA NGX hasta el modelo, "
+            "que no se incluye.",
+        input="ENTRADA", input_sub="LO QUE TIENE TU JUEGO", output="SALIDA",
+        output_sub="DÓNDE SE EJECUTA NEURAL RENDERING",
+        platform="Linux y Proton primero · Windows",
+        s1="JUEGOS CON ESCALADOR", dlss_sub="DLSS 2 o posterior", fsr_sub="FSR 2 y 3", xess_sub="D3D12 o Vulkan",
+        brand_sub="sobre OptiScaler: cada llamada al escalador, un solo camino",
+        o_d3d12="D3D12, tras el escalador", o_d3d12_sub="luz lineal, antes de dibujar el HUD",
+        default="(predeterminado)",
+        o_vk="Vulkan, tras el escalador", o_vk_sub="DOOM Eternal",
+        s2="JUEGOS DIRECT3D 11", d3d11_sub="con o sin escalador",
+        bridge="Puente D3D11 → D3D12", bridge_sub="el juego sigue renderizando en D3D11",
+        o_bup="Tras el escalador del puente", o_bup_sub="un escalador “w/Dx12” del menú",
+        o_bpres="En la presentación, en el puente", o_bpres_sub="Divinity: Original Sin 2, The Witcher 3 (DX11)",
+        o_bpres_sub2="Sons Of The Forest, con las guías del DLSS nativo",
+        s3="SIN ESCALADOR", i_d3d12="Juego Direct3D 12", i_d3d12_sub="emuladores incluidos (PCSX2)",
+        i_vk="Vulkan", i_vk_sub="nativo, o D3D mediante DXVK / vkd3d-proton",
+        present="Pasada en la presentación", present_sub="la imagen terminada, antes del flip",
+        o_pres="En la presentación, con HUD", o_vkhost="Vulkan present host",
+        o_vkhost_sub="experimental, desactivado por defecto",
+        s4="GENERACIÓN DE FOTOGRAMAS", i_frame="El fotograma retocado",
+        i_frame_sub="¿sin vectores de movimiento? movimiento sintetizado opcional",
+        fg="Antes de la generación de fotogramas", fg_sub="los fotogramas generados heredan la pasada",
+        o_dlssg_sub="desbloqueo de MFG en RTX 40, experimental",
+        o_fsrfg="Generación de fotogramas FSR", o_fsrfg_sub="interpolación LSFG opcional",
+        s5="EL CAMINO PREDETERMINADO HASTA EL MODELO",
+        c1="Pasada de Retoque", c1_sub="en OptiScaler.dll", c2="Reenviador", c2_sub="nvngx.dll_dlssnr.dll, hecho aquí",
+        c3="NVIDIA NGX", c3_sub="función 18, en el controlador", c4="nvngx_dlssnr.dll",
+        c4_sub="el modelo NR, no incluido",
+        note="En D3D12, ModelLoader=direct llama a NGX sin el reenviador.",
+    ),
+    "zh-CN": dict(
+        alt="你的游戏有什么，以及 Retoque 在哪里运行 DLSS 5 Neural Rendering：在 D3D12 和 Vulkan 上位于超分之后，"
+            "经由 D3D11 到 D3D12 的桥接层，在没有超分的游戏中位于 Present 阶段，在帧生成之前；"
+            "以及经转发器和 NVIDIA NGX 到达模型的默认路径（模型不随附）。",
+        input="输入", input_sub="你的游戏有什么", output="输出", output_sub="Neural Rendering 在哪里运行",
+        platform="Linux 与 Proton 优先 · Windows",
+        s1="带超分的游戏", dlss_sub="DLSS 2 及更新版本", fsr_sub="FSR 2 和 3", xess_sub="D3D12 或 Vulkan",
+        brand_sub="基于 OptiScaler：所有超分调用走同一条路径",
+        o_d3d12="D3D12，超分之后", o_d3d12_sub="线性光照，绘制 HUD 之前", default="（默认）",
+        o_vk="Vulkan，超分之后", o_vk_sub="DOOM Eternal",
+        s2="DIRECT3D 11 游戏", d3d11_sub="有无超分均可",
+        bridge="D3D11 → D3D12 桥接层", bridge_sub="游戏仍以 D3D11 渲染",
+        o_bup="桥接层的超分之后", o_bup_sub="菜单中的 “w/Dx12” 超分",
+        o_bpres="Present 阶段，在桥接层上", o_bpres_sub="Divinity: Original Sin 2、The Witcher 3 (DX11)",
+        o_bpres_sub2="Sons Of The Forest，使用原生 DLSS 引导输入",
+        s3="没有超分的游戏", i_d3d12="Direct3D 12 游戏", i_d3d12_sub="包括模拟器（PCSX2）",
+        i_vk="Vulkan", i_vk_sub="原生，或经 DXVK / vkd3d-proton 运行的 D3D",
+        present="Present 阶段的 Pass", present_sub="完成的画面，翻转之前",
+        o_pres="Present 阶段，包含 HUD", o_vkhost="Vulkan present host", o_vkhost_sub="实验性，默认关闭",
+        s4="帧生成", i_frame="修饰后的帧", i_frame_sub="没有运动矢量？可选合成运动",
+        fg="帧生成之前", fg_sub="生成的帧继承该 Pass",
+        o_dlssg_sub="RTX 40 多帧生成解锁，实验性",
+        o_fsrfg="FSR 帧生成", o_fsrfg_sub="可选 LSFG 插帧",
+        s5="通往模型的默认路径",
+        c1="Retoque 的 Pass", c1_sub="位于 OptiScaler.dll", c2="转发器", c2_sub="nvngx.dll_dlssnr.dll，本项目构建",
+        c3="NVIDIA NGX", c3_sub="功能 18，位于驱动中", c4="nvngx_dlssnr.dll", c4_sub="NR 模型，不随附",
+        note="在 D3D12 上，ModelLoader=direct 不经转发器直接调用 NGX。",
+    ),
+}
+
+
+def text_width(s, size, bold=False, spacing=0.0):
+    """A conservative estimate of rendered width; good enough to keep labels inside their slots."""
+    w = 0.0
+    for ch in s:
+        if ord(ch) >= 0x2E80:
+            w += 1.0
+        elif ch in "il.,:;'|!()[] ":
+            w += 0.3
+        elif ch.isupper() or ch in "mwMW@%":
+            w += 0.7
+        elif ch.isdigit():
+            w += 0.57
+        else:
+            w += 0.54
+    return w * size * (1.07 if bold else 1.0) + spacing * max(len(s) - 1, 0)
+
+
+def fit(s, size, slot, bold=False, spacing=0.0):
+    while size > 9 and text_width(s, size, bold, spacing) > slot:
+        size -= 0.5
+    return size
+
+
+def cjk(s):
+    return any(ord(ch) >= 0x2E80 for ch in s)
+
+
+def txt(x, y, s, size, fill, weight=400, anchor="start", italic=False, spacing=0.0, slot=None, mono=False,
+        extra=""):
+    if slot:
+        size = fit(s, size, slot, weight >= 600, spacing)
+    if cjk(s):
+        spacing = 0.0
+        italic = False
+    attrs = [f'x="{x:.0f}"', f'y="{y:.0f}"', f'font-size="{size:g}"', f'fill="{fill}"']
+    if weight != 400:
+        attrs.append(f'font-weight="{weight}"')
+    if anchor != "start":
+        attrs.append(f'text-anchor="{anchor}"')
+    if italic:
+        attrs.append('font-style="italic"')
+    if spacing:
+        attrs.append(f'letter-spacing="{spacing:g}"')
+    if mono:
+        attrs.append(f'font-family="{MONO}"')
+    return f'<text {" ".join(attrs)}{extra}>{escape(s, quote=False)}</text>'
+
+
+def routes_svg(locale, t):
+    W = 1200
+    IN_X, IN_SLOT = 76, 290          # input labels
+    CX0, CX1 = 452, 748              # centre box
+    OUT_X, OUT_SLOT = 836, 324       # output labels
+    parts, y = [], 0
+
+    def curve(x0, y0, x1, y1, arrow=True, color="#8E97A4"):
+        mx = (x0 + x1) / 2
+        end = ' marker-end="url(#arrow)"' if arrow else ""
+        return (f'<path d="M{x0:.0f} {y0:.0f} C {mx:.0f} {y0:.0f}, {mx:.0f} {y1:.0f}, {x1:.0f} {y1:.0f}" '
+                f'fill="none" stroke="{color}" stroke-width="2.4" stroke-linecap="round"{end}/>')
+
+    def panel(top, height, label):
+        size = 14 if not cjk(label) else 15
+        return (f'<rect x="36" y="{top}" width="{W - 72}" height="{height}" rx="18" fill="#171A1F" stroke="#262B33"/>'
+                + txt(W / 2, top + 32, label, size, "#C9CED6", 700, "middle", spacing=2.2))
+
+    def centre_box(cy, title, sub, brand=False):
+        if brand:
+            return (txt((CX0 + CX1) / 2, cy + 10, "RETOQUE", 46, "url(#brand)", 800, "middle", spacing=5)
+                    + txt((CX0 + CX1) / 2, cy + 38, sub, 13, "#8E97A4", 400, "middle", italic=True,
+                          slot=CX1 - CX0 + 40))
+        return (f'<rect x="{CX0}" y="{cy - 38}" width="{CX1 - CX0}" height="76" rx="16" fill="url(#node)" '
+                f'stroke="#F0A845" stroke-width="1.6"/>'
+                + txt((CX0 + CX1) / 2, cy - 4, title, 18, "#F5F7FA", 700, "middle", slot=CX1 - CX0 - 28)
+                + txt((CX0 + CX1) / 2, cy + 20, sub, 13, "#B4BBC5", 400, "middle", slot=CX1 - CX0 - 28))
+
+    def section(label, inputs, centre, outputs):
+        """inputs: (title, size, colour, sub); outputs: (title, colour, [subs], code, nr)."""
+        nonlocal y
+        in_h = [62 if not i[3] else 76 for i in inputs]
+        out_h = [40 + 19 * len(o[2]) + (20 if o[3] else 0) for o in outputs]
+        body = max(sum(in_h), sum(out_h), 96)
+        top, height = y, 56 + body + 22
+        parts.append(panel(top, height, label))
+        cy = top + 56 + body / 2
+        # inputs, centred in the body
+        iy = top + 56 + (body - sum(in_h)) / 2
+        n = len(inputs)
+        for k, ((title, size, colour, sub), h) in enumerate(zip(inputs, in_h)):
+            size = fit(title, size, IN_SLOT, True)
+            base = iy + 12 + size * 0.8
+            parts.append(txt(IN_X, base, title, size, colour, 800 if size >= 30 else 700))
+            if sub:
+                parts.append(txt(IN_X, base + 22, sub, 13, "#8E97A4", italic=True, slot=IN_SLOT + 30))
+            x0 = IN_X + text_width(title, size, True) + 18
+            ey = cy + (k - (n - 1) / 2) * 12
+            parts.append(curve(x0, base - size * 0.33, CX0 - 12 if not centre[2] else CX0 + 4, ey))
+            iy += h
+        parts.append(centre_box(cy, centre[0], centre[1], centre[2]))
+        oy = top + 56 + (body - sum(out_h)) / 2
+        m = len(outputs)
+        for k, ((title, colour, subs, code, nr), h) in enumerate(zip(outputs, out_h)):
+            base = oy + 30
+            if nr:
+                parts.append(f'<rect x="{OUT_X - 14}" y="{base - 19}" width="4" height="{h - 18}" rx="2" '
+                             f'fill="url(#brand-v)"/>')
+            parts.append(txt(OUT_X, base, title, 21, colour, 700, slot=OUT_SLOT))
+            line = base
+            for sub in subs:
+                line += 19
+                parts.append(txt(OUT_X, line, sub, 13, "#8E97A4", italic=True, slot=OUT_SLOT))
+            if code:
+                line += 20
+                parts.append(txt(OUT_X, line, code, 13, "#F0A845", mono=True, slot=OUT_SLOT))
+            sy = cy + (k - (m - 1) / 2) * 12
+            parts.append(curve(CX1 + (12 if not centre[2] else -2), sy, OUT_X - 24, base - 7))
+            oy += h
+        y = top + height + 18
+
+    # Top: the two column titles, the icon and the platforms between them.
+    y = 128
+    head = [
+        txt(IN_X, 74, t["input"], 30, "#D6DBE2", 800, spacing=1.5),
+        txt(IN_X, 100, t["input_sub"], 12.5, "#8E97A4", 700, spacing=1.4, slot=300),
+        txt(W - IN_X, 74, t["output"], 30, "#F0A845", 800, "end", spacing=1.5),
+        txt(W - IN_X, 100, t["output_sub"], 12.5, "#F0A845", 700, "end", spacing=1.4, slot=330),
+        f'<g transform="translate({W / 2 - 30:.0f} 26) scale(0.34)"><g transform="translate(-72 -72)">{icon}</g></g>',
+        txt(W / 2, 108, t["platform"], 13, "#8E97A4", 600, "middle", slot=320),
+    ]
+    parts.extend(head)
+
+    section(t["s1"],
+            [("DLSS", 36, VENDOR["dlss"], t["dlss_sub"]), ("FSR", 36, VENDOR["fsr"], t["fsr_sub"]),
+             ("XeSS", 36, VENDOR["xess"], t["xess_sub"])],
+            ("", t["brand_sub"], True),
+            [(t["o_d3d12"], "#F5F7FA", [t["o_d3d12_sub"]], f"HookMethod=1 {t['default']}", True),
+             (t["o_vk"], "#F5F7FA", [t["o_vk_sub"]], None, True)])
+    section(t["s2"],
+            [("Direct3D 11", 36, "#F5F7FA", t["d3d11_sub"])],
+            (t["bridge"], t["bridge_sub"], False),
+            [(t["o_bup"], "#F5F7FA", [t["o_bup_sub"]], None, True),
+             (t["o_bpres"], "#F5F7FA", [t["o_bpres_sub"], t["o_bpres_sub2"]], "HookMethod=2", True)])
+    section(t["s3"],
+            [(t["i_d3d12"], 24, "#F5F7FA", t["i_d3d12_sub"]), (t["i_vk"], 24, "#F5F7FA", t["i_vk_sub"])],
+            (t["present"], t["present_sub"], False),
+            [(t["o_pres"], "#F5F7FA", [], "HookMethod=2", True),
+             (t["o_vkhost"], "#F5F7FA", [t["o_vkhost_sub"]], "VulkanPresentHost=true", True)])
+    section(t["s4"],
+            [(t["i_frame"], 24, "#F5F7FA", t["i_frame_sub"])],
+            (t["fg"], t["fg_sub"], False),
+            [("DLSS-G", VENDOR["dlss"], [t["o_dlssg_sub"]], None, False),
+             (t["o_fsrfg"], VENDOR["fsr"], [t["o_fsrfg_sub"]], None, False),
+             ("XeFG", VENDOR["xess"], [], None, False)])
+
+    # The default path to the model: four steps left to right.
+    top = y
+    parts.append(panel(top, 150, t["s5"]))
+    step_w = (W - 72 - 80) / 4
+    for k, (title, sub) in enumerate([(t["c1"], t["c1_sub"]), (t["c2"], t["c2_sub"]),
+                                      (t["c3"], t["c3_sub"]), (t["c4"], t["c4_sub"])]):
+        x = 76 + k * step_w
+        colour = "#F0A845" if k == 0 else ("#F5F7FA" if k < 3 else "#D6DBE2")
+        parts.append(txt(x, top + 82, title, 20, colour, 700, slot=step_w - 60))
+        parts.append(txt(x, top + 104, sub, 12.5, "#8E97A4", italic=True, slot=step_w - 34))
+        if k < 3:
+            ax = x + min(text_width(title, 20, True), step_w - 60) + 14
+            parts.append(f'<path d="M{ax:.0f} {top + 75} L{x + step_w - 18:.0f} {top + 75}" stroke="#8E97A4" '
+                         f'stroke-width="2.4" marker-end="url(#arrow)"/>')
+    parts.append(txt(W / 2, top + 134, t["note"], 12.5, "#6F7884", 400, "middle", slot=W - 160))
+    height = top + 150 + 36
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height:.0f}" viewBox="0 0 {W} {height:.0f}" role="img" aria-label="{escape(t["alt"])}" lang="{locale}">
+  <!-- Generated by tools/make_readme_svgs.py ({locale}); edit ROUTES_TEXT there, not this file. Text only: no
+       third-party logos; the upscaler names keep their vendors' colours, the rest is the app theme (theme.rs). -->
+  <defs>
+    {icon_defs}
+    <linearGradient id="routes-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#121418"/>
+      <stop offset="1" stop-color="#1C2026"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#E07F2C"/>
+      <stop offset="1" stop-color="#F8C66C"/>
+    </linearGradient>
+    <linearGradient id="brand-v" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#E07F2C"/>
+      <stop offset="1" stop-color="#F8C66C"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A2F37"/>
+      <stop offset="1" stop-color="#1F242B"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8E97A4"/>
+    </marker>
+  </defs>
+  <rect width="{W}" height="{height:.0f}" rx="22" fill="url(#routes-bg)"/>
+  <rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1:.0f}" rx="22" fill="none" stroke="#2A2F37"/>
+  <g font-family="{ROUTES_FONT}">
+  {chr(10).join("  " + p for p in parts)}
+  </g>
+</svg>
+'''
+
+
 out.mkdir(parents=True, exist_ok=True)
 (out / "retoque-header.svg").write_text(header)
 (out / "retoque-footer.svg").write_text(footer)
+for locale, strings in ROUTES_TEXT.items():
+    name = "retoque-routes.svg" if locale == "en" else f"retoque-routes.{locale}.svg"
+    (out / name).write_text(routes_svg(locale, strings))
 print("ok")

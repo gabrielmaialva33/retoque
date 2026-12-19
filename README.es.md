@@ -162,33 +162,7 @@ Como OptiScaler, Retoque es una DLL que el juego carga con el nombre de una DLL 
 real, salvo las llamadas que le interesan: las llamadas al escalador del juego y sus presentaciones (presents). Ahí es
 donde se ejecuta la pasada.
 
-```mermaid
-flowchart LR
-  game([Juego]) --> render["Renderizar la escena"]
-  render --> up["DLSS / FSR / XeSS"]
-  up --> nr1{{"NR tras el escalado"}}
-  nr1 --> hud["Dibujar el HUD"]
-  hud --> fg["Generación de fotogramas opcional<br/>DLSS-G o FSR-FG"]
-  render --> finished["Terminar el fotograma y el HUD<br/>con o sin escalado"]
-  finished --> nr2{{"NR en la presentación"}}
-  nr2 --> fg
-  fg --> screen([Pantalla])
-
-  subgraph model["el modelo"]
-    fwd["nvngx.dll_dlssnr.dll<br/>reenviador"] --> ngx[("NVIDIA NGX<br/>nvngx_dlssnr.dll")]
-  end
-  nr1 -.-> fwd
-  nr2 -.-> fwd
-
-  classDef pass fill:#F0A845,stroke:#E07F2C,color:#1A140A
-  classDef step fill:#2B323D,stroke:#404959,color:#D6DBE2
-  classDef edge fill:#121418,stroke:#F0A845,color:#F8C66C
-  classDef data fill:#404959,stroke:#8E97A4,color:#fff
-  class nr1,nr2 pass
-  class render,up,hud,fg,finished,fwd step
-  class game,screen edge
-  class ngx data
-```
+<img src="docs/images/retoque-routes.es.svg" width="100%" alt="Lo que tiene tu juego y dónde Retoque ejecuta DLSS 5 Neural Rendering en él: tras el escalador en D3D12 y Vulkan, mediante el puente de D3D11 a D3D12, en la presentación en juegos sin escalador, antes de la generación de fotogramas; y el camino predeterminado por el reenviador y NVIDIA NGX hasta el modelo, que no se incluye.">
 
 - Son ubicaciones alternativas. Después del escalador (el valor por defecto en D3D12), la pasada ve una imagen lineal
   con la profundidad y el movimiento del juego, antes de que se dibuje el HUD; en la presentación, cubre los juegos

@@ -150,33 +150,7 @@ The flags, the manual copy and the Proton details are in
 Like OptiScaler, Retoque is one DLL that the game loads under a system DLL's name. It forwards everything to the real
 DLL, except the calls it is interested in: the game's upscaler calls and its presents. That is where the pass runs.
 
-```mermaid
-flowchart LR
-  game([Game]) --> render["Render scene"]
-  render --> up["DLSS / FSR / XeSS"]
-  up --> nr1{{"NR after upscale"}}
-  nr1 --> hud["Draw HUD"]
-  hud --> fg["Optional frame generation<br/>DLSS-G or FSR-FG"]
-  render --> finished["Finish frame and HUD<br/>with or without upscaling"]
-  finished --> nr2{{"NR at present"}}
-  nr2 --> fg
-  fg --> screen([Screen])
-
-  subgraph model["the model"]
-    fwd["nvngx.dll_dlssnr.dll<br/>forwarder"] --> ngx[("NVIDIA NGX<br/>nvngx_dlssnr.dll")]
-  end
-  nr1 -.-> fwd
-  nr2 -.-> fwd
-
-  classDef pass fill:#F0A845,stroke:#E07F2C,color:#1A140A
-  classDef step fill:#2B323D,stroke:#404959,color:#D6DBE2
-  classDef edge fill:#121418,stroke:#F0A845,color:#F8C66C
-  classDef data fill:#404959,stroke:#8E97A4,color:#fff
-  class nr1,nr2 pass
-  class render,up,hud,fg,finished,fwd step
-  class game,screen edge
-  class ngx data
-```
+<img src="docs/images/retoque-routes.svg" width="100%" alt="What your game has, and where Retoque runs DLSS 5 Neural Rendering on it: after the upscaler on D3D12 and Vulkan, through the D3D11-to-D3D12 bridge, at present for games without an upscaler, before frame generation; then the default path through the forwarder and NVIDIA NGX to the model, which is not included.">
 
 - These are alternative placements. After the upscaler (the D3D12 default), the pass sees a linear picture with the
   game's depth and motion, before the HUD is drawn; at present, it covers games with no upscaler and sees the
