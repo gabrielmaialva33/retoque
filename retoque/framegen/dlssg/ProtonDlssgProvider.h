@@ -33,4 +33,23 @@ inline bool UseGameCopy(bool unlockOn, bool preferGame, bool wine, bool driverCo
 {
     return unlockOn && preferGame && wine && driverCopy && gameCopyKnown && game > driver;
 }
+
+// On Windows the NGX core maps the driver's own nvngx_dlssg.dll from the DriverStore right after the game's, inside
+// the same GetFeatureRequirements(11) (Mortal Shell II, RTX 3060, driver 621.14, 2026-12-19: game 310.9.16, then
+// DriverStore 310.2.1). The below-Ada unlock qualifies exact game builds only, so that second, unknown provider held
+// game DLSS-G off and NGX still answered minArch 0x190. With the below-Ada unlock armed, the same answer as under
+// Wine: the game's newer copy, which the unlock qualifies again as the mapped module. Ada is left alone.
+inline bool IsDriverStoreCopy(std::wstring_view lowered)
+{
+    constexpr std::wstring_view kStore = L"\\driverstore\\filerepository\\";
+    constexpr std::wstring_view kName = L"\\nvngx_dlssg.dll";
+    return lowered.size() > kName.size() && lowered.substr(lowered.size() - kName.size()) == kName &&
+           lowered.find(kStore) != std::wstring_view::npos;
+}
+
+inline bool UseGameCopyBelowAda(bool belowAdaArmed, bool storeCopy, bool gameCopyKnown, const Version& game,
+                                const Version& driver)
+{
+    return belowAdaArmed && storeCopy && gameCopyKnown && game > driver;
+}
 } // namespace ProtonDlssgProvider

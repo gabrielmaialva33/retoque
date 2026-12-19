@@ -144,13 +144,16 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
     // here runs. Patching at the first GetState is one call too late.
     if (libName.contains(L"nvngx_dlssg"))
     {
-        // Under Proton NGX loads the driver's Wine copy even when the game ships a newer, unlockable one
-        // (retoque/framegen/dlssg/ProtonDlssgProvider.h). Answered with the game's own file, as shipped.
+        // Under Proton NGX loads the driver's Wine copy even when the game ships a newer, unlockable one; on
+        // Windows it maps the DriverStore copy after the game's (retoque/framegen/dlssg/ProtonDlssgProvider.h).
+        // Answered with the game's own file, as shipped.
         std::wstring dlssgPath = lpLibFullPath;
         // The full path, not libName: the ntdll hook hands the bare name and the resolved path separately.
         auto fullLowered = std::filesystem::path(dlssgPath).lexically_normal().wstring();
         to_lower_in_place(fullLowered);
-        if (ProtonDlssgProvider::IsDriverWineCopy(fullLowered) && State::Instance().NVNGX_DLSSG_Path.has_value())
+        const bool wineCopy = ProtonDlssgProvider::IsDriverWineCopy(fullLowered);
+        const bool storeCopy = !wineCopy && ProtonDlssgProvider::IsDriverStoreCopy(fullLowered);
+        if ((wineCopy || storeCopy) && State::Instance().NVNGX_DLSSG_Path.has_value())
         {
             const auto& gamePath = State::Instance().NVNGX_DLSSG_Path.value();
             version_t game {}, driver {};
@@ -158,10 +161,17 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
             const ProtonDlssgProvider::Version gameVersion { game.major, game.minor, game.patch, game.reserved };
             const ProtonDlssgProvider::Version driverVersion { driver.major, driver.minor, driver.patch,
                                                                driver.reserved };
-            if (ProtonDlssgProvider::UseGameCopy(Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default(),
-                                                 Config::Instance()->FGDLSSGAdaPreferGameProvider.value_or_default(),
-                                                 State::Instance().isRunningOnLinux, true, known, gameVersion,
-                                                 driverVersion))
+            // Below Ada only: on Ada and Blackwell NGX keeps choosing between the two as it always has.
+            const bool armed =
+                wineCopy ? Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default() : MfgUnlock::BelowAdaEligible();
+            const bool useGame =
+                wineCopy
+                    ? ProtonDlssgProvider::UseGameCopy(
+                          Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default(),
+                          Config::Instance()->FGDLSSGAdaPreferGameProvider.value_or_default(),
+                          State::Instance().isRunningOnLinux, true, known, gameVersion, driverVersion)
+                    : ProtonDlssgProvider::UseGameCopyBelowAda(armed, storeCopy, known, gameVersion, driverVersion);
+            if (useGame)
             {
                 LOG_INFO("MFG unlock: NGX asked for the driver's DLSS-G {}.{}.{}.{} at {}; answering with the game's "
                          "{}.{}.{}.{} at {}",
@@ -169,7 +179,7 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
                          game.patch, game.reserved, wstring_to_string(gamePath));
                 dlssgPath = gamePath;
             }
-            else if (known && Config::Instance()->FGDLSSGAdaMfgUnlock.value_or_default())
+            else if (known && armed)
             {
                 LOG_INFO("MFG unlock: the driver's DLSS-G {}.{}.{}.{} is kept (the game's is {}.{}.{}.{})",
                          driver.major, driver.minor, driver.patch, driver.reserved, game.major, game.minor, game.patch,

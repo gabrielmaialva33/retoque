@@ -388,7 +388,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 300
-summary = "Under Proton, with the Ada MFG unlock on, the driver's Wine nvngx_dlssg.dll is answered with the game's newer copy: the rule on real paths and every input (seven mutants must fail), the load hook's wiring and the AdaPreferGameProvider round trip read off the source. Not run under Wine."
+summary = "The driver's nvngx_dlssg.dll is answered with the game's newer copy: its Wine copy under Proton with the Ada MFG unlock on, its DriverStore copy on Windows with the below-Ada unlock armed. Both rules on real paths and every input (thirteen mutants must fail), the load hook's wiring and the AdaPreferGameProvider round trip read off the source. Not run under Wine or Windows."
 
 [hags-warning]
 path = "hags-warning"
