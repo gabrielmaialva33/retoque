@@ -4409,6 +4409,7 @@ static void ReleasePresentTemporal()
     }
     g_presentGuideRing.Reset();
     g_guideIdentity = {};
+    ResetGuideMemory();
     g_temporalValid = false;
 }
 

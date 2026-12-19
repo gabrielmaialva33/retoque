@@ -1,5 +1,9 @@
 # NR present-guide identity (host)
 
+Also covers [present-guide budget step 2](../../docs/dlssnr/design/present-guide-budget.md):
+the opt-in round trip, 4..8 identity narrowing, pressure expiry, change cooldown, budget boundaries,
+a double-counting mutant, and the capacity gauge shared by the menu and copied report.
+
 ```bash
 python3 tests/nr-present-guide-identity/run.py
 python3 tests/run_all.py --only nr-present-guide-identity -v

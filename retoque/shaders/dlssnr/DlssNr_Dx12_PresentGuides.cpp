@@ -95,6 +95,20 @@ namespace DlssNr
 // = 1, SampleDesc.Count = 1.
 namespace Dx12Internal
 {
+static D3D12_RESOURCE_DESC PresentGuideDesc(D3D12_RESOURCE_DESC desc)
+{
+    desc.Alignment = 0;
+    desc.MipLevels = 1;
+    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    desc.Flags &= ~(D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS);
+    desc.DepthOrArraySize = 1;
+    desc.SampleDesc.Count = 1;
+    return desc;
+}
+} // namespace Dx12Internal
+
+namespace Dx12Internal
+{
 static ID3D12Resource* CreatePresentGuideClone(ID3D12Device* device, ID3D12Resource* source)
 {
     if (!DeviceChildBelongsTo(device, source))
@@ -107,16 +121,10 @@ static ID3D12Resource* CreatePresentGuideClone(ID3D12Device* device, ID3D12Resou
     D3D12_HEAP_PROPERTIES heap {};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
 
-    D3D12_RESOURCE_DESC desc = src;
-    desc.Alignment = 0;
-    desc.MipLevels = 1;
     // As present_path.hpp:1029: a plain layout, and no flag that would stop the copy being read (DENY_SHADER_RESOURCE)
     // or let it decay to COMMON between submissions (ALLOW_SIMULTANEOUS_ACCESS). The reuse check compares the
     // stored source flags, so this does not rebuild the clone every frame.
-    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-    desc.Flags &= ~(D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS);
-    desc.DepthOrArraySize = 1;
-    desc.SampleDesc.Count = 1;
+    const auto desc = PresentGuideDesc(src);
 
     if (!PresentGuideCopyCompatible(device, src, desc))
         return nullptr;
@@ -191,6 +199,7 @@ static void NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason reason
                              const DlssNr::PresentGuides::AcquireReport& acquire, uint64_t residentBytes,
                              uint64_t parkedBytes)
 {
+    g_guideIdentity.producer.SetCapacity(g_presentGuideRing.ActiveLimit());
     if (reason == DlssNr::PresentGuideIdentity::ProducerReason::Recorded)
     {
         g_guideIdentity.producer.NoteRecorded(acquire.kind, residentBytes, parkedBytes);
@@ -228,6 +237,9 @@ const void* PresentGuidePresenter(IDXGISwapChain3* swapchain)
 } // namespace Dx12Internal
 
 // GuideAsk is declared in DlssNr_Dx12_Internal.h.
+
+// A separate gauge: the saturating count word uses all 64 bits. Never tear the limit from its reason.
+static std::atomic<PresentGuideBudget::Snapshot> guideCapacity {};
 
 // The rules over this present's pick (D2): the answer's slot is the pick or none. Marks a frame boundary and notes
 // the presenter. A ring that never recorded -- a title with no upscaler -- is not asked: no boundary, no presenter.
@@ -282,6 +294,7 @@ static void CountGuideIdentity(DlssNr::PresentGuideIdentity::Consumer& consumer,
     if (g_guideIdentity.status.Add(outcome, ask.decision.reason, now, &second))
     {
         g_guideStatus = DlssNr::PresentGuideIdentity::Pack(second);
+        guideCapacity.store(g_guideIdentity.producer.Open().capacity);
         g_guideStatusAtMs = NowMs();
     }
 }
@@ -412,6 +425,7 @@ bool RecentGuideStatus(DlssNr::PresentGuideIdentity::Status* status)
         return false;
 
     *status = DlssNr::PresentGuideIdentity::Unpack(g_guideStatus.load());
+    status->capacity = guideCapacity.load();
     return true;
 }
 } // namespace Dx12Internal
@@ -439,7 +453,8 @@ std::string PresentGuidesLine()
     if (!Config::Instance()->DlssNrEnabled.value_or_default() || !RecentGuideStatus(&status))
         return {};
 
-    return DlssNr::PresentGuideIdentity::GuidesLine(status, RecentGuideFallback());
+    return DlssNr::PresentGuideIdentity::GuidesLine(status, RecentGuideFallback()) + "; " +
+           PresentGuideBudget::Describe(status.capacity);
 }
 
 // The guides one capture copies into the present guide ring, wherever they came from: a D3D12 evaluate's own
@@ -499,7 +514,7 @@ bool SlSourceRetirementCapacity(size_t reservations)
 
 bool SlUpscalerCaptured(uint64_t epoch)
 {
-    for (size_t i = 0; i < PresentGuides::kRingSize; ++i)
+    for (size_t i = 0; i < g_presentGuideRing.ActiveLimit(); ++i)
     {
         const auto& stamp = g_guideIdentity.tracker.Stamped()[i];
         if (g_presentGuideRing.GetSlot(i).recorded && !stamp.streamline && stamp.presentEpoch == epoch)
@@ -545,9 +560,9 @@ static uint64_t ResidentGuideBytes()
     for (const auto& clone : g_presentGuideClones)
     {
         if (clone.depth != nullptr)
-            total += clone.depthBytes;
+            total = PresentGuideBudget::Add(total, clone.depthBytes);
         if (clone.motion != nullptr)
-            total += clone.motionBytes;
+            total = PresentGuideBudget::Add(total, clone.motionBytes);
     }
     return total;
 }
@@ -561,9 +576,93 @@ static uint64_t ParkedGuideBytes()
     for (const auto& entry : g_nrRetired)
     {
         if (entry.resource != nullptr)
-            total += entry.cloneBytes;
+            total = PresentGuideBudget::Add(total, entry.cloneBytes);
     }
     return total;
+}
+} // namespace Dx12Internal
+
+namespace Dx12Internal
+{
+// Only touched under g_nrMutex. Charge intervening guide allocations against the cached usage;
+// never credit a release until DXGI observes it.
+struct GuideMemory
+{
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter;
+    LUID luid {};
+    int64_t sampled = -1;
+    DXGI_QUERY_VIDEO_MEMORY_INFO memory {};
+    bool valid = false;
+
+    void Read(ID3D12Device* device, int64_t now, PresentGuideBudget::Observation& o)
+    {
+        const auto id = device->GetAdapterLuid();
+        if (id.LowPart != luid.LowPart || id.HighPart != luid.HighPart)
+        {
+            *this = {};
+            luid = id;
+        }
+        if (sampled < 0 || now < sampled || now - sampled >= PresentGuideBudget::kMemoryCacheTtlMs)
+        {
+            sampled = now;
+            if (!adapter)
+                adapter.Attach(OpenVideoMemoryAdapter(device));
+            memory = {};
+            valid = adapter && SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &memory));
+            if (!valid)
+                adapter.Reset();
+        }
+        o.dxgiFresh = valid;
+        o.dxgiBudgetBytes = valid ? memory.Budget : 0;
+        o.dxgiUsageBytes = valid ? memory.CurrentUsage : 0;
+    }
+};
+static GuideMemory guideMemory;
+
+void ResetGuideMemory()
+{
+    guideMemory = {};
+    g_guideStatusAtMs = 0;
+}
+} // namespace Dx12Internal
+
+namespace Dx12Internal
+{
+static bool AdmitGuideAllocation(ID3D12Device* device, size_t slot, const D3D12_RESOURCE_DESC* depth,
+                                 const D3D12_RESOURCE_DESC* motion, int64_t now, uint64_t& depthBytes,
+                                 uint64_t& motionBytes)
+{
+    using namespace PresentGuideBudget;
+    const auto bytes = [device](const D3D12_RESOURCE_DESC* source) -> uint64_t
+    {
+        if (!source)
+            return 0;
+        const auto desc = PresentGuideDesc(*source);
+        const auto size = device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+        return size ? size : UINT64_MAX;
+    };
+    depthBytes = bytes(depth);
+    motionBytes = bytes(motion);
+    Observation o;
+    o.isGrowth = slot >= PresentGuides::kMinRingSize;
+    o.requestedPairBytes = Add(depthBytes, motionBytes);
+    o.residentBytes = ResidentGuideBytes();
+    o.parkedBytes = ParkedGuideBytes();
+    // A hot opt-in can inherit unknown sizes from the unbudgeted path.
+    for (const auto& c : g_presentGuideClones)
+        if ((c.depth && !c.depthBytes) || (c.motion && !c.motionBytes))
+            o.requestedPairBytes = 0;
+    for (const auto& retired : g_nrRetired)
+        if (retired.unknownCloneBytes)
+            o.requestedPairBytes = 0;
+    guideMemory.Read(device, now, o);
+    auto& producer = g_guideIdentity.producer;
+    producer.NoteBudget(o);
+    const auto decision = Evaluate(o);
+    if (decision.allowed)
+        return true;
+    producer.growth.BudgetRefused(decision.refusal, now);
+    return false;
 }
 } // namespace Dx12Internal
 
@@ -573,6 +672,21 @@ static void NoteCaptureSkipUnlocked(DlssNr::PresentGuideIdentity::ProducerReason
 {
     std::lock_guard<std::mutex> nrLock(g_nrMutex);
     NoteGuideCapture(reason, {}, ResidentGuideBytes(), ParkedGuideBytes());
+}
+} // namespace Dx12Internal
+
+namespace Dx12Internal
+{
+static bool ParkGuideTail(size_t slot)
+{
+    auto& clone = g_presentGuideClones[slot];
+    if (!PresentGuideRetirementCapacity() || !Submission::Settled(clone.readUsage))
+        return false;
+    ParkNrClone(clone.depth, clone.writeUsage, clone.tracked);
+    ParkNrClone(clone.motion, clone.writeUsage, clone.tracked);
+    clone = {};
+    g_guideIdentity.tracker.Forget(slot);
+    return true;
 }
 } // namespace Dx12Internal
 
@@ -703,7 +817,31 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
     };
 
     DlssNr::PresentGuides::AcquireReport acquire {};
-    const size_t slot = g_presentGuideRing.AcquireForRecord(isReadInFlight, isWriteInFlight, isShapeMatch, &acquire);
+    const bool enabled = Config::Instance()->DlssNrPresentGuideGrowth.value_or_default();
+    const auto active = g_presentGuideRing.ActiveLimit();
+    auto& producer = g_guideIdentity.producer;
+    auto& growth = producer.growth;
+    const auto now = enabled || active > PresentGuides::kMinRingSize ? NowMs() : 0;
+    bool trim = growth.Begin(enabled, active, now);
+    // During a trim, first try leaving the tail idle so accumulated present reads can settle.
+    size_t slot = PresentGuides::kNoSlot;
+    if (trim)
+        slot = g_presentGuideRing.AcquireForRecord(isReadInFlight, isWriteInFlight, isShapeMatch, &acquire,
+                                                   enabled ? active - 1 : PresentGuides::kMinRingSize);
+    if (!trim || (enabled && slot == PresentGuides::kNoSlot))
+    {
+        trim = false;
+        slot = g_presentGuideRing.AcquireForRecord(isReadInFlight, isWriteInFlight, isShapeMatch, &acquire);
+        if (enabled && acquire.busyLastRead + acquire.busyReadInFlight + acquire.busyWriteInFlight + 1 >= active)
+            growth.AtCapacity(now);
+    }
+    const bool growing = slot == PresentGuides::kNoSlot && enabled && producer.MayGrow(active, now);
+    if (growing)
+    {
+        slot = active;
+        acquire.slot = slot;
+        acquire.kind = PresentGuides::AcquireKind::ReusedEmpty;
+    }
     if (slot >= DlssNr::PresentGuides::kRingSize)
     {
         device->Release();
@@ -727,7 +865,7 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
     const bool needDepth = clone.depth == nullptr || replaceDepth;
     const bool needMotion = clone.motion == nullptr || replaceMotion;
 
-    if ((replaceDepth || replaceMotion) && !PresentGuideRetirementCapacity())
+    if ((replaceDepth || replaceMotion || growing) && !PresentGuideRetirementCapacity())
     {
         device->Release();
         NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason::RetiredCap, acquire, ResidentGuideBytes(),
@@ -739,6 +877,17 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
     {
         device->Release();
         NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason::RetiredCap, acquire, ResidentGuideBytes(),
+                         ParkedGuideBytes());
+        return false;
+    }
+
+    uint64_t depthBytes = 0, motionBytes = 0;
+    if (enabled && (needDepth || needMotion) &&
+        !AdmitGuideAllocation(device, slot, needDepth ? &depthDesc : nullptr, needMotion ? &motionDesc : nullptr, now,
+                              depthBytes, motionBytes))
+    {
+        device->Release();
+        NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason::Budget, acquire, ResidentGuideBytes(),
                          ParkedGuideBytes());
         return false;
     }
@@ -770,9 +919,10 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
     if (candDepth == nullptr || candMotion == nullptr)
     {
         device->Release();
-        if (candDepth == nullptr)
+        // An optional extra allocation failing must not blacklist working baseline clones.
+        if (candDepth == nullptr && slot < PresentGuides::kMinRingSize)
             s_failedAllocs.insert({ devId, depthDesc.Format, depthDesc.Width, depthDesc.Height });
-        if (candMotion == nullptr)
+        if (candMotion == nullptr && slot < PresentGuides::kMinRingSize)
             s_failedAllocs.insert({ devId, motionDesc.Format, motionDesc.Width, motionDesc.Height });
 
         LOG_ERROR("DLSS-NR present guides: clone allocation failed on device {:p}; present route will use neutral "
@@ -818,8 +968,18 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
         ParkNrClone(retainedMotion, clone.captureWriteUsage, true);
     }
 
-    const uint64_t nextDepthBytes = needDepth ? PresentGuideCloneBytes(device, newDepth.Get()) : clone.depthBytes;
-    const uint64_t nextMotionBytes = needMotion ? PresentGuideCloneBytes(device, newMotion.Get()) : clone.motionBytes;
+    if (enabled && (needDepth || needMotion))
+        guideMemory.memory.CurrentUsage =
+            PresentGuideBudget::Add(guideMemory.memory.CurrentUsage, depthBytes + motionBytes);
+    else if (!enabled)
+    {
+        if (needDepth || needMotion)
+            guideMemory.sampled = -1; // never carry a sample across unbudgeted allocations
+        if (needDepth)
+            depthBytes = PresentGuideCloneBytes(device, newDepth.Get());
+        if (needMotion)
+            motionBytes = PresentGuideCloneBytes(device, newMotion.Get());
+    }
     device->Release();
 
     if (replaceDepth)
@@ -829,12 +989,12 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
     if (needDepth)
     {
         clone.depth = newDepth.Detach();
-        clone.depthBytes = nextDepthBytes;
+        clone.depthBytes = depthBytes;
     }
     if (needMotion)
     {
         clone.motion = newMotion.Detach();
-        clone.motionBytes = nextMotionBytes;
+        clone.motionBytes = motionBytes;
     }
 
     clone.deviceIdentity = devId;
@@ -908,6 +1068,11 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
 
     DlssNr::PresentGuideIdentity::Stamp stamp = source.output;
     stamp.device = devId;
+    if (growing)
+    {
+        g_presentGuideRing.ActivateNext();
+        growth.Changed(true, now);
+    }
     StampPresentGuide(slot, stamp, frame, clone.width, clone.height);
     g_presentGuideRing.CommitRecord(slot, clone.width, clone.height, frame.DepthInverted, NowMs(),
                                     &clone.captureWriteUsage, &clone);
@@ -915,6 +1080,13 @@ static bool CaptureGuides(ID3D12GraphicsCommandList* cmdList, const GuideCapture
                                        frame.DepthSubrectBaseX == 0 && frame.DepthSubrectBaseY == 0 &&
                                            frame.RenderSubrectWidth == depthDesc.Width &&
                                            frame.RenderSubrectHeight == depthDesc.Height);
+    if (trim && g_presentGuideRing.TryRetireLast(isReadInFlight, isWriteInFlight, ParkGuideTail))
+    {
+        if (enabled)
+            growth.Changed(false, now);
+        else
+            growth.Begin(false, g_presentGuideRing.ActiveLimit(), now);
+    }
     NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason::Recorded, acquire, ResidentGuideBytes(),
                      ParkedGuideBytes());
     if (captureTiming)
@@ -1136,7 +1308,7 @@ bool ObserveSlPresentBoundary(IDXGISwapChain3* chain, ID3D12CommandQueue* queue,
 bool SlPresentSlotEligible(void* writeToken, bool boundary)
 {
     const auto& stamps = g_guideIdentity.tracker.Stamped();
-    for (size_t i = 0; i < PresentGuides::kRingSize; ++i)
+    for (size_t i = 0; i < g_presentGuideRing.ActiveLimit(); ++i)
     {
         if (g_presentGuideRing.GetSlot(i).writeToken != writeToken)
             continue;

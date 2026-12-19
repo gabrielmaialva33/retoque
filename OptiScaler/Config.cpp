@@ -538,6 +538,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrToggleKey.set_from_config(readInt("DlssNr", "ToggleKey"));
             DlssNrHookMethod.set_from_config(readUInt("DlssNr", "HookMethod"));
             DlssNrRequireDlss.set_from_config(readBool("DlssNr", "RequireDlss"));
+            DlssNrPresentGuideGrowth.set_from_config(readBool("DlssNr", "PresentGuideGrowth"));
             DlssNrPresentSlGuides.set_from_config(readBool("DlssNr", "PresentSlGuides"));
             DlssNrPresentDepth.set_from_config(readString("DlssNr", "PresentDepth", true));
             DlssNrZeroGuideReset.set_from_config(readBool("DlssNr", "ZeroGuideReset"));
@@ -2135,6 +2136,8 @@ bool Config::SaveIni()
         }
         ini.SetValue("DlssNr", "HookMethod", GetIntValue(Instance()->DlssNrHookMethod.value_for_config()).c_str());
         ini.SetValue("DlssNr", "RequireDlss", GetBoolValue(Instance()->DlssNrRequireDlss.value_for_config()).c_str());
+        ini.SetValue("DlssNr", "PresentGuideGrowth",
+                     GetBoolValue(Instance()->DlssNrPresentGuideGrowth.value_for_config()).c_str());
         ini.SetValue("DlssNr", "PresentSlGuides",
                      GetBoolValue(Instance()->DlssNrPresentSlGuides.value_for_config()).c_str());
         ini.SetValue("DlssNr", "PresentDepth", Instance()->DlssNrPresentDepth.value_for_config_or("auto").c_str());

@@ -228,6 +228,28 @@ expected = present_contract['definitions']['CaptureGuides']
 # 12a23174 adds only observer bookkeeping. Keep an independent pin on every original
 # decision/copy/track token, as well as the updated full-body pin above.
 capture_base = body
+# Strip only the reviewed Step 2 selection, size accounting and post-copy capacity changes.
+# The full-body digest above independently covers every stripped token.
+def restore(start, end, original=''):
+    global capture_base
+    a = capture_base.index(start)
+    b = capture_base.index(end, a)
+    capture_base = capture_base[:a] + original + capture_base[b:]
+
+restore('    const bool enabled = Config::Instance()->DlssNrPresentGuideGrowth', '    if (slot >=',
+        '    const size_t slot = g_presentGuideRing.AcquireForRecord(isReadInFlight, isWriteInFlight, isShapeMatch, &acquire);\n')
+capture_base = capture_base.replace('replaceMotion || growing)', 'replaceMotion)')
+restore('    uint64_t depthBytes = 0, motionBytes = 0;', '    Microsoft::WRL::ComPtr<ID3D12Resource> newDepth;')
+restore('        // An optional extra allocation', '        if (candDepth == nullptr &&')
+capture_base = capture_base.replace(' && slot < PresentGuides::kMinRingSize)', ')')
+restore('    if (enabled && (needDepth || needMotion))', '    device->Release();',
+        '    const uint64_t nextDepthBytes = needDepth ? PresentGuideCloneBytes(device, newDepth.Get()) : clone.depthBytes;\n'
+        '    const uint64_t nextMotionBytes = needMotion ? PresentGuideCloneBytes(device, newMotion.Get()) : clone.motionBytes;\n')
+capture_base = capture_base.replace('clone.depthBytes = depthBytes;', 'clone.depthBytes = nextDepthBytes;')
+capture_base = capture_base.replace('clone.motionBytes = motionBytes;', 'clone.motionBytes = nextMotionBytes;')
+restore('    if (growing)', '    StampPresentGuide(')
+restore('    if (trim && g_presentGuideRing.TryRetireLast', '    NoteGuideCapture(')
+assert present_digest(capture_base) == '9a2976e7525e90953f43930079ad4ddd9309e176852519b883848d7a37d32882'
 # b1 admission and owned source references reuse the existing retirement proof; every old token stays pinned.
 for addition in ('    // All tag metadata is rechecked under the same lock as the ring, before allocation or GPU recording.\n    if (source.output.streamline &&\n        (!SlPresent::Enabled() || slGuides.ambiguous || slGuides.device != device ||\n         slGuides.width != source.output.outputWidth || slGuides.height != source.output.outputHeight ||\n         SlUpscalerCaptured(g_guideIdentity.tracker.Epoch()) ||\n         !slGuides.frames.Capture(source.output.slToken, source.output.slRevision, g_guideIdentity.tracker.Epoch())))\n    {\n        device->Release();\n        return false;\n    }\n', '    if (source.output.streamline && !SlSourceRetirementCapacity(2 + size_t(replaceDepth) + size_t(replaceMotion)))\n    {\n        device->Release();\n        NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason::RetiredCap, acquire, ResidentGuideBytes(),\n                         ParkedGuideBytes());\n        return false;\n    }\n\n', '    if (source.output.streamline)\n    {\n        // Track succeeded and retirement capacity was reserved before any AddRef/copy. ParkNrClone consumes\n        // these references; release requires Settled on captureWriteUsage, including reset/replay/device loss.\n        ID3D12Resource* retainedDepth = depth;\n        ID3D12Resource* retainedMotion = motion;\n        retainedDepth->AddRef();\n        retainedMotion->AddRef();\n        ParkNrClone(retainedDepth, clone.captureWriteUsage, true);\n        ParkNrClone(retainedMotion, clone.captureWriteUsage, true);\n    }\n\n'):
     assert capture_base.count(addition) == 1
@@ -250,7 +272,8 @@ for candidate in (units[present_owner].replace(body, '', 1), units[present_owner
                   units[present_owner].replace(
                       'DlssNr::Submission::Track(cmdList, clone.writeUsage) &&\n                            DlssNr::Submission::Track(cmdList, clone.captureWriteUsage)',
                       'DlssNr::Submission::Track(cmdList, clone.captureWriteUsage) &&\n                            DlssNr::Submission::Track(cmdList, clone.writeUsage)', 1),
-                  units[present_owner].replace('!PresentGuideRetirementCapacity()', 'true', 1),
+                  units[present_owner].replace('!PresentGuideRetirementCapacity()', 'true'),
+                  units[present_owner].replace('!AdmitGuideAllocation(', 'AdmitGuideAllocation(', 1),
                   units[present_owner].replace('isReadInFlight, isWriteInFlight, isShapeMatch',
                                                'isReadInFlight, isReadInFlight, isShapeMatch', 1)):
     assert candidate != units[present_owner]

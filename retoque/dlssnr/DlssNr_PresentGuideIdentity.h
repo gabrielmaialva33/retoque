@@ -16,6 +16,7 @@
 // tests/nr-present-guide-identity drives every rule on the host.
 
 #include "DlssNr_PresentGuideRing.h"
+#include "DlssNr_PresentGuideBudget.h"
 
 #include <array>
 #include <chrono>
@@ -170,7 +171,7 @@ inline bool SameFrame(const Stamp& a, const Stamp& b)
 // the ring has overwritten them, and those after it that are still in the ring. Rule 4's quantity.
 inline uint32_t FrameCaptures(size_t picked, const PresentGuides::Ring& ring, const Stamps& stamps)
 {
-    if (picked >= kRingSize)
+    if (picked >= ring.ActiveLimit())
         return 0;
 
     const Stamp& pick = stamps[picked];
@@ -181,7 +182,7 @@ inline uint32_t FrameCaptures(size_t picked, const PresentGuides::Ring& ring, co
     uint32_t count = pick.evalsSincePresent != 0 ? pick.evalsSincePresent : 1;
     const uint64_t sequence = ring.GetSlot(picked).sequence;
 
-    for (size_t i = 0; i < kRingSize; ++i)
+    for (size_t i = 0; i < ring.ActiveLimit(); ++i)
     {
         const auto& slot = ring.GetSlot(i);
 
@@ -199,7 +200,7 @@ inline uint32_t FrameCaptures(size_t picked, const PresentGuides::Ring& ring, co
 // or kRingSize, never a third.
 inline Decision Decide(size_t picked, const PresentGuides::Ring& ring, const Stamps& stamps, const Present& present)
 {
-    if (picked >= kRingSize || !ring.GetSlot(picked).recorded)
+    if (picked >= ring.ActiveLimit() || !ring.GetSlot(picked).recorded)
         return { kRingSize, Reason::NoCapture };
 
     const auto refuse = [](Reason reason) { return Decision { kRingSize, reason }; };
@@ -443,6 +444,7 @@ class Tracker
     }
 
     const Stamps& Stamped() const { return _stamps; }
+    void Forget(size_t slot) { _stamps[slot] = {}; }
     uint64_t Epoch() const { return _epoch; }
 
     void Reset()
@@ -525,8 +527,9 @@ enum class ProducerReason : uint8_t
     RetiredCap,
     AllocFailed,
     TrackRefused,
+    Budget,
 };
-constexpr size_t kProducerReasons = 8;
+constexpr size_t kProducerReasons = 9;
 
 inline const char* ProducerReasonName(ProducerReason reason)
 {
@@ -548,6 +551,8 @@ inline const char* ProducerReasonName(ProducerReason reason)
         return "alloc-failed";
     case ProducerReason::TrackRefused:
         return "track-refused";
+    case ProducerReason::Budget:
+        return "VRAM budget";
     }
     return "?";
 }
@@ -565,6 +570,8 @@ struct ProducerCounts
     uint32_t busyWriteInFlight = 0;
     uint64_t residentBytes = 0;
     uint64_t parkedBytes = 0;
+    uint64_t requestedPairBytes = 0, budgetBytes = 0, usageBytes = 0;
+    PresentGuideBudget::Snapshot capacity {};
 };
 
 inline uint32_t ProducerSkips(const ProducerCounts& counts)
@@ -591,6 +598,8 @@ inline uint32_t ProducerShape(const ProducerCounts& counts)
     add(counts.busyReadInFlight);
     add(counts.busyWriteInFlight);
     add(counts.parkedBytes);
+    shape |= static_cast<uint32_t>(counts.capacity.reason) << 16;
+    shape |= static_cast<uint32_t>(counts.capacity.activeLimit - PresentGuides::kMinRingSize) << 20;
 
     return shape;
 }
@@ -627,6 +636,10 @@ inline std::string FormatProducerSummary(const ProducerCounts& producer)
     }
     out += ", bytes resident " + std::to_string(producer.residentBytes) + " parked " +
            std::to_string(producer.parkedBytes);
+    out += " | " + PresentGuideBudget::Describe(producer.capacity);
+    if (producer.requestedPairBytes)
+        out += ", last request " + std::to_string(producer.requestedPairBytes) + " budget " +
+               std::to_string(producer.budgetBytes) + " usage " + std::to_string(producer.usageBytes);
     return out;
 }
 
@@ -635,7 +648,23 @@ class Producer
     ProducerCounts _counts {};
 
   public:
+    PresentGuideBudget::Growth growth;
+
     const ProducerCounts& Open() const { return _counts; }
+
+    bool MayGrow(size_t active, int64_t now)
+    {
+        return growth.MayGrow(active, _counts.skipped[static_cast<size_t>(ProducerReason::SlotsBusy)], now);
+    }
+
+    void SetCapacity(size_t active) { _counts.capacity = { static_cast<uint8_t>(active), growth.reason }; }
+
+    void NoteBudget(const PresentGuideBudget::Observation& o)
+    {
+        _counts.requestedPairBytes = o.requestedPairBytes;
+        _counts.budgetBytes = o.dxgiBudgetBytes;
+        _counts.usageBytes = o.dxgiUsageBytes;
+    }
 
     void NoteRecorded(PresentGuides::AcquireKind kind, uint64_t residentBytes, uint64_t parkedBytes)
     {
@@ -644,6 +673,7 @@ class Producer
         switch (kind)
         {
         case PresentGuides::AcquireKind::ReusedMatching:
+            growth.NoteReuse();
             ++_counts.reusedMatching;
             break;
         case PresentGuides::AcquireKind::ReusedEmpty:
@@ -676,6 +706,8 @@ class Producer
             _counts.busyReadInFlight += acquire.busyReadInFlight;
             _counts.busyWriteInFlight += acquire.busyWriteInFlight;
         }
+        else
+            growth.EndWindow();
         _counts.residentBytes = residentBytes;
         _counts.parkedBytes = parkedBytes;
     }
@@ -692,6 +724,8 @@ class Producer
         _counts = {};
         _counts.residentBytes = out.residentBytes;
         _counts.parkedBytes = out.parkedBytes;
+        _counts.capacity = out.capacity;
+        growth.EndWindow();
         return out;
     }
 
@@ -841,6 +875,10 @@ class Consumer
 
         ++_counts.presents;
         _counts.enforced += present.enforceLag ? 1 : 0;
+        if (producer != nullptr)
+            producer->growth.NotePresent(outcome == Outcome::Used && !decision.lagBeyond,
+                                         decision.reason == Reason::Consumed ||
+                                             (outcome == Outcome::Skipped && decision.reason == Reason::NoCapture));
 
         const bool havePick = picked < kRingSize && ring.GetSlot(picked).recorded;
         const uint64_t sequence = havePick ? ring.GetSlot(picked).sequence : 0;
@@ -985,6 +1023,7 @@ struct Status
     uint32_t producerSkipped = 0;                          // captures the producer skipped in this second
     ProducerReason producerTop = ProducerReason::Recorded; // the most frequent producer skip reason
     bool countsOverflow = false;                           // packed counts are lower bounds, not exact totals
+    PresentGuideBudget::Snapshot capacity {};              // published separately; the count word is full
 };
 
 // Packed into one word, so it is published with a store and read with a load, without the ring's lock. Each count

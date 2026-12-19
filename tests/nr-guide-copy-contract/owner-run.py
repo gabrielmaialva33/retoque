@@ -36,7 +36,7 @@ std::mutex g_nrMutex;
 struct Config { struct { bool value_or_default() const { return true; } } DlssNrEnabled; struct { bool value_or_default() const { return false; } } DlssNrSkipStandDown; struct { bool value_or_default() const { return false; } } DlssNrLeanBarriers; std::optional<std::string> DlssNrMaskInspection;
                 static Config* Instance() { static Config c; return &c; } };
 struct { bool failed=false; bool reset=false; } g_nr;
-struct DlssNrFrameInfo { bool GameGuides=false; unsigned RenderSubrectWidth=1, RenderSubrectHeight=1; void* ExposureTexture=nullptr; uint64_t PictureEpoch=0;
+struct DlssNrFrameInfo { bool GameGuides=false; bool DepthInverted=false; unsigned RenderSubrectWidth=1, RenderSubrectHeight=1; void* ExposureTexture=nullptr; uint64_t PictureEpoch=0;
                          bool PresentSource=false, BridgeHost=false, AfterRayReconstruction=false; };
 // The main-picture epoch gate (DlssNr_Pictures.h; tests/nr-main-picture covers it): no epoch here, so never Restart.
 DlssNr::Pictures::EpochGate g_pictureEpoch; void InvalidateExposureMeter() {}
@@ -63,8 +63,7 @@ dispatch=main[main.index('bool DlssNr_Dx12::Dispatch('):main.index('    g_active
 unit+=dispatch+'    assert(advisorEvaluation == 0 && !advisor.settings && advisor.token == 0);\n    return true;\n}\n'
 unit+='struct GuideCapture { ID3D12Resource* depth=nullptr;ID3D12Resource* motion=nullptr; };\n'
 unit+='DlssNr::PresentGuideIdentity::ProducerReason g_lastSkipReason = DlssNr::PresentGuideIdentity::ProducerReason::Recorded;\n'
-unit+='static uint64_t ResidentGuideBytes() { return 0; }\n'
-unit+='static uint64_t ParkedGuideBytes() { return 0; }\n'
+unit+='static uint64_t ResidentGuideBytes();\nstatic uint64_t ParkedGuideBytes();\n'
 unit+='static void NoteGuideCapture(DlssNr::PresentGuideIdentity::ProducerReason reason, const DlssNr::PresentGuides::AcquireReport&, uint64_t, uint64_t) { g_lastSkipReason = reason; }\n'
 unit+='static void NoteCaptureSkipUnlocked(DlssNr::PresentGuideIdentity::ProducerReason reason) { g_lastSkipReason = reason; }\n'
 capture=guides[guides.index('static bool CaptureGuides('):guides.index('    struct AllocFailKey',guides.index('static bool CaptureGuides('))]
@@ -76,6 +75,7 @@ assert post_anchor in guides, 'clone rejection guard missing'
 begin=guides.index(post_anchor)
 unit+=guides[begin:guides.index('    if (candDepth == nullptr || candMotion == nullptr)',begin)]
 unit+='    return true; }\n'
+unit+=function(guides,'static D3D12_RESOURCE_DESC PresentGuideDesc(')
 unit+=function(guides,'static ID3D12Resource* CreatePresentGuideClone(')
 unit+='''
 namespace Microsoft::WRL {
@@ -83,6 +83,11 @@ template <typename T> class ComPtr {
     T* p_ = nullptr;
 public:
     ComPtr() = default;
+    ComPtr(ComPtr&& other) : p_(other.Detach()) {}
+    ComPtr& operator=(ComPtr&& other) { Attach(other.Detach()); return *this; }
+    explicit operator bool() const { return p_ != nullptr; }
+    T* operator->() const { return p_; }
+    void Reset() { Attach(nullptr); }
     ~ComPtr() { delete p_; }
     void Attach(T* p) { delete p_; p_ = p; }
     T* Get() const { return p_; }
@@ -92,6 +97,9 @@ public:
 namespace DlssNr::Submission {
 struct Usage { int tag = 0; };
 static bool g_trackOk = true;
+bool Completed(const Usage& u) { return u.tag == 0; }
+bool Settled(const Usage& u) { return u.tag == 0; }
+bool CaptureReusable(const Usage& u) { return u.tag == 0; }
 inline bool Track(ID3D12GraphicsCommandList*, Usage& u) {
     if (!g_trackOk) return false;
     u.tag += 10;
@@ -122,6 +130,9 @@ struct FakeSlotClone {
     DlssNr::Submission::Usage writeUsage {};
     DlssNr::Submission::Usage captureWriteUsage {};
     bool tracked = false;
+    bool readTracked = false;
+    unsigned width = 1, height = 1;
+    DlssNr::Submission::Usage readUsage {}, presentReadUsage {};
     uint64_t depthBytes = 0;
     uint64_t motionBytes = 0;
     DXGI_FORMAT sourceDepthFormat = DXGI_FORMAT_UNKNOWN;
@@ -133,8 +144,17 @@ struct FakeSlotClone {
     uint32_t sourceMotionHeight = 0;
     unsigned sourceMotionFlags = 0;
 };
+'''
+unit += (HERE/'growth-fakes.h').read_text()
+unit += function(guides, 'static uint64_t ResidentGuideBytes(')
+unit += function(guides, 'static uint64_t ParkedGuideBytes(')
+unit += function(guides, 'struct GuideMemory\n') + ';\nGuideMemory guideMemory;\n'
+unit += function(guides, 'static bool AdmitGuideAllocation(')
+unit += '''
 bool RunCaptureReplaceStep(FakeSlotClone& clone, ID3D12Device* device, ID3D12GraphicsCommandList* cmdList,
                            ID3D12Resource* depth, ID3D12Resource* motion, bool streamline = false) {
+    const bool enabled = false, growing = false;
+    const int64_t now = 0;
     struct { struct { bool streamline; } output; } source { { streamline } };
     device->AddRef();
     const void* const devId = static_cast<const void*>(device);
@@ -155,6 +175,24 @@ replace_start = guides.index('    const bool replaceDepth =')
 replace_end = guides.index('    // With GpuTiming off nothing below reads the timing settings', replace_start)
 unit += guides[replace_start:replace_end] + '    return true;\n}\n'
 
+# Exercise the actual allocation/track/commit gates together. Omit the GPU commands between them.
+core = function(guides, 'static bool CaptureGuides(')
+unit += 'namespace GrowthCases {\nPresentGuides::Ring g_presentGuideRing;\n'
+unit += function(guides, 'static void NoteGuideCapture(')
+unit += function(guides, 'static bool ParkGuideTail(')
+unit += '''
+bool Record(ID3D12Device* device, ID3D12GraphicsCommandList* cmdList, ID3D12Resource* depth, ID3D12Resource* motion) {
+    struct { PresentGuideIdentity::Stamp output {}; } source;
+    DlssNrFrameInfo frame {};
+    device->AddRef();
+    const auto depthDesc = depth->GetDesc();
+    const auto motionDesc = motion->GetDesc();
+'''
+unit += core[core.index('    struct AllocFailKey'):core.index('    // All tag metadata')]
+unit += core[core.index('    g_guideIdentity.producer.SetBytes'):core.index('    // With GpuTiming off')]
+unit += core[core.index('    DlssNr::PresentGuideIdentity::Stamp stamp'):core.index('    DlssNr::PresentDepthDx12::Captured')]
+unit += core[core.index('    if (trim &&'):core.index('    if (captureTiming)')]
+unit += '    return true;\n}\n' + (HERE/'growth-cases.h').read_text() + '\n}\n'
 unit+='''
 template<class F> bool Compose(F fn,ID3D12Device* d) {
     if constexpr(std::is_same_v<std::invoke_result_t<F,ID3D12Device*>,bool>) return fn(d);
@@ -171,7 +209,9 @@ int main(int argc,char**argv) {
     ID3D12Resource color,depth,motion,output,exposure;
     for(auto* r:{&color,&depth,&motion,&output,&exposure})r->device=&a;
     DlssNrFrameInfo frame;
-    if(which=="capture-postallocation") {
+    if(which=="capture-growth") {
+        GrowthCases::Run(&a, &cmd, &depth, &motion);
+    } else if(which=="capture-postallocation") {
         assert(!RejectUnusableClone(false));assert(g_presentGuideRing.invalidations==1);
         assert(g_lastSkipReason==DlssNr::PresentGuideIdentity::ProducerReason::Incompatible);
         assert(!RejectUnusableClone(true));assert(g_presentGuideRing.invalidations==1);
@@ -298,7 +338,8 @@ with tempfile.TemporaryDirectory(prefix='retoque-device-owner-') as temp:
                  'dispatch-output','dispatch-exposure','dispatch-owner','dispatch-valid','dispatch-stale','dispatch-detached',
                  'dispatch-wrapped','dispatch-wrapped-foreign','dispatch-wrapped-list',
                  'capture-cmd','capture-motion','capture-planes','capture-quality','capture-mips',
-                 'capture-two-planes','capture-valid','capture-postallocation','capture-prepark-order','capture-sl-source-refs'):
+                 'capture-two-planes','capture-valid','capture-postallocation','capture-prepark-order','capture-sl-source-refs',
+                 'capture-growth'):
         r=subprocess.run([str(binary),name], timeout=15)
         if r.returncode:failures.append(name)
         else:print('PASS:',name,flush=True)

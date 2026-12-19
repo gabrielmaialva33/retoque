@@ -135,6 +135,10 @@ struct LUID
     unsigned long LowPart = 0;
     long HighPart = 0;
 };
+struct D3D12_RESOURCE_ALLOCATION_INFO
+{
+    uint64_t SizeInBytes;
+};
 inline unsigned long nextFakeAdapter = 0x1000;
 // Each fake device is on its own adapter unless a case says otherwise. A wrapper (ReShade's proxy) shares the adapter
 // of the device it wraps, and what it creates reports that device, as ReShade leaves resources unwrapped.
@@ -143,6 +147,16 @@ struct ID3D12Device
     LUID luid { ++nextFakeAdapter, 0 };
     ID3D12Device* wraps = nullptr;
     LUID GetAdapterLuid() { return luid; }
+    uint64_t allocationSize = 16ull << 20;
+    unsigned sizeQueries = 0;
+    D3D12_RESOURCE_ALLOCATION_INFO GetResourceAllocationInfo(unsigned, unsigned count, const D3D12_RESOURCE_DESC* desc)
+    {
+        assert(count == 1 && desc->MipLevels == 1 && desc->Alignment == 0);
+        assert(!(desc->Flags &
+                 (D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS)));
+        ++sizeQueries;
+        return { allocationSize };
+    }
     ID3D12Device* Underlying() { return wraps ? wraps : this; }
     unsigned refs = 1;
     bool failAllocation = false, failFormatInfo = false, wrongPlanes = false;

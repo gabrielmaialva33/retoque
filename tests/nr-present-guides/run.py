@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix="optiscaler-present-guides-") as tmp:
 
     ring_hdr = (ROOT / "retoque/dlssnr/DlssNr_PresentGuideRing.h").read_text()
     mutants = [
+        ("ignore-active-limit", "i < _activeLimit && i < limit", "i < kMaxRingSize && i < limit"),
         (
             "ignore-write-in-flight",
             "if (isWriteInFlight(_slots[i].writeToken))",

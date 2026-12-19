@@ -829,7 +829,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Present-time guide snapshot ring selection, completion tracking, and cross-queue deadlock avoidance."
+summary = "Present-time guide snapshot ring limits 4..8, safe tail removal, completion tracking and cross-queue deadlock avoidance."
 
 [nr-present-guide-identity]
 path = "nr-present-guide-identity"
@@ -837,7 +837,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Present-guide identity, step 1: every rule alone and in order, rule 6 enforced at the boundary only, narrowing only, ring scenarios, a long run that reads only accepted captures, the window and its line, the source-change reset, the status and the menu line, the glue sliced from the renderer, and guards that both consumers read only the decision's slot."
+summary = "Present-guide identity, boundary lag, narrowing, long ring scenarios, pressure and VRAM budget decisions, source resets, log/menu snapshots and renderer glue; both consumers read only the decision's slot."
 
 [repo-privacy]
 path = "repo-privacy"
@@ -1167,7 +1167,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "ReadableGuide retires incompatible copy shapes while reusing successful candidate formats."
+summary = "ReadableGuide copy shape and format reuse; present-guide allocation, tracked replacement, budgeted growth and tail retirement against D3D12 fakes."
 
 [nr-wrapped-device]
 path = "nr-wrapped-device"

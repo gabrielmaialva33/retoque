@@ -664,15 +664,21 @@ bool TrackNrRecording(ID3D12GraphicsCommandList* cmd, const DlssNrPassSnapshot& 
     return true;
 }
 
-bool VideoMemory(ID3D12Device* device, DXGI_QUERY_VIDEO_MEMORY_INFO& memory)
+IDXGIAdapter3* OpenVideoMemoryAdapter(ID3D12Device* device)
 {
     IDXGIFactory4* factory = nullptr;
     IDXGIAdapter3* adapter = nullptr;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
-        return false;
+        return nullptr;
     const HRESULT found = factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter));
     factory->Release();
-    if (FAILED(found))
+    return SUCCEEDED(found) ? adapter : nullptr;
+}
+
+bool VideoMemory(ID3D12Device* device, DXGI_QUERY_VIDEO_MEMORY_INFO& memory)
+{
+    IDXGIAdapter3* adapter = OpenVideoMemoryAdapter(device);
+    if (!adapter)
         return false;
     const HRESULT result = adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &memory);
     adapter->Release();
@@ -1166,24 +1172,25 @@ void ParkNrClone(ID3D12Resource*& res, const DlssNr::Submission::Usage& usage, b
     if (res == nullptr)
         return;
 
-    uint64_t bytes = 0;
+    NrRetired r;
     for (auto& clone : g_presentGuideClones)
     {
         if (clone.depth == res)
         {
-            bytes = clone.depthBytes;
+            r.cloneBytes = clone.depthBytes;
+            r.unknownCloneBytes = !clone.depthBytes;
             clone.depthBytes = 0;
             break;
         }
         if (clone.motion == res)
         {
-            bytes = clone.motionBytes;
+            r.cloneBytes = clone.motionBytes;
+            r.unknownCloneBytes = !clone.motionBytes;
             clone.motionBytes = 0;
             break;
         }
     }
 
-    NrRetired r;
     r.tracked = tracked;
     r.requiresPresentFence = !r.tracked && s_trackingTransition;
     if (tracked)
@@ -1191,7 +1198,6 @@ void ParkNrClone(ID3D12Resource*& res, const DlssNr::Submission::Usage& usage, b
     else
         r.presentSerial = SnapshotUntrackedPresentSerial();
     r.resource = res;
-    r.cloneBytes = bytes;
     res = nullptr;
     g_nrRetired.push_back(r);
 }

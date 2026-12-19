@@ -2,6 +2,7 @@
 #include "DlssNr_PresentDepthDx12.h"
 #include "DlssNr_PresentDepth.h"
 #include "DlssNr_PresentDepthTables.h"
+#include "DlssNr_PresentGuideRing.h"
 #include <Config.h>
 #include <State.h>
 #include <Logger.h>
@@ -61,7 +62,7 @@ struct Owner
     // of heap on the 16 GB GitHub runner (C1060, retoque-v0.3.0 release workflow, 2026-11-20).
     std::array<ListSlot, kLists> lists;
     std::array<QueueSlot, kQueues> queues {};
-    std::array<Capture, 4> captures {};
+    std::array<Capture, PresentGuides::kMaxRingSize> captures {};
     std::atomic<uint64_t> stamp { 0 }, calls { 0 }, samples { 0 }, sampledNs { 0 };
     std::atomic<bool> overflow { false };
     std::atomic<bool> running { false };

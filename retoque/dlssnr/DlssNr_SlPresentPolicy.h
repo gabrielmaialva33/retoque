@@ -57,7 +57,7 @@ struct Marker
 class Frames
 {
   public:
-    static constexpr size_t Capacity = PresentGuides::kRingSize;
+    static constexpr size_t Capacity = PresentGuides::kMinRingSize; // independent token history, not clone capacity
     struct Entry
     {
         uint32_t token = 0, viewport = 0;

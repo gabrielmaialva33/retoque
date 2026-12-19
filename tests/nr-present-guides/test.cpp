@@ -61,16 +61,16 @@ void TestCaptureReuseAndCancelledRing()
     auto noRead = [](void*) { return false; };
     auto writeBusy = [&](void* token) { return CaptureBusy(token, done); };
     auto shape = [](size_t) { return true; };
-    for (size_t i = 0; i < kRingSize; ++i)
+    for (size_t i = 0; i < kMinRingSize; ++i)
     {
         assert(ring.AcquireForRecord(noRead, writeBusy, shape) == i);
         assert(model.Track(200 + i, captures[i], completed));
         ring.CommitRecord(i, 1920, 1080, false, 1000 + i, &captures[i], nullptr);
     }
     assert(ring.AcquireForRecord(noRead, writeBusy, shape) == kRingSize);
-    for (size_t i = 0; i < kRingSize; ++i)
+    for (size_t i = 0; i < kMinRingSize; ++i)
         Model::AfterReset(model.Current(200 + i), true); // discard all captures without Execute
-    for (size_t i = 0; i < kRingSize; ++i)
+    for (size_t i = 0; i < kMinRingSize; ++i)
     {
         const size_t slot = ring.AcquireForRecord(noRead, writeBusy, shape);
         assert(slot == i); // no permanent four-slot starvation after successful Reset
@@ -609,8 +609,73 @@ void TestFullSubmissionModelSimulation()
     assert(r5.enhanced >= 19990 && r5.capSkip == 0);
 }
 
+void TestActiveLimit()
+{
+    Ring ring;
+    static_assert(kMinRingSize == 4 && kMaxRingSize == 8);
+    bool reads[kMaxRingSize] {}, writes[kMaxRingSize] {};
+    const auto busy = [](void* token) { return token && *static_cast<bool*>(token); };
+    const auto ready = [](void*) { return true; };
+    const auto acquire = [&]()
+    {
+        return ring.AcquireForRecord(busy, busy,
+                                     [&](size_t i)
+                                     {
+                                         assert(i < ring.ActiveLimit());
+                                         return false;
+                                     });
+    };
+    for (size_t n = 4; n <= 8; ++n)
+    {
+        assert(ring.ActiveLimit() == n);
+        ring.CommitRecord(n, 1, 1, false, 1, nullptr, nullptr);
+        assert(!ring.NewestRecordedSequence() || ring.NewestRecordedSequence() == n - 1);
+        for (size_t i = n == 4 ? 0 : n - 1; i < n; ++i)
+        {
+            assert(acquire() == i);
+            ring.CommitRecord(i, 1, 1, false, 1, &writes[i], &reads[i]);
+            writes[i] = true;
+        }
+        assert(acquire() == kNoSlot);
+        writes[n - 1] = false;
+        reads[n - 1] = true;
+        assert(acquire() == kNoSlot);
+        reads[n - 1] = false;
+        assert(acquire() == n - 1);
+        assert(ring.PickForPresent(ready, 1) == n - 1);
+        assert(acquire() == kNoSlot);
+        writes[n - 1] = true;
+        ring.ActivateNext();
+    }
+    assert(ring.ActiveLimit() == 8);
+    auto park = [](size_t) { return true; };
+    writes[7] = false;
+    assert(!ring.TryRetireLast(busy, busy, park)); // last read
+    writes[0] = false;
+    assert(ring.PickForPresent([&](void* token) { return token == &writes[0]; }, 1) == 0);
+    for (size_t n = 8; n > 4; --n)
+    {
+        writes[n - 1] = true;
+        assert(!ring.TryRetireLast(busy, busy, park));
+        writes[n - 1] = false;
+        reads[n - 1] = true;
+        assert(!ring.TryRetireLast(busy, busy, park));
+        reads[n - 1] = false;
+        assert(!ring.TryRetireLast(busy, busy, [](size_t) { return false; }));
+        assert(ring.ActiveLimit() == n);
+        assert(ring.TryRetireLast(busy, busy, park));
+        assert(!ring.GetSlot(n - 1).recorded && !ring.GetSlot(n - 1).writeToken);
+    }
+    assert(!ring.TryRetireLast(busy, busy, park));
+    assert(ring.PickForPresent(ready, 1) == 3);
+    ring.ActivateNext();
+    ring.Reset();
+    assert(ring.ActiveLimit() == 4 && ring.PickForPresent(ready, 1) == kNoSlot);
+}
+
 int main()
 {
+    TestActiveLimit();
     TestCaptureReuseAndCancelledRing();
     TestRingBasicAcquireCommitPick();
     TestRingInFlightReadProtectionNotLastRead();

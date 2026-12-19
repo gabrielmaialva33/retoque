@@ -508,6 +508,12 @@ VulkanPresentFgTransport=auto
 ; true or false - Default (auto) is false
 RequireDlss=auto
 
+; Experimental D3D12 present guides (including the D3D11 bridge). Off keeps four capture slots.
+; On permits 4..8 under sustained pressure, caps live and parked clones at 512 MiB and requires
+; 128 MiB of local VRAM headroom for extra slots. Measure first: docs/dlssnr/design/present-guide-budget.md
+; true or false - Default (auto) is false
+PresentGuideGrowth=auto
+
 ; Startup-only D3D12 depth observer, requires Enabled=true and HookMethod=2.
 ; constant: unchanged guides. log: rank submitted depth candidates and log refusals/comparisons only.
 ; Never supplies depth to the model. No observer hooks/bookkeeping with constant, auto or an invalid value.

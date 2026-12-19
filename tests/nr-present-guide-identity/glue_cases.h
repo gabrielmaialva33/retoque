@@ -364,6 +364,21 @@ int main()
         GLUE_CHECK(g_logged[0].find("bytes resident " + std::to_string(32ull << 20) + " parked " +
                                     std::to_string(8ull << 20)) != std::string::npos);
         GLUE_CHECK(PresentGuidesLine().find("; 1 capture skipped (slots-busy)") != std::string::npos);
+        GLUE_CHECK(PresentGuidesLine().find("ring 4 slots (growth off)") != std::string::npos);
+        g_presentGuideRing.ActivateNext();
+        g_guideIdentity.producer.growth.Changed(true, NowMs());
+        NoteGuideCapture(PresentGuideIdentity::ProducerReason::Recorded, {}, 0, 0);
+        g_fakeNowMs += 1001;
+        CountPresentPassGuides({}, kRingSize, Outcome::None);
+        PresentGuideIdentity::Status snapshot;
+        GLUE_CHECK(RecentGuideStatus(&snapshot) && snapshot.capacity.activeLimit == 5);
+        GLUE_CHECK(PresentGuidesLine().find("ring 5 slots (grew under pressure)") != std::string::npos);
+        g_guideIdentity.producer.growth.reason = PresentGuideBudget::Reason::AdapterBudget;
+        NoteGuideCapture(PresentGuideIdentity::ProducerReason::Budget, {}, 0, 0);
+        g_fakeNowMs += 1001;
+        CountPresentPassGuides({}, kRingSize, Outcome::Skipped);
+        GLUE_CHECK(PresentGuidesLine().find("capture skipped on 1 frames (VRAM budget)") != std::string::npos);
+        GLUE_CHECK(PresentGuidesLine().find("insufficient or unknown VRAM budget") != std::string::npos);
     }
 
     // The bridge: a refusal is not read and is counted; with the pass off, or at a HookMethod it is not built for, or

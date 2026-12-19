@@ -14,7 +14,11 @@ namespace DlssNr::PresentGuides
 {
 // Four capture sets (RenoDX kPresentGuideSets): the newest, one the game may be copying into,
 // one a present on the GPU may still read, and one a present read last.
-constexpr size_t kRingSize = 4;
+constexpr size_t kMinRingSize = 4;
+constexpr size_t kMaxRingSize = 8;
+constexpr size_t kNoSlot = kMaxRingSize;
+// Existing consumers use this both for storage and as the out-of-range sentinel, never the active count.
+constexpr size_t kRingSize = kMaxRingSize;
 // Drop captures older than 250 ms as stale (RenoDX kPresentGuideMaxAgeMs / present_path.hpp:155-168).
 constexpr int64_t kPresentGuideMaxAgeMs = 250;
 
@@ -49,11 +53,32 @@ struct AcquireReport
 
 class Ring
 {
-    Slot _slots[kRingSize] {};
+    Slot _slots[kMaxRingSize] {};
+    size_t _activeLimit = kMinRingSize;
     size_t _lastReadIndex = kRingSize; // index of the slot present last read
     uint64_t _nextSequence = 1;
 
   public:
+    size_t ActiveLimit() const { return _activeLimit; }
+
+    // Called only after allocation and tracking. An inactive slot is always empty, never a hidden busy slot.
+    void ActivateNext()
+    {
+        if (_activeLimit < kMaxRingSize)
+            ++_activeLimit;
+    }
+
+    template <typename ReadPred, typename WritePred, typename Park>
+    bool TryRetireLast(ReadPred isReadInFlight, WritePred isWriteInFlight, Park park)
+    {
+        const size_t i = _activeLimit - 1;
+        if (_activeLimit <= kMinRingSize || i == _lastReadIndex || isReadInFlight(_slots[i].readToken) ||
+            isWriteInFlight(_slots[i].writeToken) || !park(i))
+            return false;
+        _slots[--_activeLimit] = {};
+        return true;
+    }
+
     // Selects a slot to record a new capture into on the evaluate command list.
     // Skips the slot read last, slots currently being read by in-flight present commands, and slots whose
     // previous capture write is still in flight on the GPU.
@@ -62,7 +87,7 @@ class Ring
     // If all slots are currently busy, returns kRingSize (skips capture, matching RenoDX).
     template <typename ReadPred, typename WritePred, typename MatchPred>
     size_t AcquireForRecord(ReadPred isReadInFlight, WritePred isWriteInFlight, MatchPred isShapeMatch,
-                            AcquireReport* report = nullptr)
+                            AcquireReport* report = nullptr, size_t limit = kMaxRingSize)
     {
         AcquireReport out {};
         size_t bestMatching = kRingSize;
@@ -71,7 +96,7 @@ class Ring
         size_t bestEvict = kRingSize;
         uint64_t oldestEvictSeq = UINT64_MAX;
 
-        for (size_t i = 0; i < kRingSize; ++i)
+        for (size_t i = 0; i < _activeLimit && i < limit; ++i)
         {
             if (i == _lastReadIndex)
             {
@@ -155,7 +180,7 @@ class Ring
     void CommitRecord(size_t index, uint32_t w, uint32_t h, bool depthInverted, int64_t nowMs, void* writeToken,
                       void* readToken)
     {
-        if (index >= kRingSize)
+        if (index >= _activeLimit)
             return;
 
         _slots[index].sequence = _nextSequence++;
@@ -170,7 +195,7 @@ class Ring
 
     void InvalidateSlot(size_t index)
     {
-        if (index < kRingSize)
+        if (index < _activeLimit)
         {
             _slots[index].recorded = false;
             _slots[index].sequence = 0;
@@ -188,7 +213,7 @@ class Ring
         size_t newestCompleted = kRingSize;
         uint64_t highestSeq = 0;
 
-        for (size_t i = 0; i < kRingSize; ++i)
+        for (size_t i = 0; i < _activeLimit; ++i)
         {
             if (!_slots[i].recorded)
                 continue;
@@ -221,6 +246,7 @@ class Ring
     {
         for (auto& s : _slots)
             s = Slot {};
+        _activeLimit = kMinRingSize;
         _lastReadIndex = kRingSize;
         _nextSequence = 1;
     }

@@ -47,3 +47,8 @@ the real device still refuses the wrapper's list: lists are held to the exact de
 The 2026-11-26 b1 case also executes the production capture replacement/retention fragment: source references
 are acquired only after capacity and both tracking admissions succeed, and parking uses the capture write Usage.
 Capacity/Track refusal acquires no source reference. This is host ownership evidence, not a GPU lifetime run.
+
+The growth case joins the production capture selection, allocation and commit slices (omitting GPU
+recording). It exercises the adapter/sample cache, reuses without queries, unknown and low budgets,
+allocation and tracking rollback, and a tail blocked by writes, unsettled reads and retirement capacity.
+Sizes, adapter, submission predicates and parking are fakes, not evidence of DXGI residency or fence timing.

@@ -942,6 +942,97 @@ void SettledNewest()
     CHECK(e.PresentFrame(D1, SC1, 2560, 1440).reason == Reason::Accepted);
 }
 
+// Step 2: pressure expires both at window rollover and if the host stops presenting.
+void BudgetAndPressure()
+{
+    namespace B = DlssNr::PresentGuideBudget;
+    B::Observation o;
+    o.matchingReuse = true;
+    o.residentBytes = UINT64_MAX;
+    o.parkedBytes = 1;
+    o.retiredCapOk = false;
+    o.dxgiUsageBytes = UINT64_MAX;
+    CHECK(B::Evaluate(o).allowed && B::Evaluate(o).committedAfterBytes == UINT64_MAX);
+    o.matchingReuse = false;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::InvalidRequest);
+    o.requestedPairBytes = 1;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::RetiredCap);
+    o.retiredCapOk = true;
+    o.guideCapBytes = UINT64_MAX;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::GuideCap);
+    o = {};
+    o.requestedPairBytes = 1;
+    o.dxgiFresh = true;
+    o.dxgiBudgetBytes = o.dxgiUsageBytes = 1;
+    CHECK(B::Evaluate(o).allowed); // first baseline slot
+    o.residentBytes = 1;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::AdapterBudget);
+    o.dxgiBudgetBytes = 0;
+    CHECK(B::Evaluate(o).allowed);
+    o.isGrowth = true;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::AdapterBudget);
+    o.dxgiFresh = false;
+    o.dxgiBudgetBytes = UINT64_MAX;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::AdapterBudget);
+    o.dxgiFresh = true;
+    o.dxgiUsageBytes = UINT64_MAX;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::AdapterBudget);
+    o.dxgiUsageBytes = 2ull << 30;
+    o.parkedBytes = 64ull << 20;
+    o.residentBytes = 384ull << 20;
+    o.requestedPairBytes = 64ull << 20;
+    o.dxgiBudgetBytes = o.dxgiUsageBytes + B::kAdapterHeadroomBytes + o.requestedPairBytes;
+    CHECK(B::Evaluate(o).allowed && B::Evaluate(o).committedAfterBytes == (512ull << 20));
+    --o.dxgiBudgetBytes;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::AdapterBudget);
+    ++o.parkedBytes;
+    CHECK(B::Evaluate(o).refusal == B::Refusal::GuideCap);
+    CHECK(B::Add(UINT64_MAX - 3, 5) == UINT64_MAX);
+
+    Producer p;
+    auto& g = p.growth;
+    CHECK(!g.Begin(true, 4, 0) && !p.MayGrow(4, 0));
+    p.NoteSkipped(ProducerReason::SlotsBusy, {}, 1, 0);
+    g.NotePresent(false, true);
+    CHECK(!p.MayGrow(4, 10)); // no recovery
+    p.NoteRecorded(DlssNr::PresentGuides::AcquireKind::ReusedMatching, 1, 0);
+    CHECK(!p.MayGrow(4, 20)); // progress but no useful capture
+    g.NotePresent(true, false);
+    CHECK(p.MayGrow(4, 30));
+    p.Take();
+    CHECK(!p.MayGrow(4, 40)); // no carry from a closed log bucket
+    p.NoteSkipped(ProducerReason::SlotsBusy, {}, 1, 0);
+    g.NotePresent(false, true);
+    g.NoteReuse();
+    g.NotePresent(true, false);
+    CHECK(!g.Begin(true, 4, 1041) && !p.MayGrow(4, 1041)); // stalled present
+    g.Changed(true, 1100);
+    CHECK(!p.MayGrow(5, 1110));
+    g.NotePresent(false, true);
+    g.NoteReuse();
+    g.NotePresent(true, false);
+    CHECK(!p.MayGrow(5, 1150)); // growth cooldown
+    CHECK(!g.Begin(true, 5, 6149) && g.Begin(true, 5, 6150));
+    g.Changed(false, 6150);
+    CHECK(!g.Begin(true, 4, 12000));
+    CHECK(!p.MayGrow(8, 12001) && g.reason == B::Reason::Ceiling);
+    CHECK(g.Begin(false, 8, 12002) && g.reason == B::Reason::Draining);
+    CHECK(!g.Begin(false, 4, 12003) && g.reason == B::Reason::Off);
+
+    Ring ring;
+    Stamps stamps {};
+    for (size_t i = 4; i < 8; ++i)
+    {
+        ring.ActivateNext();
+        stamps[i] = Good();
+        ring.CommitRecord(i, 10, 10, false, 1000, nullptr, nullptr);
+        CHECK(Decide(i, ring, stamps, GoodPresent()).slot == i);
+        auto late = GoodPresent();
+        ++late.epoch;
+        CHECK(Decide(i, ring, stamps, late).reason == Reason::Lag);
+    }
+}
+
 // Step 1's record: what is counted, the line it writes, and how often.
 void WindowAndLine()
 {
@@ -1381,6 +1472,7 @@ void SaturatedStatus()
 
 int main()
 {
+    BudgetAndPressure();
     EveryRuleAlone();
     FirstFailingOrder();
     NarrowingOnly();

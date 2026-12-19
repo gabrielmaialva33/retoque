@@ -58,7 +58,8 @@ def flat(text):
 
 # The header is pure: the standard library and the ring whose answer it narrows.
 includes = sorted(l.strip() for l in header.splitlines() if l.startswith('#include'))
-assert includes == sorted(['#include "DlssNr_PresentGuideRing.h"', '#include <array>', '#include <chrono>',
+assert includes == sorted(['#include "DlssNr_PresentGuideRing.h"', '#include "DlssNr_PresentGuideBudget.h"',
+                           '#include <array>', '#include <chrono>',
                            '#include <cstddef>', '#include <cstdint>', '#include <string>']), includes
 assert '#include <dlssnr/DlssNr_PresentGuideIdentity.h>' in renderer
 
@@ -227,7 +228,7 @@ assert renderer.count('CaptureGuides(') == 4  # its definition, two existing pro
 
 def assert_capture_guides_contract(core_src):
     assert 'g_presentGuideRing.AcquireForRecord(isReadInFlight, isWriteInFlight, isShapeMatch, &acquire)' in core_src
-    retire_cap = core_src.index('if ((replaceDepth || replaceMotion) && !PresentGuideRetirementCapacity())')
+    retire_cap = core_src.index('if ((replaceDepth || replaceMotion || growing) && !PresentGuideRetirementCapacity())')
     alloc_depth = core_src.index('newDepth.Attach(CreatePresentGuideClone(device, depth));')
     alloc_motion = core_src.index('newMotion.Attach(CreatePresentGuideClone(device, motion));')
     track_call = core_src.index('const bool trackedNow = DlssNr::Submission::Track(cmdList, clone.writeUsage) &&')
@@ -235,12 +236,19 @@ def assert_capture_guides_contract(core_src):
     park_motion = core_src.index('ParkNrClone(clone.motion, savedWriteUsage, clone.tracked);')
     detach_depth = core_src.index('clone.depth = newDepth.Detach();')
     detach_motion = core_src.index('clone.motion = newMotion.Detach();')
-    assert retire_cap < alloc_depth < alloc_motion < track_call < park_depth < park_motion < detach_depth < detach_motion
+    assert retire_cap < core_src.index('!AdmitGuideAllocation(') < alloc_depth < alloc_motion < track_call
+    assert track_call < park_depth < park_motion < detach_depth < detach_motion < core_src.index('ActivateNext()')
+    assert core_src.index('ActivateNext()') < core_src.index('CommitRecord(') < core_src.index('TryRetireLast(')
     for reason in ('MissingInput', 'Device', 'Incompatible', 'SlotsBusy', 'RetiredCap', 'AllocFailed', 'TrackRefused',
-                   'Recorded'):
+                   'Budget', 'Recorded'):
         assert f'ProducerReason::{reason}' in core_src, f'missing {reason}'
 
 assert_capture_guides_contract(core)
+cfg = (root / 'OptiScaler/Config.cpp').read_text()
+assert 'CustomOptional<bool> DlssNrPresentGuideGrowth { false };' in config
+assert 'DlssNrPresentGuideGrowth.set_from_config(readBool("DlssNr", "PresentGuideGrowth"))' in cfg
+assert 'ini.SetValue("DlssNr", "PresentGuideGrowth", GetBoolValue(Instance()->DlssNrPresentGuideGrowth.value_for_config())' in flat(cfg)
+assert 'PresentGuideGrowth=auto' in (root / 'OptiScaler.ini').read_text().split('\n[DlssNr]\n')[1].split('\n[')[0]
 
 for mut_name, mut_core in (
     ('missing-write-in-flight', core.replace(
@@ -307,6 +315,17 @@ with tempfile.TemporaryDirectory(prefix='optiscaler-nr-present-guide-identity-')
     decide = directory / 'decide'
     subprocess.run(flags + [str(here / 'decide.cpp'), '-o', str(decide)], check=True)
     subprocess.run([str(decide)], check=True)
+
+    budget = (retoque / 'dlssnr/DlssNr_PresentGuideBudget.h').read_text()
+    overlay = directory / 'double-count'
+    (overlay / 'dlssnr').mkdir(parents=True)
+    (overlay / 'dlssnr/DlssNr_PresentGuideIdentity.h').write_text(header)
+    (overlay / 'dlssnr/DlssNr_PresentGuideBudget.h').write_text(
+        budget.replace('o.dxgiBudgetBytes - o.dxgiUsageBytes - reserve', 'o.dxgiBudgetBytes - o.dxgiUsageBytes - reserve - live'))
+    mutant = overlay / 'decide'
+    subprocess.run(['g++', '-std=c++20', '-O1', '-I', str(overlay), '-I', str(retoque / 'dlssnr'),
+                    str(here / 'decide.cpp'), '-o', str(mutant)], check=True)
+    assert 'CHECK failed' in subprocess.run([str(mutant)], capture_output=True, text=True).stderr
 
     unit = directory / 'glue.cpp'
     unit.write_text((here / 'glue_fakes.h').read_text() + '\nnamespace DlssNr\n{\n' + glue + '\n} // namespace DlssNr\n' +

@@ -224,7 +224,7 @@ enum class Why
 } // namespace Enlarge
 namespace PresentGuides
 {
-constexpr unsigned kRingSize = 4;
+constexpr unsigned kRingSize = 8;
 struct Ring
 {
 };

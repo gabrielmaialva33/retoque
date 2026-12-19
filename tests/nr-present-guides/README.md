@@ -2,6 +2,10 @@
 
 Host unit test for the present-time guide snapshot ring (`retoque/dlssnr/DlssNr_PresentGuideRing.h`).
 
+The active prefix starts at four, grows one slot at a time to eight and shrinks only after both
+predicates and the owner's park callback agree. The sentinel is the storage ceiling, not the active limit.
+The model simulation still runs with four active slots. No GPU.
+
 Run: `python3 tests/nr-present-guides/run.py` (needs `g++` with C++20, ASan and UBSan).
 
 Exercises:

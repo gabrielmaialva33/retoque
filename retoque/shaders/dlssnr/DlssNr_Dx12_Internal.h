@@ -37,6 +37,7 @@
 #include <vector>
 
 struct DXGI_QUERY_VIDEO_MEMORY_INFO;
+struct IDXGIAdapter3;
 struct IDXGISwapChain3;
 class OS_Dx12;
 class DlssNr_Stabilizer_Dx12;
@@ -541,6 +542,7 @@ struct NrRetired
     DlssNr_Pulse_Dx12* pulse = nullptr;
     DlssNr_MotionProbe_Dx12* motionProbe = nullptr;
     uint64_t cloneBytes = 0;
+    bool unknownCloneBytes = false;
     // A migration never uses the legacy count-only fallback, including at shutdown.
     bool requiresPresentFence = false;
     // Heap-held reference: an abandoned NrRetired must not run a GPU destructor at static teardown.
@@ -945,6 +947,8 @@ bool UntrackedPresentFenceMatches(ID3D12CommandQueue* queue);
 void EndUntrackedPresent(ID3D12GraphicsCommandList* cmd, ID3D12CommandQueue* queue, ID3D12Fence* fence, uint64_t value);
 void ParkTrackingDiagnostics();
 bool VideoMemory(ID3D12Device* device, DXGI_QUERY_VIDEO_MEMORY_INFO& memory);
+IDXGIAdapter3* OpenVideoMemoryAdapter(ID3D12Device* device);
+void ResetGuideMemory();
 void ParkNrFeature(void*& feature);
 void ParkNrScaler(OS_Dx12*& scaler);
 void ParkNrStabilizer(DlssNr_Stabilizer_Dx12*& stabilizer);

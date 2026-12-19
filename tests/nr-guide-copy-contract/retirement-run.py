@@ -102,7 +102,12 @@ struct PresentGuideClone {
 };
 std::array<PresentGuideClone, DlssNr::PresentGuides::kRingSize> g_presentGuideClones {};
 DlssNr::PresentGuides::Ring g_presentGuideRing;
-struct { struct { void SetBytes(uint64_t, uint64_t) {} } producer; DlssNr::PresentGuideIdentity::Tracker tracker; } g_guideIdentity;
+struct { DlssNr::PresentGuideIdentity::Producer producer; DlssNr::PresentGuideIdentity::Tracker tracker; } g_guideIdentity;
+struct Config {
+    struct { bool value_or_default() const { return false; } } DlssNrPresentGuideGrowth;
+    static Config* Instance() { static Config c; return &c; }
+};
+int64_t NowMs() { assert(false); return 0; }
 // This fixture proves the default capture/collector contract. b1 admission stays off; its actual helper bodies still compile.
 namespace DlssNr::SlPresent { bool Enabled() { return false; } }
 struct { bool ambiguous = false; ID3D12Device* device = nullptr; uint32_t width = 0, height = 0;
@@ -114,7 +119,7 @@ using namespace DlssNr;
     text += function(guides, 'static bool PresentGuideRetirementCapacity(')
     text += function(guides, 'static void NoteCaptureSkipUnlocked(')
     capture = function(guides, 'static bool CaptureGuides(')
-    text += capture[:capture.index('    Microsoft::WRL::ComPtr<ID3D12Resource> newDepth;')]
+    text += capture[:capture.index('    uint64_t depthBytes = 0, motionBytes = 0;')]
     text += '    (void)needDepth; (void)needMotion; device->Release(); return true;\n}\n'
     text += '''
 struct NVSDK_NGX_Parameter { ID3D12Resource* depth=nullptr; ID3D12Resource* motion=nullptr; };

@@ -456,6 +456,7 @@ class Config
     CustomOptional<uint32_t> DlssNrHookMethod { 1 };
     // Present hook: require DLSS temporal inputs or fall back to zero/dummy guides. Default false.
     CustomOptional<bool> DlssNrRequireDlss { false };
+    CustomOptional<bool> DlssNrPresentGuideGrowth { false };
     CustomOptional<bool> DlssNrPresentSlGuides { false };
     // Startup-only D3D12 observer: constant (default) or log; never hands depth to NR.
     CustomOptional<std::string> DlssNrPresentDepth { std::string("constant") };
