@@ -22,6 +22,9 @@ inline constexpr int64_t kTicksPerSecond = 10'000'000;      // 100 ns units
 inline constexpr int64_t kStreamGap = kTicksPerSecond / 10; // 100 ms
 inline constexpr uint64_t kCropWaitMs = 1000;
 
+// Device removal can race the device check. The all-ones sentinel is never completion, even for a small serial.
+inline bool Completed(uint64_t observed, uint64_t required) { return observed != UINT64_MAX && observed >= required; }
+
 // A QueryPerformanceCounter reading in the same 100 ns units as SystemRelativeTime, without overflowing for any
 // uptime (the naive qpc * 10^7 overflows int64 after about ten days at a 10 MHz counter).
 inline int64_t QpcToTicks(int64_t qpc, int64_t frequency)

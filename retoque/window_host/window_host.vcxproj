@@ -54,7 +54,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
-      <AdditionalDependencies>windowsapp.lib;d3d11.lib;d3d12.lib;dxgi.lib;dwmapi.lib;dcomp.lib;shell32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>windowsapp.lib;d3d11.lib;d3d12.lib;dxgi.lib;dwmapi.lib;dcomp.lib;shell32.lib;user32.lib;gdi32.lib;wtsapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
@@ -82,6 +82,7 @@
     <ClCompile Include="NrSeam.cpp" />
     <ClCompile Include="Output.cpp" />
     <ClCompile Include="Sources.cpp" />
+    <ClCompile Include="TestRun.cpp" />
     <ClCompile Include="Transport.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -96,7 +97,9 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="Policy.h" />
     <ClInclude Include="Protocol.h" />
+    <ClInclude Include="SelfTest.h" />
     <ClInclude Include="Sources.h" />
+    <ClInclude Include="TestRun.h" />
     <ClInclude Include="Transport.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

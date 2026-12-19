@@ -11,6 +11,7 @@
 
 #include "Capture.h"
 #include "Overlay.h"
+#include "Pacing.h"
 
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
@@ -196,8 +197,14 @@ bool Capture::Poll(CapturedFrame& out, std::string& why)
         Direct3D11CaptureFrame frame = p.pool.TryGetNextFrame();
         if (frame == nullptr)
             return false;
-        while (Direct3D11CaptureFrame newer = p.pool.TryGetNextFrame())
+        ++out.received;
+        // A continuously refilling pool must not starve messages, shutdown or the self-test deadline.
+        while (out.received < kPoolBuffers)
         {
+            Direct3D11CaptureFrame newer = p.pool.TryGetNextFrame();
+            if (newer == nullptr)
+                break;
+            ++out.received;
             frame.Close();
             frame = std::move(newer);
             ++out.superseded;
@@ -250,7 +257,7 @@ void Capture::Retire(uint64_t completedFenceValue)
     auto& frames = impl_->frames;
     for (auto it = frames.begin(); it != frames.end();)
     {
-        if (it->held && it->fence <= completedFenceValue)
+        if (it->held && Pacing::Completed(completedFenceValue, it->fence))
         {
             it->texture.Reset();
             it->frame.Close();

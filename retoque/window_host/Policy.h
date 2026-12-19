@@ -49,7 +49,7 @@ struct WindowFacts
 
 // Null when the window may be captured; else why not, a literal. A paused source keeps its identity but is hidden,
 // minimized or cloaked for now: allowUnavailable lets those through, for the running capture's checks.
-inline const char* CandidateRefusal(const WindowFacts& w, bool allowUnavailable = false)
+inline const char* CandidateRefusal(const WindowFacts& w, bool allowUnavailable = false, bool ownPattern = false)
 {
     if (!w.exists || !w.topLevel)
         return "not a top-level window";
@@ -61,7 +61,7 @@ inline const char* CandidateRefusal(const WindowFacts& w, bool allowUnavailable 
         return "transparent, tool and non-activating windows are not captured";
     if (w.owned && !w.appWindow)
         return "owned pop-up windows are not captured";
-    if (w.pid == 0 || w.pid == w.selfPid)
+    if (w.pid == 0 || (w.pid == w.selfPid) != ownPattern)
         return "the host's own windows are not captured";
     if (!w.cloakKnown || (!allowUnavailable && w.cloaked))
         return "the window is cloaked or unknown to the compositor";

@@ -18,6 +18,7 @@
 #include "Policy.h"
 #include "Protocol.h"
 #include "Sources.h"
+#include "TestRun.h"
 #include "Transport.h"
 
 #include <winrt/base.h>
@@ -36,6 +37,8 @@ namespace
 namespace Pr = Protocol;
 // Every run event, including refusals, names the selected output. Catalog/help keep their existing shape.
 const char* outputMode = nullptr;
+// One session per process; also needed on the non-unwinding device-loss path.
+TestRun* test = nullptr;
 std::string HostEvent(const char* name, std::vector<Pr::Field> fields = {})
 {
     if (outputMode != nullptr)
@@ -142,6 +145,11 @@ int Catalog()
 
 int Refuse(Exit code, const char* stage, const std::string& why)
 {
+    if (test)
+    {
+        test->stats.stage = stage;
+        test->stats.error = why;
+    }
     Emit(HostEvent("refused", { { "stage", stage }, { "reason", why }, { "exit", int64_t(code) } }));
     return int(code);
 }
@@ -192,7 +200,7 @@ bool OverlayUpdate(HWND source, const Policy::Identity& identity, bool itemClose
 
 // Abandon, never release: the GPU may still use what the host would free.
 [[noreturn]] void RestartRequired(const std::string& why, Capture& capture, Transport& transport, Output& output,
-                                  const Counters& counters)
+                                  const Counters& counters, const Devices& devices)
 {
     auto fields = Summary(counters);
     fields.insert(fields.begin(), Pr::Field { "reason", why });
@@ -201,7 +209,16 @@ bool OverlayUpdate(HWND source, const Policy::Identity& identity, bool itemClose
     transport.Abandon();
     output.Abandon();
     fflush(stdout);
-    TerminateProcess(GetCurrentProcess(), UINT(Exit::RestartRequired));
+    int code = int(Exit::RestartRequired);
+    if (test)
+    {
+        test->stats.stage = "restart-required";
+        test->stats.error = why;
+        test->stats.removed11 = devices.d3d11->GetDeviceRemovedReason();
+        test->stats.removed12 = devices.d3d12->GetDeviceRemovedReason();
+        code = test->Finish(code);
+    }
+    TerminateProcess(GetCurrentProcess(), UINT(code));
     for (;;)
         Sleep(INFINITE);
 }
@@ -218,7 +235,7 @@ int RunCapture(const Pr::Options& options)
     if (!Capture::Supported(why))
         return Refuse(Exit::Unsupported, "capture", why);
 
-    HWND source = reinterpret_cast<HWND>(options.window);
+    HWND source = test ? test->source : reinterpret_cast<HWND>(options.window);
     if (options.countdown > 0)
     {
         for (int left = options.countdown; left > 0; --left)
@@ -229,7 +246,7 @@ int RunCapture(const Pr::Options& options)
         source = GetForegroundWindow();
     }
     const Policy::WindowFacts facts = Sources::Facts(source);
-    if (const char* refusal = Policy::CandidateRefusal(facts))
+    if (const char* refusal = Policy::CandidateRefusal(facts, false, test && source == test->source))
         return Refuse(Exit::SourceRefused, "source", refusal);
     Policy::Identity identity;
     if (!Sources::ReadIdentity(source, identity))
@@ -247,11 +264,15 @@ int RunCapture(const Pr::Options& options)
     if (!devices.CreateFactory(why))
         return Refuse(Exit::Unsupported, "devices", why);
     const Sources::AdapterChoice adapter = Sources::AdapterFor(source, devices.factory.Get());
+    if (test)
+        test->stats.adapter = adapter.name;
     if (const char* refusal = Policy::AdapterRefusal(adapter.outputFound, adapter.vendorId);
         refusal != nullptr && !(options.noNr && adapter.outputFound))
         return Refuse(Exit::SourceRefused, "adapter", refusal);
     if (!devices.Create(adapter.adapter.Get(), why))
         return Refuse(Exit::DeviceFailed, "devices", why);
+    if (test)
+        test->SampleMemory(adapter.adapter.Get());
 
     Geometry::CropInputs crop0;
     uint32_t width = 640, height = 360;
@@ -294,7 +315,8 @@ int RunCapture(const Pr::Options& options)
         return Refuse(Exit::SourceRefused, "capture", why.empty() ? std::string("no wake event") : why);
 
     Commands commands;
-    commands.Start();
+    if (!test)
+        commands.Start();
     Emit(HostEvent("started", { { "protocol", uint64_t(Pr::kProtocolVersion) },
                                 { "window", Pr::HandleText(identity.hwnd) },
                                 { "pid", uint64_t(identity.pid) },
@@ -329,12 +351,15 @@ int RunCapture(const Pr::Options& options)
         Emit(HostEvent("status", fields));
     };
 
+    const uint64_t started = test ? GetTickCount64() : 0;
+    uint64_t nextSample = 0;
     while (stopReason.empty())
     {
         const HANDLE handles[] = { wake, commands.event };
-        MsgWaitForMultipleObjectsEx(2, handles, kTickMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        MsgWaitForMultipleObjectsEx(test ? 1 : 2, handles, kTickMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         MSG message;
-        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+        unsigned messages = 0;
+        while ((!test || messages++ < 64) && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
         {
             TranslateMessage(&message);
             DispatchMessageW(&message);
@@ -361,7 +386,22 @@ int RunCapture(const Pr::Options& options)
             break;
         }
         if (devices.Lost())
-            RestartRequired("the device was lost", capture, transport, output, counters);
+            RestartRequired("the device was lost", capture, transport, output, counters, devices);
+        if (test)
+        {
+            const uint64_t elapsed = GetTickCount64() - started;
+            if (elapsed >= nextSample)
+            {
+                test->SampleMemory(adapter.adapter.Get());
+                nextSample = elapsed + 250;
+            }
+            if (test->stats.Expired(elapsed))
+            {
+                test->stats.completed = true;
+                stopReason = "self-test duration reached";
+                break;
+            }
+        }
         capture.Retire(transport.CapturedCompleted());
 
         Policy::Decision decision;
@@ -395,7 +435,13 @@ int RunCapture(const Pr::Options& options)
         }
 
         CapturedFrame frame;
-        if (!capture.Poll(frame, why))
+        const bool polled = capture.Poll(frame, why);
+        if (test)
+        {
+            test->stats.captured += frame.received;
+            test->stats.superseded += frame.superseded;
+        }
+        if (!polled)
         {
             if (!why.empty())
             {
@@ -449,7 +495,8 @@ int RunCapture(const Pr::Options& options)
         {
             // Nothing may still read the slots or the backbuffers: proved on the CPU, once per resize.
             if (!output.Drain(kDrainMs) || !transport.WaitIdle(kDrainMs))
-                RestartRequired("the GPU did not finish before a resize", capture, transport, output, counters);
+                RestartRequired("the GPU did not finish before a resize", capture, transport, output, counters,
+                                devices);
             capture.Retire(transport.CapturedCompleted());
             bool rebuilt = transport.EnsureExtent(w, h, why);
             if (rebuilt && (output.Width() != w || output.Height() != h))
@@ -463,11 +510,13 @@ int RunCapture(const Pr::Options& options)
             Emit(HostEvent("resized", { { "width", uint64_t(w) }, { "height", uint64_t(h) } }));
         }
 
-        const uint64_t serial = transport.Submit(frame.texture, crop.box);
+        const uint64_t serial = transport.Submit(frame.texture, crop.box, why);
+        if (!serial)
+            RestartRequired(why, capture, transport, output, counters, devices);
         capture.Hold(frame.token, serial);
         const bool ready = output.FrameReady(kLatencyWaitMs);
         if (!output.Consume(transport.Slot(serial), transport.Captured(), transport.Consumed(), serial, ready, why))
-            RestartRequired(why, capture, transport, output, counters);
+            RestartRequired(why, capture, transport, output, counters, devices);
         if (!ready)
         {
             ++counters.late;
@@ -478,7 +527,9 @@ int RunCapture(const Pr::Options& options)
         if (seam.Loaded())
         {
             const bool entered = seam.Present(output.Swapchain(), devices.queue.Get(), outcome);
-            if (overlay && !entered)
+            if (test)
+                test->stats.Process(outcome);
+            if ((overlay || test) && !entered)
             {
                 output.HideOverlay(NowTicks());
                 stopReason = outcome.status;
@@ -497,8 +548,24 @@ int RunCapture(const Pr::Options& options)
             }
         }
         const HRESULT presented = output.Present(options.vsync);
+        const int64_t ageTicks = test ? NowTicks() - frame.time : 0;
+        if (test && FAILED(presented))
+            test->stats.presentError = presented;
         if (presented == DXGI_ERROR_DEVICE_REMOVED || presented == DXGI_ERROR_DEVICE_RESET || devices.Lost())
-            RestartRequired("the device was lost at Present", capture, transport, output, counters);
+            RestartRequired("the device was lost at Present", capture, transport, output, counters, devices);
+        if (test && presented != S_OK)
+        {
+            output.HideOverlay(NowTicks());
+            if (presented == DXGI_STATUS_OCCLUDED)
+            {
+                ++test->stats.occluded;
+                continue;
+            }
+            test->stats.presentError = presented;
+            stopReason = "Present did not return S_OK";
+            exitCode = Refuse(Exit::DeviceFailed, "present", stopReason);
+            break;
+        }
         if (overlay)
         {
             if (FAILED(presented))
@@ -536,6 +603,11 @@ int RunCapture(const Pr::Options& options)
             }
         }
         ++counters.presented;
+        if (test)
+            test->stats.Presented(ageTicks,
+                                  (!overlay || output.OverlayVisible()) && IsWindowVisible(output.Window()) &&
+                                      !IsIconic(output.Window()),
+                                  outcome.recorded != 0, GetTickCount64() - started);
 
         LARGE_INTEGER now {};
         QueryPerformanceCounter(&now);
@@ -554,10 +626,20 @@ int RunCapture(const Pr::Options& options)
     output.EndInteraction();
     // Teardown: no new frames, then every queue and copy proved complete before anything is released.
     capture.Stop();
-    if (!output.Drain(kDrainMs) || !transport.WaitIdle(kDrainMs))
-        RestartRequired("the GPU did not finish at exit", capture, transport, output, counters);
+    if (!output.Drain(kDrainMs) || !transport.WaitIdle(kDrainMs) || devices.Lost())
+        RestartRequired("the GPU did not finish at exit", capture, transport, output, counters, devices);
     capture.Retire(transport.LastSerial());
     seam.End();
+    if (test)
+    {
+        test->SampleMemory(adapter.adapter.Get());
+        if (test->stats.error.empty())
+        {
+            test->stats.stage = test->stats.completed ? "complete" : "capture";
+            if (exitCode || !test->stats.completed)
+                test->stats.error = stopReason;
+        }
+    }
     auto fields = Summary(counters);
     fields.insert(fields.begin(), { { "reason", stopReason }, { "exit", int64_t(exitCode) } });
     Emit(HostEvent("stopped", fields));
@@ -583,6 +665,7 @@ int wmain(int argc, wchar_t** argv)
             { { "stage", "arguments" }, { "reason", parsed.error }, { "exit", int64_t(Protocol::Exit::Usage) } }));
         return int(Protocol::Exit::Usage);
     }
+    TestRun session;
     switch (parsed.options.mode)
     {
     case Protocol::Mode::Help:
@@ -590,6 +673,20 @@ int wmain(int argc, wchar_t** argv)
         return int(Protocol::Exit::Ok);
     case Protocol::Mode::Catalog:
         return Catalog();
+    case Protocol::Mode::SelfTest:
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+        if (!session.Open(parsed.options, Widen(parsed.options.report)))
+        {
+            fprintf(stderr, "Cannot create a NEW self-test report (Win32 error %lu).\n", GetLastError());
+            return 1;
+        }
+        test = &session;
+        if (!session.StartSource())
+        {
+            fprintf(stderr, "%s\n", session.stats.error.c_str());
+            return session.Finish(int(Protocol::Exit::Unsupported));
+        }
+        [[fallthrough]];
     case Protocol::Mode::Run:
         outputMode = parsed.options.overlay ? "overlay" : "preview";
         try
@@ -598,9 +695,12 @@ int wmain(int argc, wchar_t** argv)
         }
         catch (const winrt::hresult_error&)
         {
-            return Refuse(Protocol::Exit::Unsupported, "winrt", "the Windows Runtime could not be initialised");
+            const int code =
+                Refuse(Protocol::Exit::Unsupported, "winrt", "the Windows Runtime could not be initialised");
+            return test ? session.Finish(code) : code;
         }
-        return RunCapture(parsed.options);
+        const int code = RunCapture(parsed.options);
+        return test ? session.Finish(code) : code;
     }
     return int(Protocol::Exit::Usage);
 }

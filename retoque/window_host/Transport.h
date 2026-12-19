@@ -24,7 +24,8 @@ class Transport
     uint32_t Height() const { return height_; }
 
     // D3D11: copy the box out of the captured surface into the next slot and signal "captured" with its serial.
-    uint64_t Submit(ID3D11Texture2D* source, const Geometry::Box& box);
+    // Zero means the queue handoff failed: abandon the entire session, including this surface.
+    uint64_t Submit(ID3D11Texture2D* source, const Geometry::Box& box, std::string& why);
 
     // D3D12: the slot that serial was copied into, and the fences to wait on and signal.
     ID3D12Resource* Slot(uint64_t serial) const { return slots12_[serial % kSlots].Get(); }

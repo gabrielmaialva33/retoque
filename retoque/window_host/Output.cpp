@@ -4,6 +4,7 @@
 // both GPL-3.0. No source copied; see Licenses/NRAnything_ATTRIBUTION.txt. The D3D12 queue and visibility gate are
 // ours.
 #include "Output.h"
+#include "Pacing.h"
 #include "Policy.h"
 
 namespace RetoqueWindowHost
@@ -278,10 +279,11 @@ bool Output::FrameReady(DWORD milliseconds) const
 
 bool Output::Reusable(UINT index, std::string& why)
 {
-    if (fence_->GetCompletedValue() >= listFence_[index])
+    if (Pacing::Completed(fence_->GetCompletedValue(), listFence_[index]))
         return true;
     if (SUCCEEDED(fence_->SetEventOnCompletion(listFence_[index], event_)) &&
-        WaitForSingleObject(event_, kListWaitMs) == WAIT_OBJECT_0 && fence_->GetCompletedValue() >= listFence_[index])
+        WaitForSingleObject(event_, kListWaitMs) == WAIT_OBJECT_0 &&
+        Pacing::Completed(fence_->GetCompletedValue(), listFence_[index]))
         return true;
     why = "a preview command list did not complete within 2 s";
     return false;
@@ -341,7 +343,11 @@ bool Output::Consume(ID3D12Resource* slot, ID3D12Fence* captured, ID3D12Fence* c
         ID3D12CommandList* lists[] = { list };
         queue_->ExecuteCommandLists(1, lists);
         listFence_[index] = ++fenceValue_;
-        queue_->Signal(fence_.Get(), fenceValue_);
+        if (FAILED(hr = queue_->Signal(fence_.Get(), fenceValue_)))
+        {
+            why = Failure("the queue could not signal copy completion", hr);
+            return false;
+        }
     }
     // After the copy on the same queue: D3D11 may write this slot again once this completes.
     hr = queue_->Signal(consumed, serial);
@@ -362,10 +368,11 @@ bool Output::Drain(DWORD milliseconds)
     ++fenceValue_;
     if (FAILED(queue_->Signal(fence_.Get(), fenceValue_)))
         return false;
-    if (fence_->GetCompletedValue() >= fenceValue_)
+    if (Pacing::Completed(fence_->GetCompletedValue(), fenceValue_))
         return true;
     return SUCCEEDED(fence_->SetEventOnCompletion(fenceValue_, event_)) &&
-           WaitForSingleObject(event_, milliseconds) == WAIT_OBJECT_0 && fence_->GetCompletedValue() >= fenceValue_;
+           WaitForSingleObject(event_, milliseconds) == WAIT_OBJECT_0 &&
+           Pacing::Completed(fence_->GetCompletedValue(), fenceValue_);
 }
 
 void Output::Abandon()

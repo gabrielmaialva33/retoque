@@ -66,7 +66,7 @@ assert 'HWND_TOPMOST' not in output, 'overlay never promoted to topmost'
 assert output.index('if (excludeFromCapture') < output.index('WDA_EXCLUDEFROMCAPTURE'), 'recorder policy is opt-in'
 assert 'bool OverlayUpdate(' in main, 'same source and interaction rechecked immediately before reveal'
 assert main.index('const HRESULT presented') < main.index('output.AcceptOverlayFrame('), 'no reveal before Present'
-assert 'if (overlay && !entered)' in main, 'seam refusal stops overlay, including wrapped swapchains'
+assert 'if ((overlay || test) && !entered)' in main, 'seam refusal stops overlay and synthetic runs'
 capture = (HOST / 'Capture.cpp').read_text()
 assert 'Overlay::StartRefusal(cursorControl)' in capture, 'overlay requires cursor control'
 assert 'capture.Start(source, devices.d3d11.Get(), !overlay' in main, 'real cursor only in overlay'

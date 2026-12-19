@@ -582,6 +582,14 @@ Marque cada item como “passou”, “falhou” ou “não testado”; informe 
 
 ### First run on native Windows (RTX 3060)
 
+Start with an opt-in synthetic smoke test, not a game. `--self-test SECONDS --report NEW.json` must own its
+moving source, refuse a non-interactive desktop before WinRT, and use the same WGC, transport, production seam,
+output and drain as `--run`. The timer must advance even without frames. Use a fresh process for each output;
+never retry device loss in process. No new INI key, app protocol, pass or model loader. Keep the app's interactive
+session independent: diagnostics need persistent evidence and must work even without a catalog model or app.
+Host tests must distinguish an unavailable model with working capture/output from a failed run and require
+actual successful output with recorded, running NR to pass. This is not a pixel oracle or proof of input routing.
+
 1. Build here: `./build-local.sh Release`. Copy into one new folder on the Windows machine, for example
    `C:\Retoque\NRAnything\` (never a game folder): `x64/out/RetoqueWindowHost.exe`, `x64/out/OptiScaler.dll`,
    `x64/out/nvngx.dll_dlssnr.dll`, and `retoque/window_host/window-host.ini` renamed to `OptiScaler.ini`. Put the

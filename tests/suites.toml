@@ -142,6 +142,14 @@ tier = "host"
 timeout = 120
 summary = "NR on any window, phase 2: the capture host's pure rules (client crop with Magpie's maximized case, candidates and display affinity, identity, pause/stop, adapter, frame pacing, source age, command line, JSON events, stdin commands) under sanitizers, and the Windows units' source contract (pch.h first, DLL loaded after the D3D objects)."
 
+[nr-window-self-test]
+path = "nr-window-self-test"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Window self-test: synthetic source admission, deadline, device-removal guard, frame and latency accounting, JSON schema and verdicts. No Windows or GPU execution."
+
 [window-capture-probe]
 path = "window-capture-probe"
 domain = "nr"

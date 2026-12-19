@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "Transport.h"
+#include "Pacing.h"
 
 namespace RetoqueWindowHost
 {
@@ -92,15 +93,23 @@ bool Transport::EnsureExtent(uint32_t width, uint32_t height, std::string& why)
     return true;
 }
 
-uint64_t Transport::Submit(ID3D11Texture2D* source, const Geometry::Box& box)
+uint64_t Transport::Submit(ID3D11Texture2D* source, const Geometry::Box& box, std::string& why)
 {
     const uint64_t serial = ++serial_;
     // The slot's previous frame must have been read by D3D12 first: a GPU wait, never a CPU one.
-    if (serial > kSlots)
-        context_->Wait(consumed11_.Get(), serial - kSlots);
+    HRESULT hr = S_OK;
+    if (serial > kSlots && FAILED(hr = context_->Wait(consumed11_.Get(), serial - kSlots)))
+    {
+        why = Failure("the capture device could not wait for the shared slot", hr);
+        return 0;
+    }
     const D3D11_BOX region { box.left, box.top, 0, box.right, box.bottom, 1 };
     context_->CopySubresourceRegion(slots11_[serial % kSlots].Get(), 0, 0, 0, 0, source, 0, &region);
-    context_->Signal(captured11_.Get(), serial);
+    if (FAILED(hr = context_->Signal(captured11_.Get(), serial)))
+    {
+        why = Failure("the capture device could not signal the shared slot", hr);
+        return 0;
+    }
     context_->Flush();
     return serial;
 }
@@ -111,10 +120,11 @@ bool Transport::WaitIdle(DWORD milliseconds)
         return true;
     for (ID3D12Fence* fence : { captured12_.Get(), consumed12_.Get() })
     {
-        if (fence->GetCompletedValue() >= serial_)
+        if (Pacing::Completed(fence->GetCompletedValue(), serial_))
             continue;
         if (FAILED(fence->SetEventOnCompletion(serial_, event_)) ||
-            WaitForSingleObject(event_, milliseconds) != WAIT_OBJECT_0 || fence->GetCompletedValue() < serial_)
+            WaitForSingleObject(event_, milliseconds) != WAIT_OBJECT_0 ||
+            !Pacing::Completed(fence->GetCompletedValue(), serial_))
             return false;
     }
     return true;

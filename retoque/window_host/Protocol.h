@@ -40,6 +40,7 @@ enum class Mode
     Help,
     Catalog,
     Run,
+    SelfTest,
 };
 
 struct Options
@@ -53,6 +54,8 @@ struct Options
     bool overlay = false;            // --overlay: owned click-through composition output
     bool excludeFromCapture = false; // owner opt-in; overlay only
     bool vsync = true;               // --no-vsync presents without waiting for the display
+    uint64_t seconds = 0;
+    std::string report;
 };
 
 struct Parsed
@@ -106,6 +109,20 @@ inline Parsed ParseArguments(const std::vector<std::string>& args)
             catalog = true;
         else if (a == "--run")
             run = true;
+        else if (a == "--self-test")
+        {
+            const auto* v = value();
+            auto& seconds = parsed.options.seconds;
+            if (seconds || !v || !ParseUnsigned(*v, seconds, 10) || seconds < 1 || seconds > 300)
+                return fail("--self-test takes 1 to 300 seconds, once");
+        }
+        else if (a == "--report")
+        {
+            const auto* v = value();
+            if (!v || v->empty() || v->starts_with("--") || !parsed.options.report.empty())
+                return fail("--report needs one new file path");
+            parsed.options.report = *v;
+        }
         else if (a == "--overlay")
             parsed.options.overlay = true;
         else if (a == "--exclude-from-capture")
@@ -147,6 +164,16 @@ inline Parsed ParseArguments(const std::vector<std::string>& args)
         }
         else
             return fail("unknown argument: " + a);
+    }
+    if (parsed.options.seconds || !parsed.options.report.empty())
+    {
+        if (!parsed.options.seconds || parsed.options.report.empty() || catalog || run || help || haveWindow ||
+            haveCountdown || parsed.options.maxFrames || parsed.options.noNr || !parsed.options.vsync ||
+            parsed.options.excludeFromCapture || parsed.options.trace)
+            return fail("use --self-test SECONDS --report FILE [--overlay] alone");
+        parsed.options.mode = Mode::SelfTest;
+        parsed.ok = true;
+        return parsed;
     }
     if (help || (!catalog && !run))
     {
@@ -416,6 +443,7 @@ inline Request ParseCommand(std::string_view line)
 inline constexpr char kUsage[] =
     "RetoqueWindowHost: NR on any window, by capture (Windows 10 2004 or later, NVIDIA GPU).\n"
     "  RetoqueWindowHost --catalog                 list the windows that may be captured, one JSON line each\n"
+    "  RetoqueWindowHost --self-test SECONDS --report FILE [--overlay]   moving pattern, 1-300 s, new file\n"
     "  RetoqueWindowHost --run --window 0xHANDLE   capture that window into a preview window with NR\n"
     "  RetoqueWindowHost --run --countdown N       capture the foreground window after N seconds (1-60)\n"
     "Options for --run: --max-frames N, --trace (one event per frame), --no-nr (no OptiScaler.dll),\n"
