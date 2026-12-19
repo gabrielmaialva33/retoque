@@ -7,8 +7,8 @@ is the production `OptiScaler.dll`'s present pass, reached through the gated `Re
 
 Design, decisions and status: [nr-anything.md](../../docs/dlssnr/design/nr-anything.md). **Windows 10 2004 or later,
 an NVIDIA GPU, the user's own NR model. In progress, not qualified: built and host-tested on Linux, never run on
-Windows yet.** Phases 0-2 have a historical MSVC build; phase 3 is implemented and its host test binary is built/tested,
-with MinGW syntax checks of the Win32 units. The integrated MSVC build and native run are still pending. The Windows app screen (phase 4) is implemented with portable client/UI tests, not run on Windows.
+Windows yet.** The integrated x64 Release build at `8b18d577` includes preview, overlay and synthetic self-test.
+The Windows app screen (phase 4) is implemented with portable client/UI tests, not run on Windows.
 No upscaling or depth estimation; capture stays SDR.
 
 ## Files
@@ -16,6 +16,7 @@ No upscaling or depth estimation; capture stays SDR.
 | File | What |
 |---|---|
 | `Main.cpp` | Command line, the frame loop, teardown and the restart-required path |
+| `TestRun.cpp`, `SelfTest.h` | Synthetic source, desktop check and memory sampler; [portable report and verdict tests](../../tests/nr-window-self-test/README.md) |
 | `Capture.cpp` | WGC: item, free-threaded pool, newest frame wins, frames held until their copy's fence completes |
 | `Transport.cpp` | D3D11 to D3D12: three shared NT-handle textures, two shared fences, GPU-side waits only |
 | `Output.cpp` | Preview HWND / overlay DComp output on the D3D12 queue; copy into the backbuffer, geometry and visibility |
@@ -27,6 +28,55 @@ No upscaling or depth estimation; capture stays SDR.
 Build: `./build-local.sh Release` builds `window_host.vcxproj` after the forwarder and the DLL and publishes
 `x64/out/RetoqueWindowHost.exe` with them. Every translation unit starts with this folder's `pch.h`; the pure headers
 never include it.
+
+## First native smoke test
+
+Use an unlocked, interactive Windows desktop, an SDR monitor driven by the NVIDIA GPU and a **new folder outside
+any game**. Put the same build's three files from `x64/out` and [test-window-host.ps1](../../tools/test-window-host.ps1)
+there. Include `retoque-app.exe` for its hash (not launched; absent files have null hashes). Place your own
+`nvngx_dlssnr.dll` there or supply `-ModelFile` with its path. No model? Leave it absent for a degraded run.
+Close other captures, free Ctrl+Alt+F10 and keep the desktop unlocked. From PowerShell in that folder:
+
+```powershell
+.\test-window-host.ps1 -Seconds 20
+# Alternatively, with your own model stored elsewhere:
+.\test-window-host.ps1 -Seconds 20 -ModelFile 'C:\Models\nvngx_dlssnr.dll'
+```
+
+The script uses a fresh `window-test-<id>` folder. Each output gets verified copies of the host/DLL pair and
+a fixed private INI (NR on, 50% working scale), not your installed INI. It references the model, never copies it.
+Preview then overlay should show moving colour bars with a white block; no clicks or source selection needed.
+Each host has the requested duration plus a 90 s startup/drain allowance before the runner stops that child.
+`window-test.zip` contains a manifest (Windows build, GPU names and Windows driver versions, payload SHA-256s,
+outcomes), JSON reports, stdout/stderr and available OptiScaler logs, not binaries, INIs or screenshots. Check
+logs for local paths before sharing. Keep the build commit with the zip. A timeout, crash, missing or inconsistent
+report is a failure even if other files exist. The script returns the worst result (fail before degraded).
+
+### Standalone report (schema 1)
+
+In a configured **host-only** folder as described below, run
+`.\RetoqueWindowHost.exe --self-test 20 --report preview.json` or add `--overlay` with a new report filename.
+Use 1-300 seconds. The host creates a new file only; a bad invocation (2) or unwritable/existing path (1) has
+no new report. No stdin, countdown, catalog, real target or `--no-nr` in this mode. The report is one UTF-8
+`self-test` object; stdout also carries ordinary session events. Use the report, not `stopped`, for the verdict.
+
+| Exit / result | Rule |
+|---|---|
+| 0 / pass | Duration completed, at least two visible successful Presents, output within the last 2 s, valid timestamps, seam entered on each processed frame, visible running + recorded NR at least once, still running at end, memory sampled without error |
+| 8 / degraded | Same working capture/output but the DLL reported a missing model (`model-unavailable`), or NR succeeded but memory sampling failed |
+| 1 / fail | Other cases, including no interactive desktop, interruption, capture stall, hidden overlay, seam refusal, model fault, device loss or unproved drain. `host_exit` preserves e.g. 7 for restart-required. |
+
+- `captured` counts dequeued WGC surfaces including `superseded`; `processed` counts frames copied for the seam,
+  not necessarily edited. `presented` counts `S_OK` only; `dropped = captured - presented` includes superseded,
+  resize, crop, late and occluded frames, not losses before dequeue. `visible` checks window state and overlay
+  acceptance, not pixel visibility through other windows. `nr_recorded`, `nr_visible`, `nr_status` are seam evidence.
+- `age_p50_ms`, `age_p95_ms`, `age_max_ms` are whole-run nearest ranks from WGC's timestamp to Present return,
+  including warmup, null with no valid samples. Not input-to-display time. `gpu_local_*_bytes` are DXGI process-local
+  baseline after device creation, sampled peak and latest budget (node 0, approximately 250 ms plus teardown);
+  check `gpu_local_samples` and `gpu_memory_hr`. Not total VRAM or model allocations alone.
+- `stage`, `error`, `present_hr`, `d3d11_removed_hr`, `d3d12_removed_hr` and `nr_status` retain diagnostics.
+  A pass does not prove changed pixels, click-through, image quality or GPU correctness. Continue with the
+  [native checklists](../../docs/dlssnr/design/nr-anything.md#first-run-on-native-windows-rtx-3060).
 
 ## The host's folder
 
@@ -61,7 +111,7 @@ refuses the run, including if another program caused it; an unknown query pauses
 not rejected by size. Topmost sources are refused (`source-topmost`), because an owned popup can inherit topmost;
 the host never demotes the source. These detection limits need native qualification.
 
-| Exit | Meaning |
+| Normal run exit | Meaning |
 |---|---|
 | 0 | Stopped: a command, the preview closed, `--max-frames`, or the source closed |
 | 2 | The command line was refused |

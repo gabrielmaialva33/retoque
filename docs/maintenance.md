@@ -6,7 +6,7 @@ but installed versions and old pending steps must be rechecked.
 
 ## Build and toolchains
 
-The product is a Windows x64 DLL plus forwarder, built from `OptiScaler.sln` with MSVC. Linux builds use
+The MSVC solution builds the Windows x64 DLL, forwarder and standalone `RetoqueWindowHost.exe`. Linux builds use
 `tools/build-local.sh` / `tools/build_local.py` and MSVC under Wine. The root `build-local.sh` is a stable wrapper.
 
 ```bash
@@ -19,13 +19,13 @@ The supervisor takes the shared compiler-prefix lock before stamps/builds; busy 
 lock around this entry, use MSBuild `/m` under Wine, or run fixtures against the compiler prefix concurrently.
 Native Windows MSBuild may use `/m`. `MSVC_BIN` and `WINEPREFIX` can override local toolchain locations.
 
-The supervisor separates forwarder/DLL stages, observes owned process identities and keeps invocation logs under
+The supervisor separates forwarder/DLL/window-host stages, observes owned process identities and keeps invocation logs under
 `x64/logs/`. Workload CPU/log growth, not wineserver CPU alone, counts as progress. A stall/deadline returns 124
 with bounded cleanup. Never reset the shared prefix or kill unrelated processes as automatic recovery.
 The historical stall investigation disproved several simple parallelism explanations; do not repeat them as fixes.
 
 Redirect build logs to a file, never pipe a build through `tail`: daemonized Wine processes can keep a pipe open.
-Both outputs must be successfully produced before deployment; output-pair replacement is not crash-atomic.
+All three outputs must be successfully produced before deployment; replacement of the set is not crash-atomic.
 See the [build lifecycle](../tests/build-lifecycle/README.md) and [tool details](../tools/README.md#build-localsh).
 
 ## Submodules

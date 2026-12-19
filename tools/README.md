@@ -3,7 +3,9 @@
 Scripts this fork owns. Upstream's own scripts (`setup_linux.sh`, `setup_windows.bat`,
 `OptiScaler/shaders/shader_tools/`) stay where upstream put them.
 
-Every script derives the repo root from its own location, so each runs from any cwd.
+Repository scripts derive the repo root from their own location. The standalone Windows
+[window-host field runner](../retoque/window_host/README.md#first-native-smoke-test) instead uses the
+current folder as its Retoque payload; never run it from a game folder.
 
 ## build-local.sh
 
@@ -29,9 +31,9 @@ adopted by name. If the spawned root identity is unavailable, supervision fails;
 unverified child is reported without signalling it and needs manual investigation. No automatic
 prefix-wide reset or retry is performed.
 
-Both DLLs must exist after successful compilation, and OptiScaler must be refreshed when
-its stamps changed. Both outputs are prepared before publication; each replacement is atomic
-and ordinary promotion errors roll back earlier replacements. The pair is not crash-atomic.
+Both DLLs and the window host must exist after successful compilation, and OptiScaler must be refreshed when
+its stamps changed. All three outputs are prepared before publication; each replacement is atomic
+and ordinary promotion errors roll back earlier replacements. The set is not crash-atomic.
 Redirect output to a file. See `tests/build-lifecycle/README.md` for regression coverage and limits.
 
 ## test-rendering.sh

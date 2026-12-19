@@ -79,7 +79,7 @@ supplied to the model. The four diagnostic-contract amendments were accepted by 
 at review. Integration build and in-game numbers are pending; step 0b is described, not built, and step 1 waits
 for both precision/coverage and demonstrated value.
 
-NR on any window ([nr-anything](design/nr-anything.md)): Windows-only capture host, approved with no upscaling or depth estimation. Phases 0-2 (probe, DLL seam, preview) were built and host-tested but never run on Windows. Phase 3 (2026-11-19) is implemented: opt-in click-through DComp overlay, pause/fresh-frame visibility rules, hotkey and recorder exclusion off by default. Host contracts are built/tested and Win32 units syntax-checked with MinGW; the integrated MSVC build and Windows/RTX 3060 checklist remain pending. No compositor, input, latency or GPU qualification is claimed. Next: integration build, native preview/overlay checklist, then the app screen (phase 4).
+NR on any window ([nr-anything](design/nr-anything.md)): Windows-only phases 0-4 implemented, no upscaling or depth estimation. Integrated MSVC Release at `8b18d577` includes preview, opt-in DComp overlay and a timed synthetic self-test. Next: [first native run](design/nr-anything.md#first-run-on-native-windows-rtx-3060), then manual capture, overlay and app checklists. No compositor, input, latency or GPU qualification is claimed.
 
 ## Parked or deliberately not promoted
 

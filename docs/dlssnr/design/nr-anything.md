@@ -4,13 +4,13 @@ Design study, 2026-11-11. Retoque baseline `3c53db9a`; NeuRotic Alpha 0.9.9 `bea
 GPL-3.0). NeuRotic paths below are relative to that clone's root. Retoque paths are relative to this repository. Line
 numbers are at the two commits named above.
 
-**Status (2026-11-19): in progress, not qualified.** The owner answered the initial open questions on 2026-11-11
+**Status (2026-12-19): in progress, not qualified.** The owner answered the initial open questions on 2026-11-11
 ([Decisions](#decisions-2026-11-11)) and phases 0, 1 and 2 are implemented ([Implementation](#implementation-phases-0-2)):
 the capture probe, the gated `RetoqueWindow_*` export in the production DLL, and `RetoqueWindowHost.exe` with its
 preview window. All of it builds here (MSVC under Wine) and its pure rules and the DLL seam pass host tests. **None of
 it has run on Windows, on a GPU or with the model**; the first native run on the RTX 3060 is described below.
-Phase 3 is now implemented and host contracts are built/tested
-([Implementation (phase 3)](#implementation-phase-3)); its integrated MSVC build is pending lead integration.
+Phase 3 is implemented ([Implementation (phase 3)](#implementation-phase-3)); the integrated MSVC x64 Release
+build at `8b18d577` includes the overlay and the unattended synthetic test.
 The app screen (phase 4) is implemented ([Implementation (phase 4)](#implementation-phase-4)).
 No Windows run, GPU qualification or latency claim for either output.
 
@@ -231,7 +231,7 @@ preview window is an ordinary window.
 | Desktop app | `tools/app` (Rust/egui, Linux and Windows): game discovery, receipts, per-game ini, a model catalog in the app's data folder with `[DlssNr] ModelFile` | Hosts the launcher on Windows. A model from the catalog, never copied into a game |
 | Toolchain | The MSVC kit used by `build-local.sh` has SDK 10.0.26100 with `cppwinrt` and `windows.graphics.capture.interop.h` | A WGC host can be compiled here. Running it needs Windows |
 
-What does **not** exist:
+What did **not** exist at the original study baseline (`3c53db9a`, not current status):
 
 - no window capture and no overlay window;
 - no host process;
@@ -468,7 +468,7 @@ re-planned; the owner closed Linux (decision 1).
   set by the harness, `RetoqueWindow_Present` before each Present and a read-back after it; `ApplyModel=false`
   byte-identical, `ApplyModel=true` changed with `recorded=1`, the `SynthMotion` oracle, a resize and a clean exit.
   It needs Wine, a GPU and the model, so it was not written blind into the harness here; the first native Windows run
-  below covers the same oracle with the real host.
+  below exercises the real host but does not replace a read-back oracle.
 
 ### Phase 2: the capture host, preview output
 
@@ -482,7 +482,7 @@ has the command line, the JSON-lines contract and the first-run steps.
   source's monitor, else refused), frame pacing (newest wins, strictly later stamps, a new stream after 100 ms, a
   resize, a crop change or a resume), the one-second crop wait, source-age percentiles, and the launch and IPC
   contract (arguments, exit codes, stdout events, stdin commands). Held by `tests/nr-window-host-rules` (host tier,
-  g++ with sanitizers, 156 checks).
+  g++ with sanitizers).
 - `Capture.cpp` (WGC, re-derived from NeuRotic and Magpie, attribution in the file and in
   `Licenses/NRAnything_ATTRIBUTION.txt`), `Transport.cpp` (three shared NT-handle textures and two shared fences:
   D3D11 waits on the GPU until D3D12 read a slot, D3D12 waits until D3D11 wrote it), `Output.cpp` (the preview window
@@ -499,7 +499,7 @@ has the command line, the JSON-lines contract and the first-run steps.
 ## Implementation (phase 3)
 
 2026-11-19, independently implemented from the approved phase 3 scope before the first native run, as the owner
-requested. **Implemented, host contracts built/tested only; integrated MSVC build and Windows/RTX 3060 run pending.**
+requested. **Implemented and built; the Windows/RTX 3060 run remains pending.**
 No source, tables, strings, shader or model data copied from NeuRotic. The reference was its `InteractionPolicy.h`
 and overlay mechanics in `CaptureHost.cpp` at `beae4eea`, with its Magpie `69d6105d` provenance; comments and
 `Licenses/NRAnything_ATTRIBUTION.txt` identify the derivation.
@@ -536,8 +536,12 @@ and overlay mechanics in `CaptureHost.cpp` at `beae4eea`, with its Magpie `69d61
   [DComp device](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-dcompositioncreatedevice2).
 - Evidence: `nr-window-host-rules` compiles shipping pure headers with ASan/UBSan and extends its Windows source
   contracts. These prove policy and wiring only. MinGW syntax checks cover `Output`, `Sources`, `Devices`, `Transport`
-  and `NrSeam`; `Main` is checked separately with a syntax-only stand-in for WinRT apartment initialization. Capture's
-  C++/WinRT source is not compiled here. None is a native build or a compositor/GPU/input test.
+  and `NrSeam`; `Main` was checked separately with a syntax-only stand-in for WinRT apartment initialization.
+  On 2026-12-19 `./build-local.sh Release` at `8b18d577` compiled the real C++/WinRT `Capture.cpp`, `Main.cpp`,
+  `Output.cpp` and `TestRun.cpp` under Wine. The x64 console PE imports `DCompositionCreateDevice2`; the x64
+  DLL exports all four `RetoqueWindow_*` functions. The build publishes both plus `nvngx.dll_dlssnr.dll` to
+  `x64/out`; the separate probe, Rust app, runner, INI and user's model are not built by it. This is not a
+  compositor/GPU/input test.
 
 ### Checklist do overlay no Windows (RTX 3060)
 
@@ -590,6 +594,19 @@ session independent: diagnostics need persistent evidence and must work even wit
 Host tests must distinguish an unavailable model with working capture/output from a failed run and require
 actual successful output with recorded, running NR to pass. This is not a pixel oracle or proof of input routing.
 
+**Unattended first:** on Windows 11 (target build 26200, NVIDIA 621.14), place the three `x64/out` files,
+`retoque-app.exe` for hashing, [test-window-host.ps1](../../../tools/test-window-host.ps1) and your own
+`nvngx_dlssnr.dll` in a fresh non-game folder. On the unlocked local desktop, use an NVIDIA-driven SDR primary
+monitor and run `.\test-window-host.ps1 -Seconds 20` in PowerShell there. No SSH. For a model elsewhere pass
+`-ModelFile 'C:\Models\nvngx_dlssnr.dll'`. The runner stages private INIs, preview then overlay, in separate
+processes. Keep the reviewed `window-test-<id>\window-test.zip` and commit together. See the
+[runner and report contract](../../../retoque/window_host/README.md#first-native-smoke-test) and
+[pure tests](../../../tests/nr-window-self-test/README.md). Expect two passes (0); without the file expect
+`model-unavailable` (8) with working capture and output, **not** an NR pass. Stop and investigate any failure
+(1) or missing report. Do not induce device loss. The runner is a field tool, not a phase 4 launcher command.
+
+**Then manually, in a dedicated host folder:**
+
 1. Build here: `./build-local.sh Release`. Copy into one new folder on the Windows machine, for example
    `C:\Retoque\NRAnything\` (never a game folder): `x64/out/RetoqueWindowHost.exe`, `x64/out/OptiScaler.dll`,
    `x64/out/nvngx.dll_dlssnr.dll`, and `retoque/window_host/window-host.ini` renamed to `OptiScaler.ini`. Put the
@@ -610,6 +627,24 @@ actual successful output with recorded, running NR to pass. This is not a pixel 
    closed"). Exit 7 or a `restart-required` event is a failure to report with the log.
 5. Record the commit, the three files' SHA-256, the Windows build and driver, and `age_p50_ms`/`age_p95_ms` from
    `stopped`, in a dated evidence record linked from [capabilities](../../capabilities.md).
+
+## Remaining gaps after the synthetic test (2026-12-19)
+
+The test reuses the production loop. It bounds frame-pool draining to one pool per poll, accounts for occluded
+Presents separately, checks for stalled output and samples local usage. Failed GPU handoffs and all-ones removed
+fence values no longer count as completion. Abandon rather than free on unproved completion. No changes to the
+game path. The remaining work relative to Alpha 0.9.9 and the risks below is estimated, not scheduled.
+
+| Gap / current policy | Effort / risk |
+|---|---|
+| Both outputs pause on hidden, minimized or cloaked sources. Overlay also hides on menus, dialogs, movement and uncertain interaction. Ordinary occlusion or focus loss alone must not suppress a useful preview. Test restore, stale frames and virtual desktops; no general occlusion detector yet. | S native matrix; M/high for automatic occlusion policy (false pauses, self-occlusion) |
+| Per-monitor-v2 and physical client tracking exist; adapter admission is at start. Verify mixed DPI and same-adapter moves; recheck LUID on display changes before supporting cross-monitor hotplug. No cross-adapter bridge. | M/high (wrong crop, hybrid laptop, device lifetime) |
+| SDR BGRA8 only, even on HDR desktops. Unlike the reference, no scRGB pool, colour epoch rebuild or HDR calibration. | L/high (washed-out output, extra memory, HDR hardware required) |
+| Newest frame, waitable swapchain, default VSync, 100 ms stream-gap marker. No explicit history-reset seam, per-stage GPU timings, calibrated admission budget or screen latency oracle. Measure before changing pacing. | M-high, 2-5 days per feature; timing and temporal regressions |
+| Loss or fence failure requires a fresh process. App retry is manual, unlike the reference worker. No automatic recovery/restart loop. | M/high (repeated driver failure, ownership, stale target) |
+| No snapshot/read-back comparison, runtime revisioned settings or forwarder identity pinning. The app uses a reviewed launch snapshot and job; the runner hashes staged files, not a provenance guarantee. | M per item; medium to high risk for GPU readback and compatibility |
+| Recorder exclusion remains opt-in. Decide default and NGX terms/notice with the owner. Never bypass protected capture or promise black-frame detection: known display affinity is refused, opaque DRM results can still be black. | S for text/default after review; high legal/privacy risk |
+| Upscaling and estimated depth remain separate proposals. No copied worker, in-game launcher, overlay FG or Linux route. | L/high; outside v1 |
 
 ## Risks
 
