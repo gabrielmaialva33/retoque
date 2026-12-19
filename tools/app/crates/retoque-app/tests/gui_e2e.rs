@@ -77,6 +77,30 @@ fn select_tab(ui: &mut Window, text: &str) {
     }
 }
 
+/// The same lost click for a button that opens a dialog: click again while the button is still offered and what it
+/// opens has not appeared.
+#[track_caller]
+fn click_until(ui: &mut Window, role: Role, text: &str, description: &str, ready: impl Fn(&Window) -> bool) {
+    let start = Instant::now();
+    loop {
+        if let Some(button) = ui.query_by_role_and_label(role, text) {
+            button.click_accesskit();
+        }
+        for _ in 0..30 {
+            ui.step();
+            if ready(ui) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "timed out: {description}\n{:#?}",
+            ui.root()
+        );
+    }
+}
+
 /// The install previews sit in a closed section on the Overview: "Install options" in the card that says what
 /// Retoque will do before install, "Reinstall options" at the end once installed.
 fn open_install_options(ui: &mut Window) {
@@ -339,8 +363,8 @@ fn real_window_install_settings_model_refusal_uninstall_and_stale_plan() {
 
     // Modified settings are user-owned: uninstall must show Keep, not silently remove this INI.
     open_install_options(&mut ui);
-    click(&mut ui, Role::Button, "Review uninstall…");
-    wait_label(&mut ui, "left in place, it changed since this script wrote it");
+    let kept = "left in place, it changed since this script wrote it";
+    click_until(&mut ui, Role::Button, "Review uninstall…", kept, |ui| label(ui, kept));
     assert_eq!(snapshot(&game), before_refusal);
     click(&mut ui, Role::Button, "Cancel");
     select_tab(&mut ui, "Components");
@@ -355,8 +379,7 @@ fn real_window_install_settings_model_refusal_uninstall_and_stale_plan() {
     assert_eq!(fs::read(&receipt_path).unwrap(), receipt);
     select_tab(&mut ui, "Overview");
     open_install_options(&mut ui);
-    click(&mut ui, Role::Button, "Review uninstall…");
-    wait(&mut ui, "uninstall plan", |ui| {
+    click_until(&mut ui, Role::Button, "Review uninstall…", "uninstall plan", |ui| {
         ui.query_by_role_and_label(Role::Button, "Uninstall").is_some()
     });
     click(&mut ui, Role::Button, "Uninstall");
