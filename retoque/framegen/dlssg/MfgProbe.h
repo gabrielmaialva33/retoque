@@ -376,7 +376,7 @@ struct AdmissionFacts
     bool slDlssgLoaded = false;
 
     bool ngxQueried = false; // the one capability query (NVNGXProxy::D3D12_GetFeatureRequirements) ran
-    uint32_t ngxResult = 0;  // its NVSDK_NGX_Result (0xbad00001 on a stock below-Ada card)
+    uint32_t ngxResult = 0;  // its NVSDK_NGX_Result (0xbad00001 or 0x1 on a stock below-Ada card)
     uint32_t ngxFlags = 0;   // OutSupported.FeatureSupported (0x4 = AdapterUnsupported)
     uint32_t ngxMinArch = 0; // OutSupported.MinHWArchitecture
 

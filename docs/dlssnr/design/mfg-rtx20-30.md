@@ -35,6 +35,34 @@ plugin that bypasses all these hooks is not observable. No in-game claim about r
 plugin admission, network selection, image, pacing, resource use or stability follows from the
 [host contracts](../../../tests/mfg-ampere/README.md). The October 4090 result below is a different build.
 
+## Field evidence: Rafael's RTX 3060, Mortal Shell II, 2026-12-19
+
+Native Windows 11, driver 621.14, HAGS on, the game's Streamline 2.11.1 and DLSS-G 310.9.16.0
+(`8d59d49b3641`, StreamlineCore). `dlssg_for_sm86` was moved out of the game root first: the
+provider search walks the whole root and found the parked copy. Logs are kept outside the repo.
+
+- **Step 0** (`ac049147`, unlock off). The probe matched `row=310.9.16`: arch `0x170`, impl `0x6`,
+  minimum export `0x190`, 71 containers, frame 0/32 loadable on sm_86, 39 sm_86 network cubins,
+  both gates found, no writes, no foreign loader and no unlock summary. The admission line read
+  `sl.dlss_g 2.11.1.0 plugin loaded; NGX feature 11 0x1 flags 0x4 minArch 0x190`. This driver
+  answers success with `AdapterUnsupported`, not the `0xbad00001` measured earlier. Streamline
+  logged "Failed to obtain DLSS-G min spec requirements from NGX" and dropped the plugin. The
+  game's frame-generation menu then ran FSR frame generation from its FSR4 plugin, not DLSS-G.
+- **Step 2** (`7525cf04` scratch, `BelowAdaUnlock=true`). Admission `qualified file`, then the
+  game provider was prepared (`export=ok`, kernels and gates untouched). Inside the same
+  `GetFeatureRequirements(11)`, the NGX core then mapped the DriverStore's own nvngx_dlssg.dll
+  310.2.1.0 (`2a83b9a84524`, 97 containers, frame 0/0). That row is unknown, so the unlock logged
+  `provider preparation refused (0x0); holding game DLSS-G off until restart`. NGX still answered
+  `0x1 flags 0x4 minArch 0x190` and Streamline dropped the plugin. The game kept running, with no
+  repeated creates. This log cannot tell whether the core took its verdict from the DriverStore
+  copy or only compared versions.
+- **Response, not yet run in game.** With the below-Ada unlock armed, a DriverStore load of
+  nvngx_dlssg.dll is answered with the game's newer copy, as under Wine
+  ([ProtonDlssgProvider.h](../../../retoque/framegen/dlssg/ProtonDlssgProvider.h)). The unlock
+  then qualifies the module it receives, so an unknown game copy still fails closed. Ada and
+  Blackwell are unchanged. The next run is step 3 with that build. Its admission line has to show
+  `flags 0x0 minArch 0x170` before anything about frame generation counts.
+
 ## Original investigation
 
 Original status: design for review, 2026-10-14. The offline part of step 0
@@ -787,7 +815,9 @@ frames, or only the interface.
    unknown. Step 0's admission line answers it per game.
 3. **Which provider does NGX load on Windows?** Rafael's log shows requests for the game's copy, a DriverStore copy and
    a `_storage_` copy in the same process. The probe has to name the one that ends up mapped, and the table has to
-   cover it. The DriverStore copy's version is unknown.
+   cover it. Partly answered on 2026-12-19: driver 621.14 maps the game's 310.9.16 and then its own 310.2.1 inside
+   one `GetFeatureRequirements(11)`. The DriverStore load is now answered with the game's copy; see the field
+   evidence above.
 4. **What does the game do with a `CreateFeature` refusal after admission?** Step 2.
 5. **Does the host fill the Blackwell kernels' parameter fields the same way below 89?** On Ada it does, or the swap
    would not have worked. Below 89 the host takes other branches for the networks; it may for this too.

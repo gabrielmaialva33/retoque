@@ -486,9 +486,10 @@ class AdmissionEnv : public MfgProbe::IAdmissionProbeEnv
         // The one capability query the note allows: the NGX core's verdict for feature 11, made the way
         // NVSDK_NGX_D3D12_GetFeatureRequirements makes it on its pass-through path -- the same gate (DLSS on,
         // a DLSS-capable adapter), InitNVNGX if the core is not loaded, then the core's entry with the game's
-        // own discovery struct. It creates nothing; on a stock below-Ada card NVIDIA answers 0xbad00001 /
-        // AdapterUnsupported (measured). Gather runs once per process (ClaimOnce), so InitNVNGX is tried at
-        // most once, and every way the query can be skipped is named in the line.
+        // own discovery struct. It creates nothing; on a stock below-Ada card NVIDIA answers AdapterUnsupported,
+        // as 0xbad00001 or, on driver 621.14, 0x1 with flags 0x4 (both measured). Gather runs once per process
+        // (ClaimOnce), so InitNVNGX is tried at most once, and every way the query can be skipped is named in
+        // the line.
         const bool canQuery = Config::Instance()->DLSSEnabled.value_or_default() && _gpu.dlssCapable;
         if (!canQuery)
         {
