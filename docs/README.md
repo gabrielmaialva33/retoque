@@ -5,7 +5,8 @@ current checkout or a freshly packaged binary. Upstream-owned files keep their p
 
 | Question | Authoritative entry |
 |---|---|
-| What is Retoque and how do I install it? | [README](../README.md) |
+| What is Retoque and how do I install it? | [README](../README.md) (also in [pt-BR](../README.pt-BR.md), [es](../README.es.md), [zh-CN](../README.zh-CN.md)), then the [wiki](wiki/Home.md) |
+| Where do the wiki pages come from? | [`docs/wiki/`](wiki/Home.md), published by `.github/workflows/wiki-sync.yml`; translations in `docs/wiki/locale/` |
 | Which behavior exists and where was it validated? | [Capabilities and evidence](capabilities.md) |
 | Which games has Retoque been run in? | [Games tried](games.md), one dated observation per row |
 | How do I contribute safely? | [Contributor guide](contributing.md), [NR invariants](dlssnr/design/DEVELOPMENT.md) |

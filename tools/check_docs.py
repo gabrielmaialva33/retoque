@@ -14,6 +14,9 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = ('external/', 'OptiScaler/', 'tools/local/')
+WIKI = 'docs/wiki'
+# Translations of the README and the wiki; English is the source (README.md, docs/wiki/*.md).
+LOCALES = ('pt-BR', 'es', 'zh-CN')
 
 
 def markdown_files(root: Path) -> list[Path]:
@@ -53,13 +56,46 @@ def local_targets(text: str):
             yield number, unquote(parsed.path)
 
 
+def wiki_pages(root: Path) -> set[str]:
+    """Page names of the GitHub wiki sources: the wiki serves every page by file name, whatever its folder."""
+    return {path.stem for path in (root / WIKI).rglob('*.md')}
+
+
 def missing_targets(root: Path, paths: list[Path]) -> list[str]:
     problems = []
+    pages = wiki_pages(root)
     for source in paths:
+        in_wiki = source.is_relative_to(root / WIKI)
         for number, target in local_targets(source.read_text(encoding='utf-8-sig')):
+            if in_wiki and '/' not in target and '.' not in target:
+                if target not in pages:
+                    problems.append(f'{source.relative_to(root)}:{number}: missing wiki page: {target}')
+                continue
             destination = root / target.lstrip('/') if target.startswith('/') else source.parent / target
             if not destination.exists():
                 problems.append(f'{source.relative_to(root)}:{number}: missing local destination: {target}')
+    return problems
+
+
+def translation_problems(root: Path) -> list[str]:
+    """Every README links to every other language, and every English wiki page has each translation."""
+    problems = []
+    readmes = ['README.md'] + [f'README.{locale}.md' for locale in LOCALES]
+    for name in readmes:
+        path = root / name
+        if not path.is_file():
+            problems.append(f'{name}: missing translation of README.md')
+            continue
+        text = path.read_text(encoding='utf-8')
+        for other in readmes:
+            if other != name and f'href="{other}"' not in text:
+                problems.append(f'{name}: language switcher does not link {other}')
+    wiki = root / WIKI
+    for page in sorted(wiki.glob('*.md')):
+        for locale in LOCALES:
+            name = page.name if page.stem.startswith('_') else f'{page.stem}-{locale}.md'
+            if not (wiki / 'locale' / locale / name).is_file():
+                problems.append(f'{WIKI}/locale/{locale}/{name}: missing translation of {WIKI}/{page.name}')
     return problems
 
 
@@ -92,7 +128,8 @@ def main() -> int:
         if args.write_catalog:
             catalog.write_text(expected, encoding='utf-8', newline='\n')
         paths = markdown_files(ROOT)
-        problems = catalog_problems(catalog, expected) + missing_targets(ROOT, paths)
+        problems = (catalog_problems(catalog, expected) + missing_targets(ROOT, paths) +
+                    translation_problems(ROOT))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f'FAIL: {error}', file=sys.stderr)
         return 1
@@ -100,7 +137,7 @@ def main() -> int:
         print(f'FAIL: {problem}', file=sys.stderr)
     if problems:
         return 1
-    print(f'PASS: local destinations in {len(paths)} Markdown files and test catalog; '
+    print(f'PASS: local destinations in {len(paths)} Markdown files, translations and test catalog; '
           'anchors and external URLs not checked')
     return 0
 

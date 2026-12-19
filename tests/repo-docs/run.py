@@ -68,6 +68,39 @@ class Documentation(unittest.TestCase):
         self.assertIn('README.md', names)
         self.assertNotIn('artifacts/log.md', names)
 
+    def test_wiki_page_links_resolve_to_pages_in_any_wiki_folder(self):
+        wiki = self.root/'docs/wiki'
+        (wiki/'locale/es').mkdir(parents=True)
+        (wiki/'Installation.md').write_text('# Installation')
+        (wiki/'locale/es/Installation-es.md').write_text('# Instalación')
+        page = wiki/'Home.md'
+        page.write_text('[a](Installation)\n[b](Installation-es#requisitos)\n[c](Missing-page)\n[d](absent.md)\n')
+        problems = checker.missing_targets(self.root, [page])
+        self.assertEqual(len(problems), 2)
+        self.assertIn('missing wiki page: Missing-page', problems[0])
+        self.assertIn('missing local destination: absent.md', problems[1])
+        self.assertTrue(self.check('[outside the wiki](Installation)\n'), 'bare names are pages only inside the wiki')
+
+    def test_translations_need_every_readme_switcher_and_every_wiki_page(self):
+        wiki = self.root/'docs/wiki'
+        wiki.mkdir()
+        (wiki/'Home.md').write_text('# Home')
+        (wiki/'_Sidebar.md').write_text('[Home](Home)')
+        readmes = ['README.md'] + [f'README.{locale}.md' for locale in checker.LOCALES]
+        links = ' '.join(f'<a href="{name}">x</a>' for name in readmes)
+        for name in readmes:
+            (self.root/name).write_text(links)
+        for locale in checker.LOCALES:
+            (wiki/'locale'/locale).mkdir(parents=True)
+            (wiki/'locale'/locale/f'Home-{locale}.md').write_text('# Home')
+            (wiki/'locale'/locale/'_Sidebar.md').write_text('[Home](Home)')
+        self.assertEqual(checker.translation_problems(self.root), [])
+        (wiki/'locale'/checker.LOCALES[0]/'_Sidebar.md').unlink()
+        (self.root/readmes[1]).write_text('<a href="README.md">English</a>')
+        problems = checker.translation_problems(self.root)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertTrue(any('_Sidebar.md: missing translation' in p for p in problems))
+
 
 if __name__ == '__main__':
     unittest.main()

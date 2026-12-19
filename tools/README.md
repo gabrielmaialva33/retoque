@@ -241,9 +241,17 @@ See the [release contract](../docs/releases/VALIDATION.md) and [regressions](../
 
 `python3 tools/check_docs.py` checks local Markdown/HTML destinations and `tests/CATALOG.md` against the registry.
 It includes new untracked documentation but excludes ignored artifacts and upstream/vendor source directories.
+In `docs/wiki/`, a bare page link (`Installation`) must name a wiki page there. It also checks that the README's
+translations (`README.<locale>.md`) link each other and that every English wiki page has its `docs/wiki/locale/`
+translations.
 No network, external-link, heading-anchor or technical-truth checks are implied.
 `--write-catalog` regenerates the deterministic table; suite READMEs retain narrative coverage limits.
 See [documentation regressions](../tests/repo-docs/README.md).
+
+## make_readme_svgs.py
+
+Regenerates the README header and footer (`docs/images/retoque-header.svg`, `retoque-footer.svg`) from the icon in
+`docs/images/retoque-banner.svg`. Plain Python 3: `python3 tools/make_readme_svgs.py`.
 
 ## gen-vk-device-chain-types.py
 
