@@ -247,6 +247,43 @@ mod tests {
         let plan = retoque_core::plan_install(&options).unwrap().into_verified().unwrap();
         retoque_core::apply(&plan, &mut |_| {}).unwrap();
     }
+    fn installed_app(lang: Lang, game: &Path, ini: &[u8], component: components::Component) -> RetoqueApp {
+        let mut app = crate::app_tests::shell_tests::app();
+        app.lang = lang;
+        // Catalog refreshes rebuild facts from the selected target and status, not the previous facts.
+        let status = retoque_core::status(game).unwrap();
+        let entry = Game {
+            id: "synthetic".into(),
+            name: "Synthetic".into(),
+            store: Store::Manual,
+            install_dir: game.into(),
+            runtime: Runtime::Windows,
+            targets: vec![retoque_discovery::TargetDir {
+                path: game.into(),
+                executables: vec!["game.exe".into()],
+                score: 1,
+                dlss: vec!["nvngx_dlssg.dll".into()],
+                has_receipt: status.receipt.is_some(),
+                proxies_present: status.optiscaler_proxies.clone(),
+                loaders: vec![],
+            }],
+            registered: true,
+            dlss_anywhere: vec![],
+        };
+        app.selected = Some(entry.id.clone());
+        app.library_state.games.push(entry);
+        app.view.target = Some(game.into());
+        app.view.status = Some(Ok(status));
+        app.view.ini = Some(Ok(Some(Ini::parse(ini))));
+        app.tuning.catalog = Some(Ok(vec![component]));
+        app.tuning.installed = Some(Ok(vec![]));
+        app.tuning.gpus = Some(retoque_data::gpu::parse_nvidia_smi_csv("RTX 3060,8.6,1,12288"));
+        let gpu = app.tuning.gpus.as_deref().and_then(retoque_data::gpu::primary);
+        let facts = app.autotune_game_facts();
+        app.view.intelligence.recommendations = Arc::new(recommend::recommend(gpu, &facts));
+        app.view.intelligence.facts = Arc::new(facts);
+        app
+    }
     /// Every file under the install's state folder, with its bytes.
     fn state_files(game: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut out = Vec::new();
@@ -408,19 +445,7 @@ mod tests {
             let state_before = state_files(&game);
             let before = b"[LSFG]\nEnabled=true\n[DlssNr]\nModelFile=old.dll\n";
             fs::write(game.join("OptiScaler.ini"), before).unwrap();
-            let mut app = crate::app_tests::shell_tests::app();
-            app.lang = lang;
-            app.view.target = Some(game.clone());
-            app.view.intelligence.recommendations = Arc::new(recs(recommend::Runtime::Windows, true));
-            app.view.intelligence.facts = Arc::new(recommend::GameFacts {
-                installed: true,
-                has_dlssg: true,
-                runtime: recommend::Runtime::Windows,
-                ..Default::default()
-            });
-            app.tuning.catalog = Some(Ok(vec![component]));
-            app.tuning.installed = Some(Ok(vec![]));
-            app.tuning.gpus = Some(retoque_data::gpu::parse_nvidia_smi_csv("RTX 3060,8.6,1,12288"));
+            let mut app = installed_app(lang, &game, before, component);
             app.view.inspection = Some(ModelInspection {
                 compatibility: retoque_data::model_compat::ModelCompatibility {
                     known: true,
@@ -459,7 +484,8 @@ mod tests {
             let r = h.state().review.as_ref().unwrap().as_ref().unwrap();
             assert_eq!(r.plans.len(), 2);
             assert!(r.allowed());
-            assert_eq!(r.title, t(lang, "shell.optimize").trim_end_matches('…'));
+            let action = t(lang, "shell.optimize").trim_end_matches('…');
+            assert_eq!(r.title, format!("{action} · Synthetic"));
             assert!(
                 r.plans
                     .iter()
@@ -508,20 +534,7 @@ mod tests {
             let before = b"[LSFG]\nEnabled=true\n[DlssNr]\nEnabled=true\nModelFile=auto\n";
             fs::write(game.join("OptiScaler.ini"), before).unwrap();
             let (entry, fetcher) = synthetic_model_fixture_for_optimize();
-            let mut app = crate::app_tests::shell_tests::app();
-            app.lang = lang;
-            app.view.target = Some(game.clone());
-            app.view.ini = Some(Ok(Some(retoque_core::ini::Ini::parse(before))));
-            app.view.intelligence.recommendations = Arc::new(recs(recommend::Runtime::Windows, true));
-            app.view.intelligence.facts = Arc::new(recommend::GameFacts {
-                installed: true,
-                has_dlssg: true,
-                runtime: recommend::Runtime::Windows,
-                ..Default::default()
-            });
-            app.tuning.catalog = Some(Ok(vec![component]));
-            app.tuning.installed = Some(Ok(vec![]));
-            app.tuning.gpus = Some(retoque_data::gpu::parse_nvidia_smi_csv("RTX 3060,8.6,1,12288"));
+            let mut app = installed_app(lang, &game, before, component);
             // Model missing beside the game and empty local catalog: Prerequisite::NrModel must run first.
             app.view.inspection = Some(ModelInspection {
                 path: Some(game.join("nvngx_dlssnr.dll")),
@@ -546,6 +559,10 @@ mod tests {
             h.run_steps(3);
             assert!(matches!(h.state().nr_fetch.consent, Some(NrConsent::Download(_))));
             assert!(h.state().review.is_none());
+            // The catalog snapshot can refresh the facts before the download completion resumes Optimize.
+            h.state_mut().refresh_intelligence();
+            assert_eq!(h.state().optimize_action_key(), "shell.optimize");
+            assert!(h.state().view.intelligence.facts.has_dlssg);
             h.get_by_label(t(lang, "nr_fetch.consent_title"));
             h.get_by_role_and_label(egui::Role::Button, &h.state().nr_fetch.download_label(lang))
                 .click();
@@ -559,7 +576,8 @@ mod tests {
             let r = h.state().review.as_ref().unwrap().as_ref().unwrap();
             assert_eq!(r.plans.len(), 2);
             assert!(r.allowed());
-            assert_eq!(r.title, t(lang, "shell.optimize").trim_end_matches('…'));
+            let action = t(lang, "shell.optimize").trim_end_matches('…');
+            assert_eq!(r.title, format!("{action} · Synthetic"));
             assert!(
                 r.plans
                     .iter()
