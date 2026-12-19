@@ -152,6 +152,49 @@ static VkQueue QueueOf(VkDevice device, uint32_t family, uint32_t index)
 
 // ---- Vulkan entry points ------------------------------------------------------------------------
 
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice, const VkImageCreateInfo*, const VkAllocationCallbacks*,
+                                             VkImage* image)
+{
+    if (Fails("vkCreateImage"))
+        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    *image = Mint<VkImage>("UNORM target");
+    Live(*image, "image");
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice, VkImage, VkMemoryRequirements* requirements)
+{
+    requirements->size = 1;
+    requirements->memoryTypeBits = 1;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo*, const VkAllocationCallbacks*,
+                                                VkDeviceMemory* memory)
+{
+    if (Fails("vkAllocateMemory"))
+        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    *memory = Mint<VkDeviceMemory>("UNORM memory");
+    Live(*memory, "device memory");
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory(VkDevice, VkImage, VkDeviceMemory, VkDeviceSize) { return VK_SUCCESS; }
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyImage(VkDevice, VkImage image, const VkAllocationCallbacks*)
+{
+    Dead(image, "image");
+}
+
+VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*)
+{
+    Dead(memory, "device memory");
+}
+
+VKAPI_ATTR void VKAPI_CALL vkCmdCopyImage(VkCommandBuffer, VkImage, VkImageLayout, VkImage, VkImageLayout, uint32_t,
+                                          const VkImageCopy*)
+{
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL vkGetSwapchainImagesKHR(VkDevice, VkSwapchainKHR swapchain, uint32_t* count,
                                                        VkImage* images)
 {
@@ -353,6 +396,12 @@ ImGuiIO& ImGui::GetIO()
     return *io;
 }
 
+ImGuiContext* ImGui::GetCurrentContext()
+{
+    static int contextToken;
+    return reinterpret_cast<ImGuiContext*>(&contextToken);
+}
+
 void* ImGui::MemAlloc(size_t size)
 {
     void* p = std::malloc(size);
@@ -389,6 +438,7 @@ bool ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
     if (ImGui::GetIO().BackendRendererUserData != nullptr)
         Fault("ImGui_ImplVulkan_Init over a live renderer backend");
     ImGui::GetIO().BackendRendererUserData = &g_backendToken;
+    ImGui::GetIO().BackendRendererName = "imgui_impl_vulkan";
     Ev("ImGui_ImplVulkan_Init " + N(info->Device));
     return true;
 }
@@ -400,6 +450,7 @@ void ImGui_ImplVulkan_Shutdown(bool)
     if (ImGui::GetIO().BackendRendererUserData == nullptr)
         Fault("ImGui_ImplVulkan_Shutdown with no renderer backend (null bd in DestroyDeviceObjects)");
     ImGui::GetIO().BackendRendererUserData = nullptr;
+    ImGui::GetIO().BackendRendererName = nullptr;
     Ev("ImGui_ImplVulkan_Shutdown");
 }
 
@@ -409,6 +460,18 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData*, VkCommandBuffer, VkPipeline)
     Ev("ImGui_ImplVulkan_RenderDrawData");
 }
 void ImGui_ImplVulkan_SetQueue(VkQueue) {}
+
+void MenuOverlayDx::ReleaseRenderer()
+{
+    const auto* name = ImGui::GetIO().BackendRendererName;
+    if (name == nullptr ||
+        (strcmp(name, "imgui_impl_dx11") != 0 && strcmp(name, "imgui_impl_dx12") != 0))
+        return;
+
+    Ev("MenuOverlayDx::ReleaseRenderer");
+    ImGui::GetIO().BackendRendererUserData = nullptr;
+    ImGui::GetIO().BackendRendererName = nullptr;
+}
 
 // ---- MenuOverlayBase (MenuCommon's ImGui context and window) ------------------------------------
 

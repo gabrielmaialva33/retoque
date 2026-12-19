@@ -50,10 +50,16 @@ namespace spdlog
 inline void info(const char*) {}
 } // namespace spdlog
 
+struct ScopedOptiScalerReflex
+{
+};
+
 struct State
 {
     unsigned gameQuirks = 0;
     ID3D11Device* currentD3D11Device = nullptr;
+    void* currentFGSwapchain = nullptr;
+    HMODULE optiSlCommon = nullptr, optiSlLowLatencyVk = nullptr;
     HMODULE optiSlDLSSG = nullptr, optiSlReflex = nullptr, optiSlPCL = nullptr;
     static State& Instance()
     {
@@ -89,7 +95,7 @@ inline std::mutex initMutex;
 inline std::condition_variable initCv;
 inline bool holdInit = false, initEntered = false, releaseInit = false;
 inline int activeInits = 0, maxActiveInits = 0;
-inline unsigned shutdownCalls = 0;
+inline unsigned shutdownCalls = 0, freeCalls = 0;
 inline unsigned setDeviceCalls = 0, setVulkanCalls = 0, reflexCalls = 0;
 inline void* lastDevice = nullptr;
 inline bool deviceSet = false, initOk = true, bundledAvailable = true;
@@ -159,9 +165,17 @@ inline bool GetModuleHandleExW(unsigned flags, LPCWSTR address, HMODULE* module)
 namespace KernelBaseProxy
 {
 inline auto GetProcAddress_() { return &Boundary::ProcAddress; }
+inline HMODULE ModuleHandle(const std::filesystem::path::value_type*) { return Boundary::activeModules[0]; }
+inline auto GetModuleHandleW_() { return &ModuleHandle; }
 } // namespace KernelBaseProxy
 namespace NtdllProxy
 {
+inline bool FreeLibrary_Ldr(HMODULE)
+{
+    ++Boundary::freeCalls;
+    return true;
+}
+
 inline HMODULE LoadLibraryExW_Ldr(const char* path, void*, void*)
 {
     const auto filename = std::filesystem::path(path).filename().string();

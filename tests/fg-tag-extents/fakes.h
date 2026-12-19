@@ -88,6 +88,7 @@ struct Consumer
         vkCaptured = *res;
     }
 };
+using IFGFeature = Consumer;
 template <typename T> struct Option
 {
     T value {};
@@ -121,6 +122,10 @@ struct State
         return state;
     }
 };
+namespace StreamlineHooks
+{
+sl::RenderAPI RenderApi() { return sl::RenderAPI::eCount; }
+} // namespace StreamlineHooks
 class Sl_Inputs
 {
   public:

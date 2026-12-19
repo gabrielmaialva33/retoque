@@ -113,6 +113,7 @@ anchors = ('    template <typename T>\n    static bool ResolveActiveFeature(',
            '    static bool PrepareD3D12(',
            '    static bool InitWithD3D12(',
            '    static void ShutdownD3D12(',
+           '    static void Release()',
            '    static bool InitWithVulkan()',
            '    static bool SetVulkanInfo(')
 production_binding = '\n'.join(function(proxy, anchor) for anchor in anchors)

@@ -920,5 +920,7 @@ bool DLSSG_Dx12::ReleaseSwapchain(HWND hwnd)
 
     ReleaseObjects();
 
+    ForgetDevice();
+
     return true;
 }

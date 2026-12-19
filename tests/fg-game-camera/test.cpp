@@ -133,6 +133,8 @@ struct State
     FGOutput activeFgOutput = FGOutput::NoFG;
     uint64_t fgLastFrame = 0;
     static inline IFGFeature* current = nullptr;
+    static inline IFGFeature*& currentFG = current;
+    static inline IFGFeature* currentVkFG = nullptr;
     static State& Instance()
     {
         static State state;
@@ -140,6 +142,18 @@ struct State
     }
     IFGFeature* CurrentFG() { return current; }
 };
+namespace sl
+{
+enum class RenderAPI
+{
+    eVulkan,
+    eCount
+};
+} // namespace sl
+namespace StreamlineHooks
+{
+sl::RenderAPI RenderApi() { return sl::RenderAPI::eCount; }
+} // namespace StreamlineHooks
 using UINT64 = uint64_t;
 // @frame-counter@
 struct DLSSG_Dx12 : Backend, IFGFeature

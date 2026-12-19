@@ -90,6 +90,7 @@ struct Backend : FG
     void DestroyFGContext() {}
     void DestroySwapchainContext() { destroyContext(); }
     void ReleaseObjects() {}
+    void ForgetDevice() { _device = nullptr; }
 };
 struct FSRFG_Dx12 : Backend
 {

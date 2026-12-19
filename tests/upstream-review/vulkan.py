@@ -18,7 +18,8 @@ pre=r'''
 #define LOG_WARN(...) ((void)0)
 #define LOG_DEBUG(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
-struct State { bool isShuttingDown=false; static State& Instance(){static State s;return s;} };
+struct FakeFg { void* Device() const { return nullptr; } void OnDeviceDestroyed() {} };
+struct State { bool isShuttingDown=false; FakeFg* currentVkFG=nullptr; static State& Instance(){static State s;return s;} };
 '''
 pre += '#define EXPECT_STORAGE_FORGET ' + str(int('VkStorage::Registry().Destroyed(device);' in host)) + '\n'
 queue=stripped(source('OptiScaler/misc/DeferredRelease.h'))+stripped(source('OptiScaler/misc/DeferredRelease.cpp'))
@@ -51,6 +52,7 @@ static Devices& Registry(){static Devices devices;return devices;}
 }
 namespace DlssNr::VkPresentHost { std::optional<bool> PrepareForDeviceDestroy(VkDevice);void FinishDeviceDestroy(VkDevice); }
 namespace MenuOverlayVk { void ReleaseDevice(VkDevice d,std::optional<bool> =std::nullopt){DeferredRelease::Enqueue([]{++callbacks;},H(d));} }
+namespace ExactSwapchain_Vk { void ReleaseDevice(VkDevice) {} }
 static int idle(VkDevice){++waitCalls;assert(lockDepth && queuesAlive);return drain?VK_SUCCESS:-1;}
 static PFN_vkDeviceWaitIdle lookup(VkDevice,const char*){return idle;}
 [[maybe_unused]] static auto o_vkGetDeviceProcAddr=&lookup;

@@ -26,7 +26,7 @@ static void reset()
     addressModules.clear();
     features.clear();
     setDeviceCalls = setVulkanCalls = reflexCalls = 0;
-    shutdownCalls = 0;
+    shutdownCalls = freeCalls = 0;
     {
         std::lock_guard lock(initMutex);
         holdInit = initEntered = releaseInit = false;
@@ -262,6 +262,24 @@ int main()
     Proxy::_isD3D12Requested = true;
     assert(!Proxy::InitWithVulkan());
     assert(inits.empty() && !Proxy::_isVulkanRequested);
+    ++cases;
+
+    reset(); // A live D3D12 swapchain still owns the old session, so Vulkan cannot take it over.
+    Proxy::_isD3D12Requested = Proxy::_isD3D12Inited = Proxy::_ownsD3D12Session = true;
+    State::Instance().currentFGSwapchain = &device;
+    assert(!Proxy::InitWithVulkan());
+    assert(inits.empty() && shutdownCalls == 0 && freeCalls == 0 && Proxy::_ownsD3D12Session);
+    ++cases;
+
+    reset(); // Once that swapchain is gone, the owned session is shut down and its common reference released.
+    Proxy::_isD3D12Requested = Proxy::_isD3D12Inited = Proxy::_ownsD3D12Session = true;
+    State::Instance().optiSlCommon = activeModules[0];
+    assert(Proxy::InitWithVulkan());
+    assert(inits == std::vector { sl::RenderAPI::eVulkan });
+    assert(shutdownCalls == 1);
+    assert(freeCalls == 1);
+    assert(!Proxy::_ownsD3D12Session && !Proxy::_isD3D12Requested && !Proxy::_isD3D12Inited);
+    assert(State::Instance().optiSlCommon == nullptr);
     ++cases;
 
     reset();

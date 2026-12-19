@@ -28,9 +28,11 @@ scope = block(state, 'class ScopedVulkanCreatingSC') + ';'
 present = block(hooks, 'static VkResult hkvkQueuePresentKHR(')
 assert present.count('ReflexHooks::update(') == 1
 assert 'IsDxgiBackedCaller(DlssNr::VkPresentHost::OriginalPresentCaller(_ReturnAddress()))' in present
-# Keep the complete statement after the menu's early return, including any guard.
-update = present[present.index('}', present.index('if (!dxgiBacked && !MenuOverlayVk::QueuePresent')) + 1:
-                 present.index('// dxvk/vkd3d-proton\'s go through')]
+# Exact-swapchain copies precede Reflex. Keep the complete Reflex statement, including its DXGI guard.
+exact = present.index('ExactSwapchain_Vk::Present(')
+reflex_comment = present.index('// DXVK/vkd3d-proton already updated Reflex')
+assert exact < reflex_comment < present.index('ReflexHooks::update(')
+update = present[reflex_comment:present.index('// dxvk/vkd3d-proton\'s go through')]
 marker = block(reflex, 'NvAPI_Status ReflexHooks::processGameMarker(')
 expiry = marker[marker.index('_updatesWithoutMarker = 0;'):marker.index('// RTSS reflex markers')]
 # Both entrypoints must still establish the production RAII scope around their original calls.

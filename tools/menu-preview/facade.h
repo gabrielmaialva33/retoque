@@ -31,6 +31,11 @@
 struct D3D12_RESOURCE_DESC;
 #include <dlssnr/DlssNr_ExposureScan.h>
 #include "types.generated.h"
+#include <imgui/imgui_modern_theme.h>
+
+static bool modernTheme = false;
+static int ModernMenuScale(float scale) { return scale >= 1.5f ? 2 : 1; }
+static ImVec4 toneMapColor(const ImVec4& color) { return color; }
 
 enum HasDefaultValue
 {
@@ -119,6 +124,7 @@ struct State
     API api = API::DX12;
     bool isRunningOnLinux = false;
     Feature* currentFeature = nullptr;
+    float screenHeight = 1080.0f;
     static State& Instance()
     {
         static State s;

@@ -19,16 +19,18 @@ def generate(out):
     menu = read('retoque/dlssnr/DlssNr_Menu.cpp')
     common = read('OptiScaler/menu/menu_common.cpp')
     config = read('OptiScaler/Config.h')
-    theme = between(common, 'void MenuCommon::ApplyThemeStyle()', 'static double lastTime')
+    scale = between(common, 'static float MenuResolutionScale(', 'inline static std::string GetSourceString(')
+    theme = scale + between(common, 'void MenuCommon::ApplyThemeStyle()', 'static double lastTime')
     names = set(re.findall(r'(?:config|conf)->(\w+)|&Config::(\w+)', menu + theme))
     names = {n for pair in names for n in pair if n}
-    names.update(['FontSize', 'UseHQFont', 'MenuBGColorA', 'DlssNrGpuTiming', 'DlssNrGpuTimingInterval', 'DlssNrPasses', 'DlssNrIndividualPassSettings'])
+    names.update(['FontSize', 'UseHQFont', 'MenuScale', 'MenuBGColorA', 'DlssNrGpuTiming', 'DlssNrGpuTimingInterval', 'DlssNrPasses', 'DlssNrIndividualPassSettings'])
     fields = []
     for name in sorted(names):
         m = re.search(r'CustomOptional<[^;]+>\s+' + name + r'\s*(?:\{[^;]*\})?;', config)
         if m:
             fields.append(m.group())
     types = record(config, 'Scaler')
+    types += record(config, 'MenuTheme')
     gpu = read('retoque/dlssnr/DlssNr_GpuTiming.h')
     types += 'namespace DlssNr::GpuTiming {\n' + between(gpu, 'struct Metadata', '// Collection never waits') + '\n}\n'
     feature = read('retoque/dlssnr/DlssNrFeature_Dx12.h')

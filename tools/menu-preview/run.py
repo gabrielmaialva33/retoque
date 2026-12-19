@@ -20,7 +20,7 @@ def build(directory):
                     '-I', str(ROOT / 'OptiScaler/include'),
                     str(directory / 'menu.generated.cpp'),
                     *[str(imgui / f'imgui{name}.cpp') for name in ('', '_draw', '_widgets', '_tables')],
-                    str(imgui / 'misc/freetype/imgui_freetype.cpp'),
+                    str(imgui / 'imgui_modern_theme.cpp'), str(imgui / 'misc/freetype/imgui_freetype.cpp'),
                     *flags, '-o', str(binary)], check=True)
     return binary
 

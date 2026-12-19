@@ -44,8 +44,8 @@ inputs = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs.cpp').read_text()
 header = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs.h').read_text()
 declarations = header[header.index('    bool infiniteDepth'):header.index('  public:')]
 mapping = 'class Sl_Inputs { public:\n' + declarations + '\nvoid markPresent(uint64_t frameId);\n};\n'
-for signature in ('void Sl_Inputs::CheckForFrame(', 'int Sl_Inputs::IndexForFrameId(',
-                  'void Sl_Inputs::CaptureGameCamera(', 'void Sl_Inputs::markPresent('):
+for signature in ('static IFGFeature* CurrentOutput()', 'void Sl_Inputs::CheckForFrame(',
+                  'int Sl_Inputs::IndexForFrameId(', 'void Sl_Inputs::CaptureGameCamera(', 'void Sl_Inputs::markPresent('):
     mapping += function(signature, inputs) + '\n'
 harness = harness.replace('// @mapping@', mapping)
 for name, tail in [('Deactivate', '    if (_isActive)'), ('ReleaseObjects', '    for (size_t')]:
