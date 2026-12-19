@@ -22,6 +22,7 @@
 #include <menu/MenuOverlayVkPolicy.h>
 #include <shaders/menu_blur/MenuBlur_Vk.h>
 #include <misc/VkQueueLock.h>
+#include <magic_enum.hpp>
 
 // Vulkan overlay code adopted from here:
 // https://gist.github.com/mem99/0ec31ca302927457f86b1d6756aaa8c4

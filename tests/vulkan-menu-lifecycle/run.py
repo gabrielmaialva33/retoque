@@ -87,6 +87,7 @@ with tempfile.TemporaryDirectory(prefix='retoque-vulkan-menu-lifecycle-') as tmp
                '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer',
                '-I', str(FAKES), '-I', str(ROOT / 'retoque'), '-I', str(ROOT / 'OptiScaler'),
                '-I', str(ROOT / 'OptiScaler/menu'), '-I', str(ROOT / 'OptiScaler/include'),
+               '-I', str(ROOT / 'external/magic_enum/include/magic_enum'),
                '-I', str(ROOT / 'external/vulkan/include'), str(cpp), '-o', str(exe)]
     cpp.write_text(unit)
     subprocess.run(command, check=True)
