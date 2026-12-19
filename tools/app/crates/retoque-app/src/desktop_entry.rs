@@ -158,7 +158,7 @@ mod tests {
         let wanted = entry_for(Path::new("/opt/retoque-app")).unwrap();
         assert!(should_write(None, &wanted));
         assert!(!should_write(Some(&wanted), &wanted));
-        let moved = entry_for(Path::new("/home/x/Apps/retoque-app")).unwrap();
+        let moved = entry_for(Path::new("/opt/old/retoque-app")).unwrap();
         assert!(should_write(Some(&moved), &wanted));
         let users = "[Desktop Entry]\nType=Application\nName=Retoque\nExec=/somewhere/retoque-app\n";
         assert!(!should_write(Some(users), &wanted));
