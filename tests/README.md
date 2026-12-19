@@ -33,7 +33,10 @@ Python-only, C++ host and Wine-toolchain availability; individual GPU fixtures s
 check their hardware/model prerequisites. `--only` continues to use stable IDs.
 
 `--domain` accepts comma-separated registered domains and intersects the tier/`--only` selection;
-`--skip` is applied last. Unknown/empty domain names are errors. Listing defaults to all tiers;
+`--skip` is the last filter. `--shard 1/3` takes the first of three disjoint host partitions after filtering.
+Run all indices from 1 through the same total for complete coverage; a shard report is not release evidence.
+The runner distributes longer timeouts first and never shards Wine suites.
+Unknown/empty domain names are errors. Listing defaults to all tiers;
 execution still defaults to host. Explicit `--tier` filters a listing, and `--only` still overrides tier.
 `--list --format markdown --group-by domain` is deterministic and contains no machine-local availability claims.
 Regenerate `CATALOG.md` after registry edits with `python3 tools/check_docs.py --write-catalog`.

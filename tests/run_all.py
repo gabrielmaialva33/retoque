@@ -389,6 +389,16 @@ def selected(manifest: dict[str, dict], args) -> list[str]:
         if unknown:
             raise SystemExit(f"--skip names no such suite: {', '.join(sorted(unknown))}")
         names = [n for n in names if n not in dropped]
+    shard = getattr(args, "shard", None)
+    if shard is not None:
+        if not re.fullmatch(r"[1-9][0-9]*/[1-9][0-9]*", shard):
+            raise SystemExit("--shard expects INDEX/TOTAL (one-based)")
+        index, total = map(int, shard.split("/"))
+        if index > total or any(manifest[n]["tier"] != "host" for n in names):
+            raise SystemExit("--shard needs INDEX <= TOTAL and host suites only")
+        # Spread long compiles across runners and start them first on each runner.
+        names.sort(key=lambda n: (-manifest[n].get("timeout", 0), manifest[n].get("domain", ""), n))
+        names = names[index - 1::total]
     return names
 
 
@@ -440,6 +450,7 @@ def main() -> int:
                         help="--list output format; markdown is deterministic and relative to tests/")
     parser.add_argument("--jobs", type=int, default=4,
                         help="parallel host suites (default: 4); the wine tier is always serial")
+    parser.add_argument("--shard", help="run one host partition after filtering (one-based INDEX/TOTAL)")
     parser.add_argument("--list", action="store_true", help="print the registry and exit")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="stream suite output instead of capturing it to a log")

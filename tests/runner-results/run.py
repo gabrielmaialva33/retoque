@@ -522,6 +522,21 @@ class RunnerDiscovery(unittest.TestCase):
             with self.subTest(domain=domain), self.assertRaises(SystemExit):
                 runner.selected(self.manifest, self.args(domain=domain))
 
+    def test_shards_partition_only_the_selected_host_suites(self):
+        manifest = runner.load_manifest()
+        for filters in ({}, dict(domain='nr', skip='nr-invariants')):
+            expected = runner.selected(manifest, self.args(**filters))
+            shards = [runner.selected(manifest, self.args(shard=f'{i}/3', **filters)) for i in (1, 2, 3)]
+            self.assertTrue(all(shards))
+            self.assertCountEqual(sum(shards, []), expected)
+
+    def test_invalid_or_non_host_shard_is_rejected(self):
+        for shard in ('1', '0/2', '3/2', '1/0', '-1/2', 'a/b'):
+            with self.subTest(shard=shard), self.assertRaises(SystemExit):
+                runner.selected(self.manifest, self.args(shard=shard))
+        with self.assertRaises(SystemExit):
+            runner.selected(self.manifest, self.args(shard='1/2', only='beta'))
+
     def cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT/'tests/run_all.py'), '--list', *args],
                               capture_output=True, text=True, timeout=15)

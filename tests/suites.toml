@@ -1497,7 +1497,8 @@ path = "sl-disable-ota"
 domain = "platform"
 requires = ["python", "cxx"]
 tier = "host"
-timeout = 120
+# The sanitizer and mutant builds took 117-119 s on hosted runners.
+timeout = 300
 summary = "Streamline DisableOTA flag clearing in hkslInit runs before every return path (including DLSS-G feature stripping), exercised across all FGInput/FGOutput/flag combinations and GameConfigs volatile defaults, with seven runtime and seven source mutants."
 
 [overlay-sensor-parsers]
