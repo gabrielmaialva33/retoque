@@ -8,5 +8,5 @@ Comment[pt_BR]=Instale e ajuste o Retoque nos seus jogos
 Exec=retoque-app
 Icon=retoque
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 StartupWMClass=retoque
