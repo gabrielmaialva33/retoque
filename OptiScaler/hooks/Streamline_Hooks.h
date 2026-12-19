@@ -438,6 +438,7 @@ class StreamlineHooks
 
     static bool hkpcl_slOnPluginLoad(sl::param::IParameters* params, const char* loaderJSON, const char** pluginJSON);
     static void* hkpcl_slGetPluginFunction(PFN_slGetPluginFunction original, const char* functionName, void* caller);
+    static sl::Result SendGameMarker(sl::PCLMarker marker, const sl::FrameToken& frame);
     static sl::Result hkslPCLSetMarker(sl::PCLMarker marker, const sl::FrameToken& frame);
 
     // Common
