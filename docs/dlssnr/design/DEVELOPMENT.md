@@ -152,6 +152,10 @@ first two and the skip row adds "; S with no new frame from the upscaler" when s
 the most frequent refusal of the second. "Waited" is what the host reported doing, not the setting: the D3D12 pass's
 `RequireDlss` skip reports it, and a frame that ran on zeros or synthesized motion reports that instead.
 
+Producer skips replace a missing-upscaler diagnosis when present. Every visible row appends the active ring
+limit and reason (including "growth off"); [present-guide-budget.md](present-guide-budget.md) section 11
+holds the suffix table. The copied diagnostic report uses the same line. No new menu control.
+
 Invariant checks against this table: it is a statement, not a control, and it exists only while a present host is
 deciding (rule 2); the status line above it never names the guides from `g_temporalValid` (`nr-invariants`, section 6).
 

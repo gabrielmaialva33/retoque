@@ -1,8 +1,10 @@
 # Budget-aware present-guide capacity and pressure diagnostics
 
-Status: 2026-11-04. **Step 1 implemented on branch `feat/nr-present-guide-budget-20261104`** (built against
-`e665dfee`; see §9 for exact implementation details and host verification). **Step 2 (optional bounded ring
-growth under a VRAM budget) is intentionally not built**, gated on Step 1 in-game measurements (§4.3).
+Status: 2026-12-19. **Step 1 implemented** (§9–10). **Step 2 built as an opt-in experiment only**
+(`PresentGuideGrowth=auto` means off, four slots). The owner authorized implementation before field evidence;
+**the §4.3 measurement gate remains unmeasured**. Leave growth off pending that evidence. Sections 1–8
+retain the original problem, design sketches and historical review, not the shipped log spelling or a
+qualification claim. See §11 for implementation details and §12 for the measurement procedure.
 
 Read first: [nr-present-hook.md](nr-present-hook.md) (the present-pass host and original 4-slot ring),
 [present-real-guides.md](present-real-guides.md) (the 7-rule consumer identity contract that reads the
@@ -335,7 +337,7 @@ flowchart TD
     N --> O[Record copies, stamp, commit and count Recorded]
 ```
 
-This is the implemented Step 1 order. The optional budget check in §4.4 remains a proposal.
+This is the implemented Step 1 order. Step 2 inserts optional admission before creating the temporary clones.
 
 Notice two critical improvements in this sequence:
 
@@ -413,7 +415,7 @@ estimate in production. These are allocation sizes, not queried DXGI residency.
 
 ### 4.3 What we must measure to justify Step 2 (the measurement gate)
 
-Before enabling or building ring growth beyond 4 slots (Step 2), we must run Step 1 in real games across
+Before enabling ring growth beyond 4 slots (Step 2), we must run Step 1 in real games across
 the present-pass routes (`HookMethod=2` at the game's Present and wrapped entry, `HookMethod=0` with
 present active, DLSS-G off and on in Crimson Desert, and D3D11 bridge titles) and inspect the `PresentGuides:`
 window log.
@@ -450,7 +452,7 @@ window log.
 > writeInFlight >= 4` due to deep GPU queue pipelines (e.g., 3 frames of present readback in flight + 1
 > `lastRead` slot = 4 slots occupied, leaving 0 slots for the next evaluate) while evaluate-to-present
 > lag remains $\le 1$ frame and age $\le 250\text{ ms}$. If Step 1 logs show `slotsBusy == 0` across
-> target games, Step 2 remains off / unbuilt.
+> target games, Step 2 remains off.
 
 ---
 
@@ -501,7 +503,7 @@ struct Observation
 {
     bool matchingReuse = false;      // True when reusing an existing slot whose clones match
     bool isGrowth = false;           // True when activating a slot beyond kMinRingSize (slots 4..7)
-    uint64_t residentBytes = 0;      // Sum of g_presentGuideClones[0..N-1] bytes (excluding replaced bytes on slot)
+    uint64_t residentBytes = 0;      // Include the old clones: they will still be live when parked
     uint64_t parkedBytes = 0;        // Sum of guide clone bytes currently in g_nrRetired
     uint64_t requestedPairBytes = 0; // Bytes needed for the new/rebuilt depth + motion pair
     uint64_t guideCapBytes = kDefaultGuideCapBytes;
@@ -574,7 +576,7 @@ To avoid per-allocation factory creation overhead during DRS or initial slot fil
 | **Write admission** | `_lastReadIndex` and unfinished latest present reads remain excluded. Single-epoch capture writes must be completed or definitively safe/cancelled/orphaned. Ordinary unsubmitted work, failed signals and outstanding GPU writes remain busy. Empty/multiple-epoch capture tokens fail closed. |
 | **Retirement on rebuild** | Temporary clones and both `Track` calls succeed before old clones are parked. `ParkNrClone` receives **saved accumulated `writeUsage` only**, not `readUsage` or the new `captureWriteUsage`. Reuse is protected separately by completion of the latest `presentReadUsage`. The existing code does not establish safety for arbitrary replay of older read epochs; Step 1 does not fix or qualify that limitation. Tracked retirement uses `Settled` (or `Ready` on shutdown), not bare capture completion. |
 | **Retirement threshold** | One original `TickNrRetired()` per capture that reaches the normal lock, never on early CPU rejection. The replacement capacity predicate only reads the pool. `counted < 32` before a batch of up to two parks can yield counted=33; up to 64 stuck entries are exempt. This is not `size + clonesToPark <= 32`, nor a new hard bound over the whole shared retirement pool. |
-| **Disabled and non-capturing routes** | Existing caller gates remain responsible for avoiding capture when NR is off or the route does not capture present guides. `CaptureTemporal` itself does not check HookMethod. No new keys, ring growth, DXGI query or capture invocation is added. |
+| **Disabled and non-capturing routes** | Existing caller gates remain responsible for avoiding capture when NR is off or the route does not capture present guides. `CaptureTemporal` itself does not check HookMethod. No new capture invocation. Growth off adds no guide DXGI query or texture allocation. |
 
 
 ---
@@ -586,10 +588,9 @@ To avoid per-allocation factory creation overhead during DRS or initial slot fil
 - **Step 1 requires no new INI options.** Producer diagnostics, matching-slot preference, pre-parking
   validation, and retirement admission run only on existing capture paths. They add CPU accounting and
   predicate work there; no claim of zero overhead or in-game performance qualification is made.
-- **Step 2 (if justified by Step 1 measurements):**
-  - Default active capacity remains `kMinRingSize = 4` unless bounded growth is enabled (either via an
-    internal constant flipped after Step 1 measurement or an optional `OptiScaler.ini` `[DLSSNR]` knob
-    if user/developer tuning is desired — see §8 Open Questions for the lead).
+- **Step 2 (experimental):**
+  - `[DlssNr] PresentGuideGrowth=false` or `auto` (default): exactly four active slots. `true` allows
+    up to eight, not a request to allocate eight. One INI-only switch, no extra menu control.
   - The 512 MiB committed guide cap (`kDefaultGuideCapBytes`) and 128 MiB adapter headroom
     (`kAdapterHeadroomBytes`) act as safety rails whenever growth is active.
 
@@ -678,6 +679,8 @@ title) is required to:
 
 ## 8. Lead review resolution (Phase 2 scope)
 
+Historical Step 1 scope only, superseded for the optional experiment in §11.
+
 1. **Phase 2 scope — Step 1 only:** Approved for **Step 1 only**. `kRingSize` stays `4`. No ring growth,
    no `PresentGuideBudget::Evaluate`, and no DXGI query in Step 1.
 2. **Pre-parking order & retirement cap:** `CaptureGuides` verifies `PresentGuideRetirementCapacity()`,
@@ -762,3 +765,96 @@ title) is required to:
   synchronization, COM orphan detection under a runtime, allocator byte sizes, DXGI residency, arbitrary
   command-list replay, or in-game performance. The original replacement fixture mocks capacity, Track,
   ParkNrClone and allocation-size accounting; its byte assertions are about fixture values only.
+
+## 11. Step 2 as implemented (2026-12-19)
+
+- The fixed arrays for slots, stamps, clones and the depth observer have eight entries. `kRingSize`
+  remains the storage/sentinel alias (`kMaxRingSize`, also `kNoSlot`); `ActiveLimit()` starts at four.
+  There are no extra textures until admission. Streamline's separate token history stays four. No new
+  caller, Vulkan change, wait, collector tick or lock. The opt-in applies only inside D3D12 capture,
+  including D3D12 work for the D3D11 bridge. The disabled NR path does not enter it.
+- No prior numeric hysteresis was specified. In a single open Step 1 producer log window, require a
+  real `slots-busy` skip, consumer starvation (`consumed` or a skipped no-capture), matching reuse
+  and a subsequent useful game-guide pick within the lag limit. Only another fully busy scan within
+  one second of the first can grow. The miss may fall on either side of the useful pick. Other
+  producer failures, non-starvation refusals, a closed window or a capacity change clear the evidence.
+  A permanently blocked ring cannot grow on its own. At most one activation per second, only after
+  retirement admission, allocation, both tracks and copy recording. Failed optional allocations do
+  not poison Step 1's allocation-failure cache. This runtime filter **does not prove** §4.3.
+- With the key on, price only the missing textures using the same normalized descriptor as creation.
+  Unknown sizes, overflow and more than 512 MiB including resident, parked and new allocations refuse.
+  Old resources count once, even on replacement. The first baseline pair needs only the guide cap;
+  other baseline allocations respect a known local DXGI budget. Slots 4–7 (including rebuilds) always
+  require a successful, nonzero sample with at least 128 MiB left **after** the request. No reuse
+  query. The LUID-keyed adapter and local sample use the renderer's millisecond clock (250 ms TTL).
+  Successful allocations increase cached usage until refresh; no credit for frees or double counting
+  existing clones. Other processes and unrelated allocations can change headroom between samples.
+- After five seconds without pressure (at most one free slot counts as pressure), try a capture in
+  the shorter prefix. Fall back to a normal scan if necessary. After a successful lower commit,
+  shrink by one only if the tail is not last-read, its read and write predicates allow reuse, its
+  accumulated reads are `Settled` and retirement has room. Park both resources with accumulated
+  writes via `ParkNrClone`, clear the stamp and slot, and let `g_nrRetired` collect them normally.
+  No freeing on a timer. Hot disable restricts new writes to the first four and attempts the same
+  drain without the quiet delay; if captures stop or proof is missing, objects stay owned. Shutdown
+  resets capacity and cache with the ring. The older-read replay limitation in §5 still applies.
+- The actual one-second `Status` snapshot keeps the full saturated counter word and publishes
+  limit + reason together as a separate atomic gauge, so counts and gauge may straddle a publication.
+  `PresentGuidesLine()` appends it to the existing guide diagnosis, also used by Copy NR diagnostics.
+  No line with NR off or without a recent present host. With growth off the only user-visible
+  difference is the gauge. The log also includes the last attempted budget request in bytes when present.
+
+| State | Example suffix after the existing §2.4 text |
+|---|---|
+| Default, including genuine absence of an upscaler | `ring 4 slots (growth off)` |
+| Enabled without pressure / one isolated block | `ring 4 slots (no pressure)` / `ring 4 slots (busy, waiting for sustained pressure)` |
+| Admitted / at hard ceiling | `ring 5 slots (grew under pressure)` / `ring 8 slots (at limit)` |
+| Refused before allocation | `ring 4 slots (guide VRAM cap)`, `(unknown allocation size)` or `(insufficient or unknown VRAM budget)`; `VRAM budget` is a producer skip |
+| Admission failed after pressure / later contraction | `(growth attempt failed)` plus the producer reason / `(reduced after quiet period)` or `(growth off, draining)` |
+
+## 12. Field measurement procedure
+
+1. Use a known working NR installation. Record the actual loaded build stamp and SHA-256, OS/driver,
+   model, resolution, upscaler and FG mode. Restart for each arm, with the following baseline:
+
+   ```ini
+   [Log]
+   LogToFile=true
+   LogLevel=2
+   [DlssNr]
+   Enabled=true
+   Stage=0
+   HookMethod=2
+   RequireDlss=false
+   PresentSlGuides=false
+   PresentGuideGrowth=false
+   ```
+
+2. In Crimson Desert D3D12, run DLSS SR with the game's DLSS-G **off**, then **on**, starting with
+   `HookMethod=2` already set so the Streamline boundary can install. Look for `DLSS-NR boundary probe:`
+   and `lag limit enforced on` matching the presents. Also test the wrapped entry (non-interposed D3D12
+   with FG off, or switch 1 to 2 in-game without the startup boundary); enforcement is zero there.
+   A wrapped entry declining under game DLSS-G is not a measurement. Separately cold-start `HookMethod=0`
+   with FG off and confirm Auto actually moved to present. Auto may stay upscaled after game DLSS-G;
+   `HookMethod=1` is an upscaled negative control, not a pressure sample. For a D3D11 DLSS title start
+   with `HookMethod=2`, `[Upscalers] Dx11Upscaler=dlss_12` and FG off. For the native transport arm
+   use `Dx11Upscaler=dlss` and verify `DLSS-NR native D3D11 guides: carrying` before counting it.
+3. Warm up 30 s, then capture at least three minutes of the same steady gameplay, then a separate
+   resize/DRS/scene-change segment. Filter Info logs for **`DLSS-NR present guides, identity applied,`**
+   followed by `D3D12 present:` or `D3D11 bridge:`. `PresentGuides:` is design shorthand, not the literal
+   filter. Windows are at least 2 s, held up to 30 s when the bucket shape repeats. No lines means
+   unmeasured, not zero skips. Keep the entire line, including `captures R/A recorded (reuse ..., empty ...,
+   rebuild ...)`, `slots-busy` with `last-read`, `read-busy`, `write-busy`, and `bytes resident ... parked ...`.
+   Absent producer reasons in a populated summary are zero. Compare rates, not unequal window totals.
+4. Require **all** §4.3 conditions: recurrent steady busy drops; continued reuse and `used the game's
+   depth and motion` with transient rather than pinned busy counts; matching `consumed` or `skipped with
+   no new capture` windows beyond ordinary generated-frame duplicates; useful `epoch lag of new captures`
+   at 0–1, without `lag`, `stale`, identity/extent failures or rebuild churn explaining the misses.
+   The code counts present epochs, not evaluate numbers. The picker already discards ages above 250 ms,
+   so no `stale` count alone is not proof: corroborate ambiguous age or fence progress with a GPU trace.
+   If any condition is absent or uncertain, **leave off**.
+5. Only on a qualifying route, restart with just `PresentGuideGrowth=true` changed. Compare matched
+   scenes/windows, Copy NR diagnostics, usage and budget bytes against native Windows and Proton VRAM
+   telemetry. Check fewer missed captures and more useful picks, 4..8 only, no growth on a stuck queue,
+   no memory creep or stalls, safe contraction under light load, and no visual/FG regression or debug-layer
+   errors during resize, NR toggles or exit. Revert to false and restart on regressions. Host tests do
+   not substitute for this run.
