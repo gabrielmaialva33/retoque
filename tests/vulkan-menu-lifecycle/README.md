@@ -11,6 +11,11 @@ creates, destroys, backend init and shutdown, context init and shutdown, submits
 **faults**: contract breaks that the real component turns into a crash, a leak or undefined behaviour.
 Any fault fails the case.
 
+The real `magic_enum.hpp` takes precedence when installed in `external/magic_enum`. A four-submodule
+host checkout uses an empty fallback: the fake logger records the format string, not its arguments.
+The runner also checks that the production include is present. Only a DLL build checks the diagnostic
+argument against the real API.
+
 The faults it knows:
 
 - `ImGui_ImplVulkan_Shutdown` with no renderer backend. The real one dereferences a null `bd` in

@@ -14,6 +14,10 @@ FAKES = HERE / 'fake_include'
 overlay = (ROOT / 'OptiScaler/menu/menu_overlay_vk.cpp').read_text()
 hooks = (ROOT / 'OptiScaler/hooks/Vulkan_Hooks.cpp').read_text()
 
+# Fake logging discards the arguments, so compilation alone cannot catch a lost production include.
+if 'magic_enum::' in overlay and '#include <magic_enum.hpp>' not in overlay:
+    sys.exit('FAIL: the Vulkan overlay uses magic_enum without its header')
+
 # The surface hook's menu block, verbatim from hkvkCreateWin32SurfaceKHR: read-then-act on the
 # menu's window, the act re-checking under the overlay's locks. Sliced from its opening `if` to the
 # brace that closes it.
@@ -85,9 +89,9 @@ with tempfile.TemporaryDirectory(prefix='retoque-vulkan-menu-lifecycle-') as tmp
     command = [cxx, '-std=c++20', '-pthread', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                '-Wno-unused-parameter', '-Wno-unused-function', '-Wno-missing-field-initializers',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer',
+               '-I', str(ROOT / 'external/magic_enum/include/magic_enum'),
                '-I', str(FAKES), '-I', str(ROOT / 'retoque'), '-I', str(ROOT / 'OptiScaler'),
                '-I', str(ROOT / 'OptiScaler/menu'), '-I', str(ROOT / 'OptiScaler/include'),
-               '-I', str(ROOT / 'external/magic_enum/include/magic_enum'),
                '-I', str(ROOT / 'external/vulkan/include'), str(cpp), '-o', str(exe)]
     cpp.write_text(unit)
     subprocess.run(command, check=True)
