@@ -575,7 +575,7 @@ Marque cada item como “passou”, “falhou” ou “não testado”; informe 
 8. Para comparar atraso, faça duas execuções com a mesma cena em movimento: preview
    `./RetoqueWindowHost.exe --run --countdown 5 --trace --max-frames 600 > preview.jsonl`, depois overlay
    `./RetoqueWindowHost.exe --run --countdown 5 --overlay --trace --max-frames 600 > overlay.jsonl`.
-   Ao final, o responsável compara `age_p50_ms` e `age_p95_ms` de `stopped` (captura até Present), com a mesma resolução,
+   Ao final, o responsável compara `age_p50_ms` e `age_p95_ms` de `stopped` (retirada do quadro do pool até Present), com a mesma resolução,
    modelo e VSync. Esses números não medem clique até imagem na tela; registre também qualquer atraso perceptível.
 9. Só para o teste de gravação escolhido pelo dono: compare uma gravação de tela com a opção padrão e com
    `--exclude-from-capture`. Confira se a camada some da gravação quando solicitado e se o original permanece;

@@ -70,8 +70,10 @@ no new report. No stdin, countdown, catalog, real target or `--no-nr` in this mo
   not necessarily edited. `presented` counts `S_OK` only; `dropped = captured - presented` includes superseded,
   resize, crop, late and occluded frames, not losses before dequeue. `visible` checks window state and overlay
   acceptance, not pixel visibility through other windows. `nr_recorded`, `nr_visible`, `nr_status` are seam evidence.
-- `age_p50_ms`, `age_p95_ms`, `age_max_ms` are whole-run nearest ranks from WGC's timestamp to Present return,
-  including warmup, null with no valid samples. Not input-to-display time. `gpu_local_*_bytes` are DXGI process-local
+- `age_p50_ms`, `age_p95_ms`, `age_max_ms` are whole-run nearest ranks from the host taking the frame from WGC's
+  pool to Present return, including warmup, null with no valid samples. Not input-to-display time. WGC's
+  `SystemRelativeTime` is the compositor's time and was ahead of Present's return on the first native run (RTX 3060,
+  2026-12-19), so it orders frames but does not start the age. `gpu_local_*_bytes` are DXGI process-local
   baseline after device creation, sampled peak and latest budget (node 0, approximately 250 ms plus teardown);
   check `gpu_local_samples` and `gpu_memory_hr`. Not total VRAM or model allocations alone.
 - `stage`, `error`, `present_hr`, `d3d11_removed_hr`, `d3d12_removed_hr` and `nr_status` retain diagnostics.
@@ -126,7 +128,7 @@ the host never demotes the source. These detection limits need native qualificat
 stdout carries one object per line, each with an `"event"`: `window` and `catalog` (`--catalog`); `countdown`,
 `started`, `stream` (a new stream and why), `resized`, `paused`, `resumed`, `nr` (when the pass's status changes: entered,
 running, passes, status), `frame` (with `--trace`), `status`, `command-refused`, `refused` (with `stage`, `reason` and
-`exit`), `restart-required` and `stopped` (with the counters and `age_p50_ms`/`age_p95_ms`, the compositor's stamp to
+`exit`), `restart-required` and `stopped` (with the counters and `age_p50_ms`/`age_p95_ms`, the frame's dequeue to
 the host's Present). Every run event adds `"output":"preview"` or `"output":"overlay"`; `started` also reports
 `exclude_from_capture` and `disengage_hotkey`, and `status` reports `overlay_visible`. stdin takes `{"cmd":"status"}`, `{"cmd":"stop"}` (or `"quit"`), each optionally with
 `"rev": N`, which `status` echoes. Unknown commands are refused by name and never acted on. No network listener.

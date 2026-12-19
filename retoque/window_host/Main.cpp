@@ -548,7 +548,9 @@ int RunCapture(const Pr::Options& options)
             }
         }
         const HRESULT presented = output.Present(options.vsync);
-        const int64_t ageTicks = test ? NowTicks() - frame.time : 0;
+        // From the dequeue, not SystemRelativeTime: on the RTX 3060 run (2026-12-19) the compositor's stamp was ahead
+        // of Present's return for all but 3 of 638 frames, so a source-relative age was negative and discarded.
+        const int64_t ageTicks = test ? NowTicks() - frame.dequeued : 0;
         if (test && FAILED(presented))
             test->stats.presentError = presented;
         if (presented == DXGI_ERROR_DEVICE_REMOVED || presented == DXGI_ERROR_DEVICE_RESET || devices.Lost())
@@ -611,7 +613,7 @@ int RunCapture(const Pr::Options& options)
 
         LARGE_INTEGER now {};
         QueryPerformanceCounter(&now);
-        const double ageMs = double(Pacing::QpcToTicks(now.QuadPart, frequency.QuadPart) - frame.time) / 10'000.0;
+        const double ageMs = double(Pacing::QpcToTicks(now.QuadPart, frequency.QuadPart) - frame.dequeued) / 10'000.0;
         counters.ages.Add(ageMs);
         if (options.trace)
             Emit(HostEvent("frame", { { "serial", serial },

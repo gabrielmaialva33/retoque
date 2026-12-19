@@ -12,7 +12,8 @@ struct CapturedFrame
 {
     ID3D11Texture2D* texture = nullptr; // the pool's surface; valid until Retire releases its frame
     Geometry::Size content;             // the frame's ContentSize
-    int64_t time = 0;                   // SystemRelativeTime, 100 ns
+    int64_t time = 0;                   // SystemRelativeTime, 100 ns: the compositor's time, which can be ahead
+    int64_t dequeued = 0;               // QPC in the same units when this poll took the frame: latency starts here
     uint64_t received = 0;              // all dequeued surfaces, including empty or resizing frames
     uint64_t superseded = 0;            // older frames dropped by this poll (newest wins)
     uint64_t token = 0;                 // hand back to Retire

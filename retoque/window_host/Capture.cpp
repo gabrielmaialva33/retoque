@@ -209,6 +209,10 @@ bool Capture::Poll(CapturedFrame& out, std::string& why)
             frame = std::move(newer);
             ++out.superseded;
         }
+        LARGE_INTEGER qpc {}, frequency {};
+        QueryPerformanceCounter(&qpc);
+        QueryPerformanceFrequency(&frequency);
+        out.dequeued = Pacing::QpcToTicks(qpc.QuadPart, frequency.QuadPart);
         const SizeInt32 size = frame.ContentSize();
         if (size.Width <= 0 || size.Height <= 0)
         {
