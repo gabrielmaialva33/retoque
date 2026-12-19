@@ -325,6 +325,7 @@ static VkResult FGOutputQueuePresent(VkQueue queue, const VkPresentInfoKHR* pPre
 {
     MenuCommon::FGOutputPresent();
     Lfx2Device::vk_driver_present();
+    ScopedVulkanCreatingSC scopedVulkanCreatingSC {};
     return DlssNr::VkPresentHost::PresentFromFG(o_QueuePresentKHR, queue, pPresentInfo, _ReturnAddress());
 }
 
@@ -1774,12 +1775,12 @@ VALIDATE_HOOK(hkvkCreateSwapchainKHR, PFN_vkCreateSwapchainKHR)
 static VkResult hkvkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR* pCreateInfo,
                                        const VkAllocationCallbacks* pAllocator, VkSwapchainKHR* pSwapchain)
 {
+    ScopedVulkanCreatingSC scopedVulkanCreatingSC {};
+
     if (FromFGOutput(_ReturnAddress()))
         return o_CreateSwapchainKHR(device, pCreateInfo, pAllocator, pSwapchain);
 
     LOG_FUNC();
-
-    ScopedVulkanCreatingSC scopedVulkanCreatingSC {};
 
     // Overlays and probes use tiny swapchains, they get no menu, FG or tracking like on DXGI
     // A recreate keeps its chain, oldSwapchain can be an FG handle
