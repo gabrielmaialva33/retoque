@@ -22,11 +22,12 @@ env:
   BUILD_CONFIGURATION: Release
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45
     environment: Build
 
     steps:

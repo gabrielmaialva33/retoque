@@ -66,6 +66,7 @@ jobs:
   draft:
     needs: host-checks
     runs-on: windows-latest
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
