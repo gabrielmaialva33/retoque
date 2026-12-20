@@ -20,9 +20,7 @@
 // - Once refused for the after-upscale route, the present host stops recording NR, waits for every frame it already
 //   recorded to be seen complete, frees its model and releases the token; the after-upscale route takes it at its
 //   next evaluate. A frame whose completion is never seen keeps the token held: fail closed.
-// - The way back (found in DOOM Eternal's first stage-3 run, 2026-10-14: the game's DLSS turned off left the route
-//   holding the model for the session, and the present host refusing every frame). The route has no moment of its own
-//   to give the model up: a game that stops calling its upscaler simply stops calling. So once the route has not been
+// - A game can stop calling its upscaler without notifying the route. Once the route has not been
 //   inside an evaluate for kAfterUpscaleIdleMs -- counted from the end of its last one (AfterUpscaleDone), since it
 //   records after it asks -- the present host may take it back: it marks the hand-back begun on that device
 //   (BeginHandBack, refused while the route records or if it asked in the meantime), drains every queue of the device

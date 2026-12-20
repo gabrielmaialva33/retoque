@@ -186,7 +186,7 @@ struct VkState
     OwnedImage motionMatched;
 
     // The pair of the working size before the last resize, kept alive across one resize: an evaluate recorded at that
-    // size and not yet submitted still names it (V-02). The next resize hands it to DeferredRelease.
+    // size and not yet submitted still names it. The next resize hands it to DeferredRelease.
     OwnedImage depthRetired;
     OwnedImage motionRetired;
 
@@ -197,7 +197,7 @@ struct VkState
 
     // A failure that trying again may cure (an allocation, a pass not made for want of memory): its reason, the time
     // it is tried again from (OwnerNowMs), and how many times it has failed in a row, which doubles the wait up to
-    // kGuideRetryMaxMs (V-03). Empty when nothing transient stops the resample.
+    // kGuideRetryMaxMs. Empty when nothing transient stops the resample.
     std::string guideMatchTransient;
     uint64_t guideMatchRetryMs = 0;
     uint32_t guideMatchFailures = 0;
@@ -205,7 +205,7 @@ struct VkState
     // The frames the route last refused its guides for, by what is known before it asks for the model: while frames of
     // that shape keep coming and the refusal stands (a transient one until its retry is due), the route does not ask
     // for the model, so it stops renewing its hold and the Vulkan present host can take the model back after
-    // kAfterUpscaleIdleMs through the ordinary hand-back (V-03). Survives a hand-back: it is the frames' record, not
+    // kAfterUpscaleIdleMs through the ordinary hand-back. Survives a hand-back: it is the frames' record, not
     // the device's objects.
     struct GuideRefusal
     {
@@ -1039,7 +1039,7 @@ unsigned int GameCreateFlags(NVSDK_NGX_Parameter* params)
 // otherwise why not. Records nothing: called before the frame's first command, so a refusal leaves the command buffer
 // as the route found it.
 // The first wait after a transient failure, and the longest: one second doubling to a minute, so memory pressure that
-// passes is tried again without a resize, and one that does not costs a try a minute (V-03).
+// passes is tried again without a resize, and one that does not costs a try a minute.
 constexpr uint64_t kGuideRetryFirstMs = 1000;
 constexpr uint64_t kGuideRetryMaxMs = 60000;
 
@@ -1495,7 +1495,7 @@ bool MotionProbePolicyReset(VkDevice device, const MotionProbePlan& plan, bool z
            g_vk.motionProbe.readbacks.PolicyReset((uint64_t) device, plan.seq, zeroGuideReset, gameAskedReset);
 }
 
-// Admission, after the generation pin and before the frame's first command (V-06): a slot pinned to this recording, its
+// Admission, after the generation pin and before the frame's first command: a slot pinned to this recording, its
 // buffer set to the sentinel. Every slot still held skips this probe; never a wait.
 std::optional<VkMeterReadback::Reservation> ReserveMotionProbe(const VkRecording::Ticket& recording,
                                                                const MotionProbePlan& plan)
@@ -1755,17 +1755,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     params->Get(NVSDK_NGX_Parameter_Depth, (void**) &depth);
     params->Get(NVSDK_NGX_Parameter_MotionVectors, (void**) &motion);
 
-    // The game's exposure, now read rather than only counted.
-    //
-    // What blocked this was the layout: a descriptor names the layout its image will be in when the
-    // shader runs, NVIDIA's Vulkan header does not use the word "layout" once, and a barrier is no
-    // safer because it needs the layout it is coming from. Three things in this tree answer it, and
-    // they agree. FSR2Feature_Vk hands this same texture to FidelityFX as COMPUTE_READ, which its
-    // Vulkan backend maps to SHADER_READ_ONLY_OPTIMAL, on a path that works in these games. The
-    // D3D12-on-Vulkan bridge transitions the game's exposure image out of SHADER_READ_ONLY_OPTIMAL,
-    // on a path that works. And the header stating nothing means there is no contract to break --
-    // the convention is the contract.
-    //
+    // NGX supplies no exposure layout. FSR2Feature_Vk and the D3D12 bridge assume SHADER_READ_ONLY_OPTIMAL.
     // Bind the conventional layout without transitioning a resource the route does not own.
     // Sample plausibility filters exposure values; it does not establish correctness of that layout.
     NVSDK_NGX_Resource_VK* exposure = nullptr;
@@ -1909,7 +1899,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     // One owner of the model in the process (DlssNr_VkModelOwner.h): this route wins, but not on a frame the Vulkan
     // present host may still have in flight; asking is what makes it stand down at its next present. Never refused
     // when the present host is off, so the route is what it was.
-    // A route that keeps refusing its guides does not keep the model (V-03, reduced-scale-guides-vk.md "When it cannot
+    // A route that keeps refusing its guides does not keep the model (reduced-scale-guides-vk.md "When it cannot
     // run"): the frames of a refusal that stands return before asking, so its hold lapses and the present host can take
     // the model back. Nothing is recorded or freed here.
     if (GuideRefusalStandsDown(device, width, height, workWidth, workHeight, *depth, *motion))
@@ -2069,7 +2059,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         // on RDR2 and Enshrouded by dragging the model-resolution slider). Drain the device first.
         // Only the rare resize path reaches here, so the CPU stall is a one-off hitch, not per-frame.
         //
-        // The recording-generation gate above also covers work never submitted or legally resubmitted (V-02).
+        // The recording-generation gate above also covers work never submitted or legally resubmitted.
         // Keep the existing device drain/failure handling before rebuilding the now-unreferenced objects.
         if (g_vk.device != VK_NULL_HANDLE)
         {
@@ -2610,13 +2600,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
                     { { &g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL }, { &g_vk.keep, VK_IMAGE_LAYOUT_GENERAL } });
 
-    // Read in GENERAL, which is the layout it is actually in.
-    //
-    // This slot used to take the default and declare SHADER_READ_ONLY_OPTIMAL, which disagreed with
-    // the comment four lines up and with the resolve below -- the resolve writes this same image as a
-    // storage image, which is only legal in GENERAL, and nothing transitions it in between. It is the
-    // upscaler's output, a storage image the upscaler has just written, so GENERAL is what it is.
-    // Inert on the only hardware this model runs on, wrong everywhere it is read.
+    // Override the sampled descriptor's default: the resolve writes this image as storage
+    // without an intervening transition, so both uses must declare GENERAL.
     if (!g_vk.pass->Dispatch(cmdBuffer, *composition, encode, width, height, colour->Resource.ImageViewInfo.ImageView,
                              VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_vk.proxy.view, g_vk.keep.view,
                              VK_IMAGE_LAYOUT_GENERAL))
@@ -4203,7 +4188,7 @@ void FreeRouteObjects()
     DestroyMeterReadback();
     DestroyMotionProbe();
     // The guide resample's objects through DeferredRelease, not destroyed here: the drain that proved the submitted
-    // work done says nothing of an evaluate recorded and not yet submitted (V-02). The pass is a plain handle bundle,
+    // work done says nothing of an evaluate recorded and not yet submitted. The pass is a plain handle bundle,
     // copied into its release.
     RetireImage(g_vk.depthMatched);
     RetireImage(g_vk.motionMatched);

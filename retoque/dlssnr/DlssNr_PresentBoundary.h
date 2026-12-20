@@ -5,13 +5,10 @@
 
 // The present pass and the game's own DLSS-G (docs/dlssnr/design/nr-before-dlssg.md).
 //
-// With the game's DLSS-G on, the only present entry the pass has on a D3D12 title is the wrapped swapchain, and that
-// swapchain sits below DLSS-G: the interposer presents the real frame and every generated one to it, after DLSS-G has
-// already taken the backbuffer as interpolation input. An edit there lands on one present of each cycle, so at 2x
-// every other frame reaches the screen unedited, which reads as flicker (nr-present-hook.md, 2026-10-04).
+// The wrapped swapchain sits below the game's DLSS-G and sees both real and generated frames after
+// interpolation input was taken. Editing just one present per cycle there causes flicker.
 //
-// Until the pass runs at the game's own Present, above DLSS-G (the note's option A, the "boundary"), a frame is either
-// edited before DLSS-G or shown as the game drew it, never every other one:
+// Without a boundary above DLSS-G, edit before interpolation or leave all frames untouched:
 //   - HookMethod=2 declines on the wrapped entry while the game's DLSS-G is active, and says why;
 //   - Auto stays on the upscaled route, where the pass edits the upscaler's output before DLSS-G interpolates it.
 //     Once the game's DLSS-G has been seen, Auto keeps that route for the session, so a game that switches DLSS-G

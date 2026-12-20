@@ -37,8 +37,7 @@ constexpr const char* kFormatRefusal =
 // An sRGB format is the same bytes as its UNORM sibling -- CopyResource moves them between the two unchanged --
 // but neither of its views can stand in for the sibling's. A shader resource view decodes them to linear, where the
 // pass expects the display-encoded values a UNORM backbuffer reads as; an unordered-access view of one is not legal
-// at all. vkd3d-proton accepted the second, and native Windows removed the device with DXGI_ERROR_INVALID_CALL 4 ms
-// after the first composition (Metal: Hellsinger, R8G8B8A8_UNORM_SRGB, on Rafael's RTX 3060, 2026-10-14).
+// at all. Native Windows can remove the device for an sRGB UAV even if vkd3d-proton accepts it.
 //
 // B8G8R8X8 maps to its own sibling and is then asked of the device like any other: no typed store there declines
 // it, rather than a mapping into another group being invented for it.
@@ -515,11 +514,7 @@ bool PresentHost::Record(ID3D12Device* device, ID3D12GraphicsCommandList* cmdLis
 
     _ReportWindow();
 
-    // A frame the model cannot be built for is declined before anything is spent on it. Swapchains pass
-    // through sizes like 1x1 while a window is created or resized (PCSX2 under the D3D11 bridge,
-    // 2026-09-27), and building for one of them cost everything this host had: its buffers at the size
-    // it was really running at, and the model's creation, attempted and refused. What was built stays,
-    // so a frame that returns to that size carries on with no rebuild at all.
+    // Ignore transient sizes such as 1x1 during resize without discarding the last usable model and buffers.
     if (sourceWidth < kDlssNrMinExtent || sourceHeight < kDlssNrMinExtent)
     {
         ReportFrameSkip("the frame is below 64 pixels; nothing is built for it and the model is not attempted");
@@ -752,9 +747,7 @@ bool PresentHost::Record(ID3D12Device* device, ID3D12GraphicsCommandList* cmdLis
     if (capturedMotion == nullptr)
         NotePresentGuideFallback(motion != _guides.Motion());
 
-    // Zero guides tell the model nothing moved, and it blends each frame with its history accordingly:
-    // ghosts and doubled edges under a moving camera (Generation Zero, 2026-09-24). Opt-in, because a
-    // slow isometric camera (Divinity) was measured fine with history, and history is what smooths.
+    // Zero motion can cause ghosting on camera moves. Reset is opt-in to retain temporal smoothing on slow scenes.
     // Keyed on the motion, not the depth: synthesized motion keeps the zero depth and needs no reset. Not on a single
     // frame whose game guides were refused while they still hold the history (present-real-guides.md, D3): that
     // frame is a miss, not a scene without motion, and a reset there would undo what the game's guides built.

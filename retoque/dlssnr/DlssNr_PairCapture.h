@@ -37,10 +37,7 @@ namespace DlssNr::PairCapture
 // feature cannot fill a drive: about 1.9 GB of uncompressed PNG at 3440x1440, 3.2 GB at 3840x2160.
 constexpr size_t kMaxPairs = 64;
 
-// A recording whose list cannot be tracked to its completion is not captured at all. Until 2026-11-04 its copies were
-// read after 8 dispatches and released after 32 (completion=assumed-8-frames): an assumption about how far the GPU
-// runs behind, not a proof, and a frame the GPU had not finished could be read or freed under it.
-
+// Never capture an untracked recording: elapsed frames cannot prove GPU completion.
 // Stop waiting for retirement after this many polls (device removed, a dropped list, an unfenced queue, or a
 // completed list the game never resets). This bound proves nothing about GPU progress: keep its readbacks for the
 // rest of the session, never release them, and disable capture so repeated presses cannot leak more pairs.

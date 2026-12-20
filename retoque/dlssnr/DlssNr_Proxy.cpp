@@ -161,17 +161,8 @@ unsigned int Run(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, ID3D1
 
     if (g_proxy.params == nullptr)
     {
-        // The driver core's own capability block, not a freshly allocated one.
-        //
-        // A fresh block was the first attempt and CreateFeature answered
-        // FAIL_UnableToInitializeFeature -- the same code the probe got from an empty block, which
-        // should have been the clue. The capability block carries the snippet and preset callbacks
-        // a feature expects at create time; an allocated block has none of them, so the dispatcher
-        // finds the feature and then has nothing to build it with.
-        //
-        // The cost is that this block is shared with the game's own DLSS, which overwrites values
-        // between frames. That is why everything the feature reads is written again at evaluate
-        // below rather than trusted to survive from create.
+        // Only the capability block has the snippet and preset callbacks CreateFeature needs.
+        // The game's DLSS shares it, so rewrite the inputs on every evaluation.
         if (NVNGXProxy::D3D12_GetCapabilityParameters()(&g_proxy.params) != NVSDK_NGX_Result_Success ||
             g_proxy.params == nullptr)
         {
@@ -316,9 +307,7 @@ unsigned int Run(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, ID3D1
     SetUInt(params, "DLSSNR.MVecSubrectWidth", motionWidth);
     SetUInt(params, "DLSSNR.MVecSubrectHeight", motionHeight);
 
-    // The game's own encoding, passed through. Deriving this from the resolutions was a guess, and
-    // at native resolution it came out as exactly 1.0 -- so a game using normalised vectors was
-    // telling the model that almost nothing had moved.
+    // Even at native resolution, normalized vectors need the game's conversion to pixels.
     SetFloat(params, "DLSSNR.MVecScaleX", mvScaleX);
     SetFloat(params, "DLSSNR.MVecScaleY", mvScaleY);
 

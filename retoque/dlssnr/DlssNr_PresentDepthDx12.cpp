@@ -57,9 +57,8 @@ struct Owner
     Window window;
     AddressTable<kDescriptors> descriptors;
     AddressTable<kDescriptors> resources;
-    // No braces: every member of ListSlot, Recording and Event has a default member initializer, so default
-    // initialization zeroes them the same way. With braces MSVC expands 512 x 1024 event initializers and ran out
-    // of heap on the 16 GB GitHub runner (C1060, retoque-v0.3.0 release workflow, 2026-11-20).
+    // Rely on ListSlot, Recording and Event member initializers. Braces make MSVC expand
+    // 512 x 1024 event initializers and can exhaust the compiler heap (C1060).
     std::array<ListSlot, kLists> lists;
     std::array<QueueSlot, kQueues> queues {};
     std::array<Capture, PresentGuides::kMaxRingSize> captures {};

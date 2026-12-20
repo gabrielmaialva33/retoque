@@ -9,23 +9,14 @@ namespace DlssNr
 //
 // The wait exists for frame generation: an interposer that paces the client queue can flip the buffer before the
 // pass's write-back retires, and the next pass then re-reads its own output (scottmudge afad5195, nr-present-hook.md).
-// Without one, the write-back and the flip are on the same queue, whose order already puts the finished picture on
-// screen, and a CPU wait only holds the present thread until the GPU drains. Measured in PCSX2 (present pass, frame
-// generation off, emulation unlimited, 2026-10-13, one run each): the pass ran on 106 frames a second with the wait
-// and 127 without. So auto keeps the wait whenever frame generation could be involved, and only then.
+// Without FG the same queue orders write-back and flip, so a CPU wait would only stall Present.
 //
-// With one exception since 2026-11-18: FSR-FG's own swapchain at OptiScaler's frame generation hook. The pass is
-// submitted on that swapchain's game queue just before its Present, and inside Present the swapchain signals a fence
-// on that queue and makes the queue that reads the frame wait for it on the GPU -- FFX's swapchain
-// (FrameInterpolationSwapchainDX12.cpp, presentInterpolated and Present) and the fork's presenter, LSFG included
-// (MfgSwapChain_Dx12.cpp, the same two places). The order the CPU wait enforced is the swapchain's already, and the
-// wait held the present thread for the pass's whole GPU time on every frame: 10 to 16 ms at one pass, 22 to 36 ms at
-// two and three (PCSX2 with FSR-FG and LSFG, the present cpu windows of 2026-11-18). Read from the two sources, not
-// measured on a GPU: nr-present-hook.md, 2026-11-18, says what that leaves open.
+// At the FG hook on FSR-FG's game queue, Present already signals a fence after the pass and the
+// consumer queue waits on it. This holds for FFX and the fork's presenter (including LSFG); see
+// presentInterpolated and Present in FrameInterpolationSwapchainDX12.cpp and MfgSwapChain_Dx12.cpp.
 //
-// The wait did a second job there, which the exception keeps: tracked (multi-pass) recordings that are admitted one
-// at a time refuse the next frame's while this one is unfinished (chain-in-flight.md), and returning only once it
-// had finished is what let every frame in.
+// Keep the CPU wait for single-flight multi-pass recordings: an unfinished one would block admission
+// of the next frame even when the GPU already orders the work (chain-in-flight.md).
 struct PresentSyncInputs
 {
     bool fgHook = false;      // the pass was called from a frame generation present hook

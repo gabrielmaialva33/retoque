@@ -1,13 +1,9 @@
 #pragma once
 
-// The driver-init gate: a vkCreateDevice and the model's NGX initialisation or feature creation never run at the same
-// moment in the process (docs/dlssnr/design/nr-vulkan-present-host.md, "The driver-init gate", 2026-10-30).
-//
-// Why. Assassin's Creed Odyssey on DXVK froze at startup in janblade's fork (OptiScaler-F5-DLSSNR-Multipass 12de6a03,
-// GPL-3.0; the idea is taken, not the code): live stacks showed the game's thread inside a hooked vkCreateDevice,
-// holding the NVIDIA driver's Vulkan lock and waiting for its CUDA lock, while the render thread was inside the model's
-// NGX feature creation, holding the CUDA lock and waiting for the Vulkan lock. The driver takes the two in opposite
-// orders, so two threads that are in each at once never come out.
+// vkCreateDevice and NGX feature creation can take the driver's Vulkan and CUDA locks in opposite
+// orders. Serialize device creation with model init/create across the process.
+// See docs/dlssnr/design/nr-vulkan-present-host.md, "The driver-init gate".
+// Idea from janblade's OptiScaler-F5-DLSSNR-Multipass 12de6a03 (GPL-3.0); no code taken.
 //
 // What holds it, and only across the one opaque call:
 //   - Hold::DeviceCreate: the call down of a vkCreateDevice hook of ours (OptiScaler's bundle, the Vulkan present

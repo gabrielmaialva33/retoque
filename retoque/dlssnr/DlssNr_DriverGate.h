@@ -6,10 +6,8 @@
 
 // The NVIDIA driver Neural Rendering needs (docs/dlssnr/design/driver-gate.md).
 //
-// DLSS Unlocked #60: an RTX 2080 Ti on Windows driver 576.88. NGX refused feature 18 with FAIL_OutOfDate, a loader
-// that calls the model itself created it anyway, and the GPU hung until a reboot. Both loaders here (the forwarder and
-// ModelLoader=direct) call the model's own entry points, so nothing on their path asks the driver whether it can run
-// it. Two refusals close that:
+// The forwarder and direct loader call the model without a driver capability check.
+// Starting it on an incompatible driver can hang the GPU. Enforce both refusals:
 //
 //   * the version: on native Windows a known NVAPI driver below 610.88 turns NR off for the session (volatile, the
 //     ini is never written). Wine/Proton is not gated: dxvk-nvapi reports Linux driver numbers, which are not
@@ -19,8 +17,6 @@
 //
 // 610.88 is the oldest driver verified to run NR and 616.64 the first with official support. The rule and both numbers
 // are ShyVortex's (OptiScaler-DLSSNR-PreSR-Multipass 97f35314, 521138df, dec66857, GPL-3.0).
-//
-// Header-only and free of Windows headers, so tests/nr-driver-gate compiles it as shipped.
 namespace DlssNr::DriverGate
 {
 inline constexpr uint32_t kMinimumWindowsDriver = 61088;     // NVAPI encoding of 610.88

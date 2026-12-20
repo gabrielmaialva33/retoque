@@ -5,7 +5,7 @@
 
 namespace DlssNr::VkStorage
 {
-// Owner decision, 2026-11-26: opt-in NR may request this supported core feature on game devices.
+// Only opt-in NR may request the supported core feature on game devices.
 // The application request is immutable, including any Features2 buried behind other pNext nodes.
 class Request
 {

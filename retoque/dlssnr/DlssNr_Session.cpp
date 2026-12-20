@@ -271,7 +271,7 @@ SessionGuard::Verdict SessionGuardNotice()
 
 void SessionGuardEnableAnyway()
 {
-    // Turning NR on over the driver gate would start the model on a driver that cannot run it (DLSS Unlocked #60).
+    // "Enable anyway" overrides the session guard, never the driver requirement.
     if (DriverGate::Blocked())
         return;
 

@@ -535,9 +535,7 @@ void* Create(const wchar_t* snippetPath, const wchar_t* dataPath, ID3D12Device* 
              void* capabilityParams, unsigned int width, unsigned int height, int preset, float intensity, int style,
              float localStructure, float localTone, float skinStructure, int useAutoMask, int uiCorrection)
 {
-    // Never past the driver gate or an NGX FAIL_OutOfDate: this loader calls the model itself, so nothing else on its
-    // path asks the driver, and forcing the model past that answer hung the GPU (DLSS Unlocked #60).
-    // DlssNr_DriverGate.h.
+    // Direct calls bypass NGX's driver check; ignoring FAIL_OutOfDate can hang the GPU.
     if (DriverGate::Refuses())
         return nullptr;
 

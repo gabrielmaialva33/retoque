@@ -244,9 +244,7 @@ void Writer::Run()
         WrittenFrame written;
         written.meta = job.meta;
         const std::string stem = "f" + std::to_string(job.meta.id);
-        // The three planes go to disk at once. One thread writing them in turn kept about 2 GB/s in Cyberpunk 2077
-        // at 3440x1440, where a frame is about 100 MB and the game makes 3 GB/s, so every clip ended in under a second
-        // (2026-10-20). A plane whose thread cannot be started is written here, in turn, as before.
+        // Write the three planes concurrently to keep up with capture. Write locally if a helper cannot start.
         const auto started = std::chrono::steady_clock::now();
         bool ok[3] = {};
         std::thread helpers[2];
