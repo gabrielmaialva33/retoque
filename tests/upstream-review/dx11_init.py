@@ -11,7 +11,7 @@ enum class Upscaler{FSR22,DLSS,DLSS_on12};enum class VendorId{Invalid,Nvidia};
 struct Option{bool v=true;bool value_or_default()const{return v;}};
 struct Config{Option DLSSEnabled,DlssNrEnabled,DisableFlipMetering;std::optional<Upscaler> Dx11Upscaler;static Config* Instance(){static Config c;return &c;}};
 static int initCalls=0,enumerations=0,loads=0;static bool initResult=true,hint=true;static void* module=nullptr;
-static void* D3D11Device=(void*)1;static int nvapiNamesW=0;
+struct ID3D11Device{};static ID3D11Device device,*D3D11Device=&device;static int nvapiNamesW=0;
 struct Gpu{bool dlssCapable=true;VendorId vendorId=VendorId::Nvidia;};
 struct IdentifyGpu{static Gpu getPrimaryGpu(){++enumerations;return {};}static bool hasNvidiaHint(){return hint;}};
 struct NVNGXProxy{static bool InitDx11(void*){++initCalls;return initResult;}};
@@ -22,6 +22,9 @@ namespace DlssNr::Dx11RouteDetail{static std::atomic<bool> g_autoChoiceLogged{fa
 '''+function(source('retoque/dlssnr/DlssNr_Dx11Upscaler.h'),'inline Dx11Route::Kind KindOf(')+r'''
 }
 namespace DlssNr{
+bool bridgeEligible = true;
+int adapterChecks = 0;
+bool CanBridgeDx11(ID3D11Device* device){assert(device==D3D11Device);++adapterChecks;return bridgeEligible;}
 '''+function(source('retoque/dlssnr/DlssNr_Dx11Upscaler.h'),'inline ::Upscaler Dx11DefaultUpscaler(')+r'''
 }
 static void* GetDllNameWModule(int*){return module;}
@@ -36,6 +39,10 @@ int main(int argc,char**argv){assert(argc==2);auto& c=*Config::Instance();
   initResult=false;assert(Choose()==Upscaler::FSR22 && initCalls==2);
   c.DlssNrEnabled.v=true;c.Dx11Upscaler=Upscaler::FSR22;
   assert(Choose()==Upscaler::FSR22 && initCalls==2);
+  c.Dx11Upscaler.reset();DlssNr::bridgeEligible=false;
+  assert(Choose()==Upscaler::FSR22 && initCalls==3);
+  initResult=true;assert(Choose()==Upscaler::DLSS && initCalls==4);
+  assert(DlssNr::adapterChecks==3);
  }else{
   UnderLoaderLock();assert(loads==1 && enumerations==0);
   hint=false;UnderLoaderLock();assert(loads==1 && enumerations==0);

@@ -542,7 +542,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_CreateFeature(ID3D11DeviceContext
         if (!Config::Instance()->Dx11Upscaler.has_value() && IdentifyGpu::getPrimaryGpu().dlssCapable &&
             Config::Instance()->DLSSEnabled.value_or_default() && D3D11Device != nullptr)
         {
-            upscalerChoice = DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS);
+            upscalerChoice = DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, D3D11Device);
             if (upscalerChoice == Upscaler::DLSS && !NVNGXProxy::InitDx11(D3D11Device))
                 upscalerChoice = Upscaler::FSR22;
         }

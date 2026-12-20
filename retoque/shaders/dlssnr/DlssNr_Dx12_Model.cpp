@@ -5,11 +5,13 @@
 #include <dlssnr/DlssNr_DriverGate.h>
 #include <dlssnr/DlssNr_DriverInitGate.h>
 #include <dlssnr/DlssNr_Consumers.h>
+#include <dlssnr/DlssNr_Dx11Upscaler.h>
 #include <dlssnr/DlssNr_ModelFileFind.h>
 #include <dlssnr/DlssNr_ModelLog.h>
 #include <dlssnr/DlssNr_ModelStats.h>
 #include <dlssnr/DlssNr_Session.h>
 #include <dlssnr/DlssNr_WorkingScale.h>
+#include <gpu/NrHardware.h>
 #include <proxies/Nvngx_Proxy.h>
 #include <State.h>
 #include <Util.h>
@@ -548,6 +550,37 @@ namespace DlssNr
 {
 using namespace Dx12Internal;
 
+// Both the bridge choice and the optional requirements probe must follow the game's adapter.
+using Dx11AdapterPtr = std::unique_ptr<IDXGIAdapter, decltype([](IDXGIAdapter* a) { a->Release(); })>;
+
+static RenderAdapter Dx11RenderAdapter(void* device, Dx11AdapterPtr& adapter)
+{
+    IDXGIDevice* dxgi = nullptr;
+    if (!device || FAILED(static_cast<IUnknown*>(device)->QueryInterface(IID_PPV_ARGS(&dxgi))) || !dxgi)
+        return { 1.0f, Retoque::NrHardware::kUnverified };
+
+    IDXGIAdapter* raw = nullptr;
+    const auto found = dxgi->GetAdapter(&raw);
+    dxgi->Release();
+    adapter.reset(raw);
+    DXGI_ADAPTER_DESC desc {};
+    if (FAILED(found) || !adapter || FAILED(adapter->GetDesc(&desc)))
+        return { 1.0f, Retoque::NrHardware::kUnverified };
+
+    return ResolveAdapter(desc.AdapterLuid);
+}
+
+bool CanBridgeDx11(ID3D11Device* device)
+{
+    Dx11AdapterPtr adapter;
+    if (const char* why = Dx11RenderAdapter(device, adapter).Activate())
+    {
+        LOG_WARN("DLSS-NR D3D11: keeping the game's normal upscaler choice: {}", why);
+        return false;
+    }
+    return true;
+}
+
 void ProbeD3D11(void* d3d11Device)
 {
     static std::atomic<bool> done { false };
@@ -561,25 +594,8 @@ void ProbeD3D11(void* d3d11Device)
 
     done = true;
 
-    // The requirements query and Init must refer to the same device. Adapter zero can be the desktop GPU.
-    IDXGIDevice* dxgi = nullptr;
-    if (FAILED(static_cast<IUnknown*>(d3d11Device)->QueryInterface(IID_PPV_ARGS(&dxgi))) || !dxgi)
-    {
-        LOG_WARN("DLSS-NR D3D11: cannot identify the game's DXGI device; probe skipped");
-        return;
-    }
-    IDXGIAdapter* raw = nullptr;
-    const auto found = dxgi->GetAdapter(&raw);
-    dxgi->Release();
-    const auto release = [](IDXGIAdapter* a) { a->Release(); };
-    const std::unique_ptr<IDXGIAdapter, decltype(release)> adapter(raw, release);
-    DXGI_ADAPTER_DESC desc {};
-    if (FAILED(found) || !adapter || FAILED(adapter->GetDesc(&desc)))
-    {
-        LOG_WARN("DLSS-NR D3D11: cannot identify the render adapter; probe skipped");
-        return;
-    }
-    if (const char* why = ResolveAdapter(desc.AdapterLuid).refusal)
+    Dx11AdapterPtr adapter;
+    if (const char* why = Dx11RenderAdapter(d3d11Device, adapter).refusal)
     {
         LOG_WARN("DLSS-NR D3D11: probe skipped: {}", why);
         return;

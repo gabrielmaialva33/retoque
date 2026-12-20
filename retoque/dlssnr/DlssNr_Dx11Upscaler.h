@@ -1,26 +1,24 @@
 #pragma once
 
+#include "DlssNr_DriverGate.h"
 #include "DlssNr_Dx11Route.h"
 #include "DlssNr_Dx11Scene.h"
+#include "DlssNr_WorkingScale.h"
 
 #include <Config.h>
 
 #include <atomic>
 #include <chrono>
 
+struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct NVSDK_NGX_Parameter;
 
-// The D3D11 DLSS route as NVSDK_NGX_D3D11_CreateFeature, NVSDK_NGX_D3D11_EvaluateFeature and the NR panel see it
-// (docs/dlssnr/design/dx11-native-dlss-guides.md, steps 1 and 2). The decisions are in DlssNr_Dx11Route.h; this layer
-// reads the config, keeps the route of the last evaluate for the panel, and writes the log.
-//
-// Header-only, so the module gains no translation unit: the two call sites in inputs/NVNGX_DLSS_Dx11.cpp are one
-// line each. With NR off, Dx11DefaultUpscaler hands back what it was given and NoteDx11Evaluate returns before it
-// stores or logs anything.
-
+// With NR off, keep the upstream choice without querying the device or recording any route.
 namespace DlssNr
 {
+bool CanBridgeDx11(ID3D11Device* device);
+
 // Step 3, the native D3D11 guide transport (DlssNr_Dx11Guides.cpp), which NoteDx11Evaluate hands each evaluate to.
 void CarryNativeDx11Guides(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* params, bool nativeDlss, bool evaluated);
 bool NativeDx11GuidesCarriedRecently();
@@ -46,14 +44,14 @@ inline Dx11Route::LogOnce g_reported;
 inline std::atomic<bool> g_autoChoiceLogged { false };
 } // namespace Dx11RouteDetail
 
-// CreateFeature's default for super resolution. Called between upstream's own default and the Dx11Upscaler key,
-// which is applied after this and still wins: dlss_12 in place of native DLSS while NR is on and the key is unset.
-inline ::Upscaler Dx11DefaultUpscaler(::Upscaler upstreamDefault)
+// Upstream can offer DLSS input translation on a GTX. Only change its default for an eligible NR device.
+inline ::Upscaler Dx11DefaultUpscaler(::Upscaler upstreamDefault, ID3D11Device* device)
 {
     const Config& cfg = *Config::Instance();
 
     if (!Dx11Route::PreferBridge(cfg.DlssNrEnabled.value_or_default(), cfg.Dx11Upscaler.has_value(),
-                                 Dx11RouteDetail::KindOf(upstreamDefault)))
+                                 Dx11RouteDetail::KindOf(upstreamDefault)) ||
+        !CanBridgeDx11(device))
         return upstreamDefault;
 
     if (!Dx11RouteDetail::g_autoChoiceLogged.exchange(true, std::memory_order_relaxed))
@@ -82,8 +80,9 @@ inline void NoteDx11Evaluate(::Upscaler upscaler, ID3D11DeviceContext* context, 
     // Before the report, so that an evaluate the transport carries is not reported as one whose guides are missing.
     CarryNativeDx11Guides(context, params, route == Dx11Route::Kind::NativeDlss, evaluated);
 
-    if (NativeDx11SceneStatus() != nullptr)
-        return; // The opt-in seam reports its own admitted/refused status.
+    // A bridge cannot fix a driver or adapter refusal. The scene route has its own status.
+    if (NativeDx11SceneStatus() != nullptr || DriverGate::Refuses() || AdapterRefusal())
+        return;
 
     const auto report =
         Dx11Route::Decide({ true, route, cfg.DlssNrHookMethod.value_or_default(), NativeDx11GuidesCarriedRecently() });
@@ -97,6 +96,8 @@ inline void NoteDx11Evaluate(::Upscaler upscaler, ID3D11DeviceContext* context, 
 inline Dx11Route::Report Dx11RouteReport()
 {
     const Config& cfg = *Config::Instance();
+    if (DriverGate::Refuses() || AdapterRefusal())
+        return Dx11Route::Report::None;
 
     const auto at = std::chrono::steady_clock::time_point(
         std::chrono::steady_clock::duration(Dx11RouteDetail::g_lastAt.load(std::memory_order_relaxed)));

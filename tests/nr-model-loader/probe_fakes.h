@@ -1,6 +1,7 @@
 #pragma once
 // Probe control-flow fixture. No Windows loader, COM object or model is executed.
 #include <dlssnr/DlssNr_DriverGate.h>
+#include <gpu/NrHardware.h>
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -91,17 +92,21 @@ struct IUnknown
         return calls.queryFails ? -1 : 0;
     }
 };
+using ID3D11Device = IUnknown;
 namespace DlssNr
 {
-struct Adapter
+struct RenderAdapter
 {
+    float automatic;
     const char* refusal;
+    const char* Activate() const { return DriverGate::Refuses() ? DriverGate::Reason() : refusal; }
 };
-inline Adapter ResolveAdapter(unsigned luid)
+inline RenderAdapter ResolveAdapter(unsigned luid)
 {
     assert(luid == 1337);
-    return { calls.unsupportedGpu ? "not RTX" : nullptr };
+    return { 0.5f, calls.unsupportedGpu ? "not RTX" : nullptr };
 }
+bool CanBridgeDx11(ID3D11Device* device);
 } // namespace DlssNr
 namespace Util
 {

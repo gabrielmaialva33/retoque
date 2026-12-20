@@ -9,6 +9,7 @@ inline constexpr uint32_t kNvidia = 0x10de;
 inline constexpr uint32_t kTuring = 0x160;
 inline constexpr uint32_t kTu116 = 8;
 inline constexpr uint32_t kTu117 = 7;
+inline constexpr const char* kUnverified = "could not verify NVIDIA RTX hardware on the render adapter";
 
 // A candidate for the model, not proof that the user's model and driver support it.
 // Keep this usable by the standalone probe, which has adapter properties but no NVAPI.
@@ -25,7 +26,7 @@ constexpr const char* Refusal(uint32_t vendor, std::string_view name, uint32_t a
         return "this NVIDIA architecture predates RTX and cannot run Neural Rendering";
     if ((arch == 0 || (arch == kTuring && implementation == 0)) && name.substr(0, 4) != "RTX " &&
         name.find(" RTX ") == std::string_view::npos)
-        return "could not verify NVIDIA RTX hardware on the render adapter";
+        return kUnverified;
     return nullptr;
 }
 } // namespace Retoque::NrHardware

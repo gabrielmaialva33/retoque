@@ -184,6 +184,7 @@ for signature, digest in contract['definitions'].items():
 if model.count('void ProbeD3D11(void* d3d11Device)') != 1:
     fail('the public D3D11 probe must have exactly one out-of-line definition')
 probe_definition = body(model, 'void ProbeD3D11(void* d3d11Device)', model_path)
+adapter_helpers = model[model.index('using Dx11AdapterPtr ='):model.index(probe_definition)]
 clean_probe = strip_comments(probe_definition)
 if not (clean_probe.index('nrLock(g_nrMutex)') < clean_probe.index('DlssNrProbeD3D11.value_or_default()') <
         clean_probe.index('done = true;') < clean_probe.index('EnsureForwarder()')):
@@ -197,7 +198,7 @@ with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     (out / 'probe.cpp').write_text('#include "probe_fakes.h"\n'
                                    '#include <dlssnr/DlssNr_DriverInitGate.h>\n'  # as DlssNr_Dx12_Model.cpp
                                    'namespace DlssNr {\n'
-                                   'using namespace Dx12Internal;\n' + probe_definition + '\n}\n')
+                                   'using namespace Dx12Internal;\n' + adapter_helpers + probe_definition + '\n}\n')
     flags = ['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
              '-Wno-unused-variable', '-Wno-unused-but-set-variable', '-I' + str(root), '-I' + str(repo / 'retoque')]
     # Separate compilation retains the probe's real out-of-line/static storage boundaries.

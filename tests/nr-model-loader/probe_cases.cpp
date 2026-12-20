@@ -104,4 +104,11 @@ int main(int argc, char** argv)
     const auto queried = calls.queried;
     DlssNr::ProbeD3D11(&device);
     assert(calls.queried == queried && calls.symbols == symbols); // failures are one-shot too
+
+    // The bridge choice shares the same identity lookup, without probing, loading or latching.
+    assert(!DlssNr::CanBridgeDx11(nullptr));
+    assert(DlssNr::CanBridgeDx11(&device) == !(noLoader || calls.initOutdated));
+    assert(calls.queried == queried + 1 && calls.symbols == symbols);
+    assert(calls.dxgiReleased == (calls.queryFails ? 0 : blocked ? 1 : 2));
+    assert(calls.gameReleased == (calls.queryFails || calls.adapterFails ? 0 : blocked ? 1 : 2));
 }
