@@ -72,7 +72,8 @@ subprocess.run([str(OUT / 'guide_match')], check=True)
 config_h = (ROOT / 'OptiScaler/Config.h').read_text(encoding='utf-8-sig')
 scale_cpp = (ROOT / 'retoque/dlssnr/DlssNr_WorkingScale.cpp').read_text()
 assert 'CustomOptional<float, SoftDefault> DlssNrRRWorkingScale { 1.0f };' in config_h
-assert 'frame.AfterRayReconstruction ? DlssNr::RRWorkingScale() : DlssNr::WorkingScale()' in source
+assert ('frame.AfterRayReconstruction ? DlssNr::RRWorkingScale(adapter.automatic) : '
+        'DlssNr::WorkingScale(adapter.automatic)') in ' '.join(source.split())
 assert 'DlssNrRRWorkingScale.value_or_default()' not in source
-rr = between(scale_cpp, 'float RRWorkingScale()', '\n}\n')
-assert 'DlssNrRRWorkingScale' in rr and 'AutoWorkingScale()' in rr, 'RRWorkingScale auto must resolve per GPU'
+rr = between(scale_cpp, 'float RRWorkingScale(float automatic)', '\n}\n')
+assert 'DlssNrRRWorkingScale' in rr and ': automatic;' in rr, 'RRWorkingScale auto must resolve per GPU'

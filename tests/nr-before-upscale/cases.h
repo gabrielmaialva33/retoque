@@ -69,6 +69,24 @@ struct Fixture
 int main()
 {
     unsigned checks = 0;
+    // An unsupported adapter must not own the pass or write a single command on either route.
+    {
+        Fixture f;
+        DlssNr::adapterRefusal = "not RTX";
+        {
+            ScopedPreUpscale p(&f.cmd, &f.params, true);
+            assert(!p.Swapped());
+        }
+        f.cfg.DlssNrStage = 0;
+        DlssNr::EvaluateAfterUpscale(&f.cmd, &f.params);
+        f.Restored();
+        assert(!g_nrDeviceOwner.device && !g_compose);
+        assert(f.device.allocations == 0 && f.cmd.barriers == 0 && trackingCalls == 0 && DlssNr_Dx12::calls == 0);
+        DlssNr::adapterRefusal = nullptr;
+        DlssNr::EvaluateAfterUpscale(&f.cmd, &f.params);
+        assert(DlssNr_Dx12::calls == 1);
+        ++checks;
+    }
     // An existing pass on A cannot normalize, allocate, track or replay inputs on B.
     {
         ID3D12Device other;

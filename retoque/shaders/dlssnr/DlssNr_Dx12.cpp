@@ -904,6 +904,16 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     g_activePasses = 0;
 
+    // The advisor and the model must see the same device-local scale even if another route runs.
+    const auto adapter = DlssNr::ResolveAdapter(_device->GetAdapterLuid());
+    if (const char* why = adapter.Activate())
+    {
+        reportSkip(why);
+        return false;
+    }
+    const float configuredScale = frame.AfterRayReconstruction ? DlssNr::RRWorkingScale(adapter.automatic)
+                                                               : DlssNr::WorkingScale(adapter.automatic);
+
     // Ours, not the game's, from here to the end of the pass: the meter and the passes it builds (pulse, cadence and
     // the rest), what the model creates inside CreateFeature and EvaluateFeature, and the views all of them make every
     // frame. They go through the game's device, where the creation hooks hand them to the exposure scan: in a session
@@ -928,8 +938,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         context.renderHeight = frame.RenderSubrectHeight;
         context.passes = passSnapshot.Count;
         context.afterRR = frame.AfterRayReconstruction;
-        context.original = { frame.AfterRayReconstruction ? DlssNr::RRWorkingScale() : DlssNr::WorkingScale(),
-                             cfg.DlssNrCadence.value_or_default() };
+        context.original = { configuredScale, cfg.DlssNrCadence.value_or_default() };
         const bool supported = DlssNr::AdvisorPolicy::CheckConfig(cfg, false) == DlssNr::AdvisorPolicy::Gate::Ready &&
                                State::Instance().menuVisible && colour == output && !frame.NativeDx11Scene &&
                                !g_capture.isActive() && !DlssNr::PairCapture::Wanted();
@@ -1386,11 +1395,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // the model runs reduced and cheaper; above 1 it SUPERSAMPLES -- the proxy is upscaled to a larger
     // working size so the model denoises a super-native input, which the resolve then samples back down.
     // Capped at 2x: cost grows with the area and NGX acceptance above native is what this probe tests.
-    // WorkingScale=auto and RRWorkingScale=auto depend on the GPU this device is on; see DlssNr_WorkingScale.h.
-    DlssNr::NoteAdapter(device->GetAdapterLuid());
-    const float configuredWorkScale =
-        advisor.settings ? advisor.settings->scale
-                         : (frame.AfterRayReconstruction ? DlssNr::RRWorkingScale() : DlssNr::WorkingScale());
+    const float configuredWorkScale = advisor.settings ? advisor.settings->scale : configuredScale;
     // The upper bound is 1.0 for a caller with no real motion: above native the model refuses zero
     // guides (see DlssNrFrameInfo::AllowSupersampling), so clamping here turns a would-be refusal of
     // the user's chosen scale into the nearest size that runs, silently and every frame.
@@ -5499,6 +5504,16 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
         return;
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        backbuffer->Release();
+        device->Release();
+        g_resetOnReturn = true;
+        ReportSkipOnce(why);
+        ReportRuntimeStatus(false, why);
+        return;
+    }
+
     const D3D12_RESOURCE_DESC bbDesc = backbuffer->GetDesc();
     if (IsHdrProfile(presentProfile) && !DlssNr_PresentHdr_Dx12::TextureShape(bbDesc))
     {
@@ -6404,6 +6419,16 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         return;
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        coverage.sample.reason = why;
+        g_upscaleReason = why;
+        funnel.Declined(Funnel::Decline::PassUnavailable);
+        ReportSkipOnce(why);
+        return;
+    }
+
     // The pass is the object, so the caller holds it. Built once, on the device the frame is on.
     const bool composeReady = DeviceChildBelongsTo(device, target) && DeviceChildBelongsTo(device, depth) &&
                               DeviceChildBelongsTo(device, motion) &&
@@ -6896,6 +6921,13 @@ bool EvaluateAtPresent(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colou
         return answer(false, "the command list belongs to no D3D12 device");
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        ReportSkipOnce(why);
+        return answer(false, why);
+    }
+
     const bool composeReady = DeviceChildBelongsTo(device, colour) && DeviceChildBelongsTo(device, depth) &&
                               DeviceChildBelongsTo(device, motion) &&
                               (frame.ExposureTexture == nullptr ||
@@ -7182,6 +7214,13 @@ ScopedPreUpscale::ScopedPreUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX
         return;
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        report(why);
+        return;
+    }
+
     if (g_preDevice && g_preDevice != device)
     {
         device->Release();
@@ -7398,7 +7437,14 @@ CalibrationReading Calibration()
 
 bool IsRunning() { return g_nr.feature != nullptr && !g_nr.failed; }
 
-const char* FailureReason() { return g_nr.failed ? g_nr.reason : ""; }
+const char* FailureReason()
+{
+    if (DriverGate::Refuses())
+        return DriverGate::Reason();
+    if (const char* why = AdapterRefusal())
+        return why;
+    return g_nr.failed ? g_nr.reason : "";
+}
 
 unsigned long long PassesRecorded() { return g_passesRecorded.load(); }
 

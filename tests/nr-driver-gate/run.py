@@ -62,6 +62,7 @@ common = read('OptiScaler/menu/menu_common.cpp')
 direct = read('retoque/dlssnr/DlssNr_DirectRuntime.cpp')
 proxy = read('retoque/dlssnr/DlssNr_Proxy.cpp')
 dx12 = read('retoque/shaders/dlssnr/DlssNr_Dx12.cpp')
+vk = read('retoque/dlssnr/DlssNrFeature_Vk.cpp')
 pack = read('retoque/translations/optional/pt-BR.lang')
 vcxproj = read('OptiScaler/OptiScaler.vcxproj')
 filters = read('OptiScaler/OptiScaler.vcxproj.filters')
@@ -201,6 +202,24 @@ if site > 0 and build > 0:
     require('g_nr.reason = DlssNr::DriverGate::kOutOfDateReason;' in tail,
             'a FAIL_OutOfDate build must say the driver is the cause')
 
+for entry in ('void RunPresentPass(', 'bool EvaluateAtPresent(', 'void EvaluateAfterUpscale(',
+              'ScopedPreUpscale::ScopedPreUpscale('):
+    route = function_body(dx12, entry)
+    owner = 'g_nrDeviceOwner.Accept(' if entry.startswith('Scoped') else 'EnsureCompose(device)'
+    require(before(route, 'ResolveAdapter(device->GetAdapterLuid()).Activate()', owner),
+            f'{entry} must check its device before retaining the owner')
+for entry in ('void EvaluateAfterUpscaleVk(', 'static bool RecordPreUpscaleVk('):
+    route = function_body(vk, entry)
+    require(before(route, 'adapter.Activate()', 'g_fwd.init(') and
+            before(route, 'g_fwd.init(', 'DriverGate::NoteNgxResult(') and
+            before(route, 'g_fwd.create(', 'VkCreateFailure()'), f'{entry} must gate and latch rejected builds')
+require(before(function_body(vk, 'VkPresentAdmission VkPresentModel::Admit('), 'adapter.Activate()', 'm.Request('),
+        'Vulkan present must decline unsupported hardware before queuing a build')
+builder = function_body(vk, 'void RunBuild(PresentBuildJob& job)')
+require(before(builder, 'DriverGate::Refuses()', 'LoadForwarderShared()') and
+        before(builder, 'g_fwd.init(', 'DriverGate::NoteNgxResult(') and
+        before(builder, 'g_fwd.create(', 'VkCreateFailure()'), 'queued Vulkan builds must check the gate and latch')
+
 # --- 6. The cases, as shipped. ---------------------------------------------------------------------------------------
 result = 1
 if gate_h.exists():
@@ -213,6 +232,19 @@ if gate_h.exists():
             result = subprocess.run([str(binary)]).returncode
         else:
             failures.append('cases.cpp did not compile')
+        # Keep the production cache, adapter matching, NVAPI correction and config reads.
+        # Only the platform types, hardware inventory and logging are faked.
+        bridge = read('retoque/gpu/NvidiaArchitectureGpu.h')
+        resolver = read('retoque/dlssnr/DlssNr_WorkingScale.cpp')
+        unit = Path(folder) / 'adapters.cpp'
+        unit.write_text('#include "adapter_fakes.h"\n' + bridge[bridge.index('namespace Retoque::'):] +
+                        '\n' + resolver[resolver.index('namespace DlssNr'):] + '\nnamespace DlssNr {\n' +
+                        function_body(vk, 'struct VkRenderAdapter') + ';\n' +
+                        function_body(vk, 'const char* VkCreateFailure()') + '\n}\n#include "adapter_cases.h"\n')
+        adapter_binary = Path(folder) / 'adapters'
+        subprocess.run(build_cmd[:-3] + ['-I', str(here), str(unit), '-o', str(adapter_binary)], check=True)
+        if subprocess.run([str(adapter_binary)]).returncode:
+            failures.append('render adapter cases failed')
 else:
     failures.append('retoque/dlssnr/DlssNr_DriverGate.h does not exist')
 

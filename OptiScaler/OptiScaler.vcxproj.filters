@@ -2292,6 +2292,9 @@
     <ClInclude Include="..\retoque\dlssnr\DlssNr_WorkingScale.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\gpu\NrHardware.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_SubmissionModel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
