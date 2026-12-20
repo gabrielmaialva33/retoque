@@ -7,10 +7,14 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 
 def run(_executable):
+    cargo = ['cargo', 'run', '--quiet', '-p', 'retoque-core', '--example', 'dlss_fixture', '-j', '4', '--']
     if directory := os.environ.get('RETOQUE_TEST_APP_BIN_DIR'):
-        fixture = [Path(directory).resolve() / 'examples/dlss_fixture']
+        built = Path(directory).resolve() / 'examples/dlss_fixture'
+        # The binary directory is only guaranteed to hold the CLI; a missing fixture must not
+        # decide the case by what an earlier CI step happened to build.
+        fixture = [built] if built.is_file() else cargo
     else:
-        fixture = ['cargo', 'run', '--quiet', '-p', 'retoque-core', '--example', 'dlss_fixture', '-j', '4', '--']
+        fixture = cargo
     for impl in ['bash', 'powershell']:
         if impl == 'powershell' and not shutil.which('pwsh'):
             print('SKIP: DLSS root PowerShell parity needs pwsh')
