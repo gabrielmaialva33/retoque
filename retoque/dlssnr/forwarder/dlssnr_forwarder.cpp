@@ -809,6 +809,10 @@ extern "C"
             if (resultsOut != nullptr)
                 resultsOut[i] = last;
 
+            // FAIL_OutOfDate is a driver refusal, not a reason to try another entry point.
+            if (static_cast<unsigned int>(last) == 0xBAD0000Cu)
+                break;
+
             if (last == 1)
             {
                 g_d3d11.module = attempts[i].module;

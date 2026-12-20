@@ -2,18 +2,22 @@
 
 #include "DlssNr_Dx12_Internal.h"
 #include <dlssnr/DlssNr_DirectRuntime.h>
+#include <dlssnr/DlssNr_DriverGate.h>
 #include <dlssnr/DlssNr_DriverInitGate.h>
 #include <dlssnr/DlssNr_Consumers.h>
 #include <dlssnr/DlssNr_ModelFileFind.h>
 #include <dlssnr/DlssNr_ModelLog.h>
 #include <dlssnr/DlssNr_ModelStats.h>
 #include <dlssnr/DlssNr_Session.h>
+#include <dlssnr/DlssNr_WorkingScale.h>
 #include <proxies/Nvngx_Proxy.h>
 #include <State.h>
 #include <Util.h>
 #include <dxgi1_4.h>
+#include <atomic>
 #include <charconv>
 #include <cstdio>
+#include <memory>
 
 namespace DlssNr::Dx12Internal
 {
@@ -546,21 +550,40 @@ using namespace Dx12Internal;
 
 void ProbeD3D11(void* d3d11Device)
 {
-    static bool done = false;
+    static std::atomic<bool> done { false };
 
     if (done || d3d11Device == nullptr)
         return;
 
-    // Every other entry point in this file takes the lock before touching g_nr; this one was reaching
-    // EnsureForwarder without it.
     std::lock_guard<std::mutex> nrLock(g_nrMutex);
-
-    // Opt in only. See the note on DlssNrProbeD3D11: this is the one call in the pass that reaches
-    // into a subsystem on the game's own device rather than reading something we already hold.
-    if (!Config::Instance()->DlssNrProbeD3D11.value_or_default())
+    if (done || !Config::Instance()->DlssNrProbeD3D11.value_or_default() || DriverGate::Refuses())
         return;
 
     done = true;
+
+    // The requirements query and Init must refer to the same device. Adapter zero can be the desktop GPU.
+    IDXGIDevice* dxgi = nullptr;
+    if (FAILED(static_cast<IUnknown*>(d3d11Device)->QueryInterface(IID_PPV_ARGS(&dxgi))) || !dxgi)
+    {
+        LOG_WARN("DLSS-NR D3D11: cannot identify the game's DXGI device; probe skipped");
+        return;
+    }
+    IDXGIAdapter* raw = nullptr;
+    const auto found = dxgi->GetAdapter(&raw);
+    dxgi->Release();
+    const auto release = [](IDXGIAdapter* a) { a->Release(); };
+    const std::unique_ptr<IDXGIAdapter, decltype(release)> adapter(raw, release);
+    DXGI_ADAPTER_DESC desc {};
+    if (FAILED(found) || !adapter || FAILED(adapter->GetDesc(&desc)))
+    {
+        LOG_WARN("DLSS-NR D3D11: cannot identify the render adapter; probe skipped");
+        return;
+    }
+    if (const char* why = ResolveAdapter(desc.AdapterLuid).refusal)
+    {
+        LOG_WARN("DLSS-NR D3D11: probe skipped: {}", why);
+        return;
+    }
 
     if (!EnsureForwarder())
         return;
@@ -576,9 +599,12 @@ void ProbeD3D11(void* d3d11Device)
     auto init = (int (*)(const wchar_t*, const wchar_t*, void*, int, int*, int*)) GetProcAddress(g_nr.forwarder,
                                                                                                  "dlssnr_d3d11_init");
 
-    if (probe == nullptr || init == nullptr)
+    auto requirements = (int (*)(const wchar_t*, void*, unsigned int*, unsigned int*, unsigned int*)) GetProcAddress(
+        g_nr.forwarder, "dlssnr_d3d11_requirements");
+
+    if (!probe || !init || !requirements)
     {
-        LOG_INFO("DLSS-NR D3D11: this forwarder has no D3D11 probe");
+        LOG_INFO("DLSS-NR D3D11: incomplete probe or requirements entry points; skipping init");
         return;
     }
 
@@ -590,63 +616,24 @@ void ProbeD3D11(void* d3d11Device)
     // Four bits, one per entry point: init 1, create 2, evaluate 4, release 8.
     const int bits = probe(snippet->wstring().c_str());
 
-    // And the question NGX has an API for. Asked first because it creates nothing: if the feature
-    // declines D3D11 here, that is the feature's own answer rather than our reading of a failed init.
-    auto requirements = (int (*)(const wchar_t*, void*, unsigned int*, unsigned int*, unsigned int*)) GetProcAddress(
-        g_nr.forwarder, "dlssnr_d3d11_requirements");
-
-    if (requirements != nullptr)
+    unsigned int supported = 0xFFFFFFFFu, minArch = 0, minOs = 0;
+    const int rc = requirements(snippet->wstring().c_str(), adapter.get(), &supported, &minArch, &minOs);
+    const char* meaning = rc != 1            ? "query failed"
+                          : supported == 0   ? "SUPPORTED"
+                          : (supported & 16) ? "NotImplemented"
+                          : (supported & 4)  ? "AdapterUnsupported"
+                          : (supported & 2)  ? "DriverVersionUnsupported"
+                          : (supported & 8)  ? "OSVersionBelowMinimum"
+                          : (supported & 1)  ? "CheckNotPresent"
+                                             : "unknown";
+    LOG_INFO("DLSS-NR D3D11: GetFeatureRequirements {} ({}), FeatureSupported 0x{:X} -- {}. "
+             "minimum architecture 0x{:X}, minimum OS 0x{:X}",
+             rc, NgxResultName((unsigned int) rc), supported, meaning, minArch, minOs);
+    if (rc != 1 || supported != 0)
     {
-        // Query the game's render adapter. A null adapter or a different GPU driving the primary
-        // display can give a misleading AdapterUnsupported.
-        IDXGIAdapter* adapter = nullptr;
-        IDXGIDevice* dxgiDevice = nullptr;
-        IDXGIFactory1* factory = nullptr;
-
-        if (SUCCEEDED(static_cast<IUnknown*>(d3d11Device)->QueryInterface(IID_PPV_ARGS(&dxgiDevice))) &&
-            dxgiDevice != nullptr)
-        {
-            if (FAILED(dxgiDevice->GetAdapter(&adapter)))
-                adapter = nullptr;
-
-            dxgiDevice->Release();
-        }
-
-        if (adapter == nullptr)
-        {
-            LOG_WARN("DLSS-NR D3D11: the game's device did not give up its adapter, asking about adapter 0");
-
-            if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) && factory != nullptr)
-                factory->EnumAdapters(0, &adapter);
-        }
-
-        DXGI_ADAPTER_DESC adapterDesc {};
-        if (adapter != nullptr && FAILED(adapter->GetDesc(&adapterDesc)))
-            adapterDesc = {};
-
-        unsigned int supported = 0xFFFFFFFFu;
-        unsigned int minArch = 0;
-        unsigned int minOs = 0;
-        const int rc = requirements(snippet->wstring().c_str(), adapter, &supported, &minArch, &minOs);
-
-        const char* meaning = supported == 0     ? "SUPPORTED"
-                              : (supported & 16) ? "NotImplemented -- the feature has no D3D11 path"
-                              : (supported & 4)  ? "AdapterUnsupported"
-                              : (supported & 2)  ? "DriverVersionUnsupported"
-                              : (supported & 8)  ? "OSVersionBelowMinimum"
-                              : (supported & 1)  ? "CheckNotPresent"
-                                                 : "unknown";
-
-        LOG_WARN("DLSS-NR D3D11: GetFeatureRequirements {} ({}), FeatureSupported 0x{:X} -- {}. "
-                 "minimum architecture 0x{:X}, minimum OS 0x{:X}, asked about adapter vendor {:04X} device {:04X}",
-                 rc, NgxResultName((unsigned int) rc), supported, meaning, minArch, minOs, adapterDesc.VendorId,
-                 adapterDesc.DeviceId);
-
-        if (adapter != nullptr)
-            adapter->Release();
-
-        if (factory != nullptr)
-            factory->Release();
+        DriverGate::NoteNgxResult(static_cast<unsigned int>(rc));
+        LOG_WARN("DLSS-NR D3D11: requirements not met on the render adapter; skipping init");
+        return;
     }
 
     LOG_INFO("DLSS-NR D3D11: entry points resolved {}/15 (init {}, create {}, evaluate {}, release {})", bits,
@@ -659,7 +646,6 @@ void ProbeD3D11(void* d3d11Device)
         return;
     }
 
-    // Four ways of asking, since the feature has already said it supports this platform.
     int attempt = 0;
     int results[4] = { -9, -9, -9, -9 };
 
@@ -675,6 +661,7 @@ void ProbeD3D11(void* d3d11Device)
 
     for (int i = 0; i < 4; ++i)
     {
+        DriverGate::NoteNgxResult(static_cast<unsigned int>(results[i]));
         LOG_INFO("DLSS-NR D3D11:   {} -> {} ({})", kNames[i], results[i],
                  results[i] == -2   ? "module not loaded"
                  : results[i] == -3 ? "export missing"
@@ -683,16 +670,10 @@ void ProbeD3D11(void* d3d11Device)
     }
 
     if (result == 1)
-        LOG_WARN("DLSS-NR D3D11: initialised, via {}. The feature already said this platform is "
-                 "supported; now the call works too. Next is a feature create on a device context.",
+        LOG_INFO("DLSS-NR D3D11: initialised via {}; feature creation and evaluation not tested",
                  attempt > 0 ? kNames[attempt - 1] : "?");
     else
-        // Deliberately not "so the bridge is required". GetFeatureRequirements answers 0x0 SUPPORTED
-        // with a minimum architecture this card meets, so the platform is not the obstacle and saying
-        // otherwise here would be printing a conclusion the evidence does not carry.
-        LOG_WARN("DLSS-NR D3D11: every init variant refused, last {} ({}) -- though the feature itself "
-                 "reports this platform as supported, so the obstacle is in how it is being called",
-                 result, NgxResultName((unsigned int) result));
+        LOG_WARN("DLSS-NR D3D11: init failed, last {} ({})", result, NgxResultName((unsigned int) result));
 }
 
 } // namespace DlssNr

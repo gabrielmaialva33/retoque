@@ -1,8 +1,11 @@
 #pragma once
 // Probe control-flow fixture. No Windows loader, COM object or model is executed.
+#include <dlssnr/DlssNr_DriverGate.h>
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <optional>
@@ -44,27 +47,31 @@ struct State
 struct Counters
 {
     int ensures = 0, symbols = 0, probes = 0, requirements = 0, inits = 0;
-    int queried = 0, dxgiReleased = 0, gameReleased = 0, fallbackReleased = 0, factoryReleased = 0;
+    int queried = 0, dxgiReleased = 0, gameReleased = 0;
     bool direct = false, ensureFails = false, missingExports = false, missingSnippet = false;
     bool queryFails = false, adapterFails = false, incomplete = false;
+    bool descFails = false, unsupportedGpu = false, noRequirements = false, unsupported = false;
+    bool requirementsFail = false, initOutdated = false;
 };
 inline Counters calls;
 struct DXGI_ADAPTER_DESC
 {
-    unsigned VendorId = 0, DeviceId = 0;
+    unsigned VendorId = 0, DeviceId = 0, AdapterLuid = 0;
 };
 struct IDXGIAdapter
 {
-    bool fallback;
     int GetDesc(DXGI_ADAPTER_DESC* d)
     {
+        if (calls.descFails)
+            return -1;
         d->VendorId = 0x10de;
-        d->DeviceId = fallback ? 2 : 1;
+        d->DeviceId = 1;
+        d->AdapterLuid = 1337;
         return 0;
     }
-    void Release() { fallback ? ++calls.fallbackReleased : ++calls.gameReleased; }
+    void Release() { ++calls.gameReleased; }
 };
-inline IDXGIAdapter gameAdapter { false }, fallbackAdapter { true };
+inline IDXGIAdapter gameAdapter;
 struct IDXGIDevice
 {
     int GetAdapter(IDXGIAdapter** out)
@@ -84,22 +91,18 @@ struct IUnknown
         return calls.queryFails ? -1 : 0;
     }
 };
-struct IDXGIFactory1
+namespace DlssNr
 {
-    int EnumAdapters(unsigned index, IDXGIAdapter** out)
-    {
-        assert(index == 0);
-        *out = &fallbackAdapter;
-        return 0;
-    }
-    void Release() { ++calls.factoryReleased; }
+struct Adapter
+{
+    const char* refusal;
 };
-inline IDXGIFactory1 factory;
-inline int CreateDXGIFactory1(IDXGIFactory1** out)
+inline Adapter ResolveAdapter(unsigned luid)
 {
-    *out = &factory;
-    return 0;
+    assert(luid == 1337);
+    return { calls.unsupportedGpu ? "not RTX" : nullptr };
 }
+} // namespace DlssNr
 namespace Util
 {
 inline std::filesystem::path ExePath() { return "fixture/game.exe"; }

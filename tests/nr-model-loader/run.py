@@ -188,6 +188,10 @@ clean_probe = strip_comments(probe_definition)
 if not (clean_probe.index('nrLock(g_nrMutex)') < clean_probe.index('DlssNrProbeD3D11.value_or_default()') <
         clean_probe.index('done = true;') < clean_probe.index('EnsureForwarder()')):
     fail('D3D11 probe lock/opt-in/one-shot/loader order changed')
+forwarder_path = dlssnr / 'forwarder/dlssnr_forwarder.cpp'
+attempts = body(strip_comments(forwarder_path.read_text()), 'int dlssnr_d3d11_init(', forwarder_path)
+if not re.search(r'if \(static_cast<unsigned int>\(last\) == 0xBAD0000Cu\)\s*break;', attempts):
+    fail('the D3D11 probe must stop on FAIL_OutOfDate, not try another init variant')
 with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     out = Path(directory)
     (out / 'probe.cpp').write_text('#include "probe_fakes.h"\n'
@@ -201,7 +205,8 @@ with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     subprocess.run(flags + [str(root / 'probe_cases.cpp'), str(out / 'probe.o'),
                             '-o', str(out / 'probe')], check=True)
     for case in ('normal', 'direct', 'ensure-fails', 'no-exports', 'no-snippet', 'query-fails',
-                 'adapter-fails', 'incomplete'):
+                 'adapter-fails', 'incomplete', 'desc-fails', 'gtx', 'no-requirements', 'unsupported',
+                 'requirements-fail', 'old-driver', 'blocked'):
         subprocess.run([str(out / 'probe'), case], check=True)
 print('PASS: 12 model definitions verbatim; D3D11 probe null/off, lock, one-shot, direct/failure gates, '
-      'game/fallback adapter identity and releases (8 fresh-process scenarios, no real COM/model)')
+      'render-only adapter, requirements and releases (15 fresh-process scenarios, no real COM/model)')

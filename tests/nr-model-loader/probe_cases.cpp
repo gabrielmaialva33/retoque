@@ -33,18 +33,18 @@ static int Probe(const wchar_t*)
 static int Requirements(const wchar_t*, void* adapter, unsigned* supported, unsigned* arch, unsigned* os)
 {
     ++calls.requirements;
-    assert(adapter == (calls.queryFails || calls.adapterFails ? &fallbackAdapter : &gameAdapter));
-    *supported = 0;
+    assert(adapter == &gameAdapter && !calls.gameReleased);
+    *supported = calls.unsupported ? 4 : 0;
     *arch = *os = 1;
-    return 1;
+    return calls.requirementsFail ? -1 : 1;
 }
 static int Init(const wchar_t*, const wchar_t*, void* device, int appId, int* attempt, int* results)
 {
     ++calls.inits;
     assert(device != nullptr && appId == 0x15);
     *attempt = 1;
-    results[0] = 1;
-    return 1;
+    results[0] = calls.initOutdated ? static_cast<int>(DlssNr::DriverGate::kNgxResultOutOfDate) : 1;
+    return results[0];
 }
 void* GetProcAddress(void* module, const char* name)
 {
@@ -57,7 +57,7 @@ void* GetProcAddress(void* module, const char* name)
     if (std::string_view(name) == "dlssnr_d3d11_init")
         return reinterpret_cast<void*>(&Init);
     assert(std::string_view(name) == "dlssnr_d3d11_requirements");
-    return reinterpret_cast<void*>(&Requirements);
+    return calls.noRequirements ? nullptr : reinterpret_cast<void*>(&Requirements);
 }
 
 int main(int argc, char** argv)
@@ -76,21 +76,32 @@ int main(int argc, char** argv)
     calls.missingSnippet = mode == "no-snippet";
     calls.queryFails = mode == "query-fails";
     calls.adapterFails = mode == "adapter-fails";
+    calls.descFails = mode == "desc-fails";
+    calls.unsupportedGpu = mode == "gtx";
+    calls.noRequirements = mode == "no-requirements";
+    calls.unsupported = mode == "unsupported";
+    calls.requirementsFail = mode == "requirements-fail";
+    calls.initOutdated = mode == "old-driver";
     calls.incomplete = mode == "incomplete";
+    const bool blocked = mode == "blocked";
+    if (blocked)
+        DlssNr::DriverGate::Publish(DlssNr::DriverGate::Verdict::TooOld, 57688);
     DlssNr::ProbeD3D11(&device);
-    assert(calls.ensures == 1);
-    const bool early = calls.direct || calls.ensureFails || calls.missingExports || calls.missingSnippet;
-    if (calls.direct || calls.ensureFails)
+    const bool noAdapter = blocked || calls.queryFails || calls.adapterFails;
+    const bool noLoader = noAdapter || calls.descFails || calls.unsupportedGpu;
+    assert(calls.ensures == (noLoader ? 0 : 1));
+    const bool early = noLoader || calls.direct || calls.ensureFails || calls.missingExports || calls.missingSnippet ||
+                       calls.noRequirements;
+    if (noLoader || calls.direct || calls.ensureFails)
         assert(calls.symbols == 0);
     assert(calls.probes == (early ? 0 : 1));
     assert(calls.requirements == (early ? 0 : 1));
-    assert(calls.inits == (early || calls.incomplete ? 0 : 1));
-    assert(calls.dxgiReleased == (!early && !calls.queryFails ? 1 : 0));
-    const bool fallback = !early && (calls.queryFails || calls.adapterFails);
-    assert(calls.gameReleased == (!early && !fallback ? 1 : 0));
-    assert(calls.fallbackReleased == (fallback ? 1 : 0));
-    assert(calls.factoryReleased == (fallback ? 1 : 0));
+    assert(calls.inits == (early || calls.incomplete || calls.unsupported || calls.requirementsFail ? 0 : 1));
+    assert(calls.dxgiReleased == (blocked || calls.queryFails ? 0 : 1));
+    assert(calls.gameReleased == (noAdapter ? 0 : 1));
+    assert(DlssNr::DriverGate::Refuses() == (blocked || calls.initOutdated));
     const auto symbols = calls.symbols;
+    const auto queried = calls.queried;
     DlssNr::ProbeD3D11(&device);
-    assert(calls.ensures == 1 && calls.symbols == symbols); // failed/direct probes also stay one-shot
+    assert(calls.queried == queried && calls.symbols == symbols); // failures are one-shot too
 }

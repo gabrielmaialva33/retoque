@@ -12,12 +12,13 @@
     "void SetExtras(const Config& cfg,": "693b78b3cf78ea646f718d80fdd9c919defa9abfa1402e50e08b25193c99aecc",
     "bool TuningMatchesFeature(const Config& cfg)": "ba464e6ba22bfd6cce0f4af026f80d6d90b1dab2967953986d5067f6db0897ab",
     "void RecordBuiltTuning(const Config& cfg)": "26283708061dbca966f0174677656754c64b6509e2f612d2f4976b69f10f3162",
-    "void ProbeD3D11(void* d3d11Device)": "c5db77934245eb86abfb202d8ad8eb1b951ad13361de152a08694aa013446b5a"
+    "void ProbeD3D11(void* d3d11Device)": "7aeb129e05eef02e91e732493806a1ba1dcb7b3a721650c961a010d77488dfd8"
   },
   "reviewed_changes": [
     "2026-10-30: ProbeProxyDispatch, EnsureCapabilityParams and ProbeD3D11 take the driver-init gate around their NGX create/init calls (retoque/dlssnr/DlssNr_DriverInitGate.h; tests/nr-driver-init-gate)",
     "2026-10-30: EnsureDirectRuntime and EnsureForwarder also resolve the model's stats query (DirectRuntime::QueryStats / the optional dlssnr_query_stats and dlssnr_last_stats_result exports); nothing else in either changed, and an old forwarder without the export is still accepted (docs/dlssnr/design/model-vram-stats.md; tests/nr-model-stats)",
     "2026-11-09: EnsureForwarder hands NR to another neural producer in the process before loading anything of the model (DlssNr::Consumers::HandOverIfCompeting, [DlssNr] YieldToAddons; tests/nr-consumers); nothing else changed",
-    "2026-11-18: ReportScalingRatios formats each ratio with std::to_chars (fixed, 4) instead of snprintf %.4f so processes with a decimal-comma LC_NUMERIC still log dot decimals (tests/nr-config-locale); query calls and messages unchanged"
+    "2026-11-18: ReportScalingRatios formats each ratio with std::to_chars (fixed, 4) instead of snprintf %.4f so processes with a decimal-comma LC_NUMERIC still log dot decimals (tests/nr-config-locale); query calls and messages unchanged",
+    "2026-12-20: ProbeD3D11 checks the game's adapter LUID before loading, requires a successful requirements query with no unsupported flags and honors driver refusals. Its one-shot flag is atomic. No adapter-zero fallback or inference of feature creation from init."
   ]
 }
