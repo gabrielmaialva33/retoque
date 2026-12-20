@@ -72,6 +72,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="pch.h" />
     <ClCompile Include="dlssnr_forwarder.cpp" />
   </ItemGroup>
   <ItemGroup>

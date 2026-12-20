@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // DLSS Neural Rendering calls, isolated in a module the snippet will accept as a caller.
 //
 // The snippet resolves the module owning its return address and requires that module's path to contain
@@ -14,10 +16,6 @@
 // and each getter eight above its setter (docs/dlssnr/design/parameter-slots.md).
 // The block keeps the type a value was written with: int and unsigned int
 // convert, a pointer and a number do not.
-
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <d3d12.h>
 
 namespace
 {
