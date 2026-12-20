@@ -52,6 +52,7 @@ pub(crate) fn remember_folder(path: &Path) {
             .filter(|name| path.join(name).is_file())
             .map(|name| (*name).to_owned())
             .collect(),
+        sm86_proxies: Vec::new(),
         loaders: Vec::new(),
     };
     let seen = look(&target);
@@ -338,6 +339,7 @@ mod tests {
             dlss: vec![],
             has_receipt: false,
             proxies_present: vec!["dxgi.dll".into()],
+            sm86_proxies: vec![],
             loaders: vec![],
         };
         let mut found = game("Game");
@@ -403,6 +405,7 @@ mod tests {
                     dlss: vec![],
                     has_receipt: false,
                     proxies_present: vec!["dxgi.dll".into()],
+                    sm86_proxies: vec![],
                     loaders: vec![],
                 },
                 TargetDir {
@@ -412,6 +415,7 @@ mod tests {
                     dlss: vec![],
                     has_receipt: false,
                     proxies_present: vec![],
+                    sm86_proxies: vec![],
                     loaders: vec![],
                 },
             ],

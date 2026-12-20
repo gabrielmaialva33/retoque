@@ -18,7 +18,7 @@
 - **`nvngx.dll_dlssnr.dll`**, el reenviador (forwarder), compilado por este proyecto.
 - Un juego de Windows de 64 bits, en Windows o en Linux con Proton, y un controlador de NVIDIA reciente. Hay pruebas
   en Linux documentadas con 615.78 y 620.73.04; no se ha establecido una versión mínima del controlador.
-- La aplicación v0.3.6 para Linux requiere glibc 2.43 o posterior. En distribuciones más antiguas,
+- La aplicación precompilada para Linux requiere glibc 2.43 o posterior. En distribuciones más antiguas,
   [compila la aplicación desde el código fuente](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run).
 
 Haz una copia de seguridad de la carpeta del juego antes de instalar y conserva las DLL originales que reemplaces.
@@ -40,6 +40,20 @@ Descarga la aplicación desde la [última versión](https://github.com/gabrielma
 La aplicación y los instaladores por script registran los cambios en `.retoque/receipt.txt` y guardan copias de
 seguridad en `.retoque/backup/`; la desinstalación conserva las ediciones posteriores. Consulta
 [La aplicación de escritorio](The-desktop-app-es).
+
+## RT y reconstrucción de rayos con sm86
+
+Para RTX 20/30 con DLSS-G o reconstrucción de rayos:
+
+1. Instala **dlssg_for_sm86 0.4.3-bugfix2** con su propio `version.dll` o `winmm.dll`, y Retoque en `dxgi.dll`.
+   La aplicación no permite elegir el mismo proxy para ambos.
+2. Establece `[DlssNr] ApplyAfterRR=true` para ejecutar NR sobre la imagen sin ruido de RR; sin esa opción, NR la deja
+   intacta. El passthrough nativo de RR permite RT/RR con sm86, y NR sigue mientras sm86 genera fotogramas a 2x–4x.
+3. Para restaurar la ruta anterior con el wrapper, establece `[DLSSD] Sm86Passthrough=false`.
+
+Evidencia de campo, no una promesa general de compatibilidad: **RTX 3060, controlador 621.14, Mortal Shell II,
+2026-12-20**. Sin fallos del controlador; NR se ejecutó en **1 de 4 presentaciones con FG 4x**. Otros juegos y GPU
+siguen necesitando su propia validación.
 
 ## Con los instaladores por script
 
@@ -95,26 +109,8 @@ A mano, en su lugar:
 </details>
 
 > [!CAUTION]
-> Mantén **un solo** nombre de proxy por carpeta de juego; consulta [Problemas conocidos](Known-issues-es).
-
-## Referencia rápida
-
-Descarga un **zip de Retoque** con número de versión desde [Versiones](https://github.com/gabrielmaialva33/retoque/releases)
-y extrae el archivo completo en una carpeta aparte. Cierra el juego.
-
-1. **Windows:** ejecuta `install-windows.cmd`. **Linux / Proton:** abre una terminal en la carpeta extraída y
-   ejecuta `bash install-linux.sh` (la extracción del zip puede perder los permisos de ejecución).
-2. Indica la carpeta que contiene el ejecutable del juego, elige un proxy (`dxgi.dll` por defecto) y responde
-   **yes** (sí) a **Turn Neural Rendering on?** El instalador conserva tu configuración y registra cómo desinstalar.
-3. Pon tu propio **`nvngx_dlssnr.dll`** junto al ejecutable del juego. No está incluido. Con **310.9.16**, el
-   **Preset 2** selecciona los pesos de octubre; las RTX 20/30/40 necesitan la compilación compatible del modelo.
-   Consulta las
-   [notas sobre compatibilidad del modelo y presets](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/docs/dlssnr/design/model-310-9-16.md) antes de elegir una compilación.
-4. En Proton, configura las opciones de lanzamiento de Steam como `WINEDLLOVERRIDES="dxgi=n,b" %command%` (reemplaza
-   `dxgi` si elegiste otro proxy). El instalador de Linux copia el `_nvngx.dll` de Wine del controlador cuando está
-   disponible.
+> Mantén **un solo proxy de OptiScaler** por carpeta de juego. Si hay sm86, debe usar un nombre de proxy distinto; consulta [Problemas conocidos](Known-issues-es).
 
 **Home** abre el menú con el ini de la versión. Un ini conservado mantiene tu tecla de menú actual (la alternativa del
 repositorio es Insert). **F7 solo activa y desactiva NR si estableces `[DlssNr] ToggleKey=0x76`**; por defecto no hay
-ninguna tecla asignada. Si un mod ya ocupa el nombre del proxy, el instalador explica el conflicto antes de escribir
-nada.
+ninguna tecla asignada.

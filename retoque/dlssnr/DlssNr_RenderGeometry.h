@@ -16,7 +16,7 @@ enum class Api : uint32_t
     D3D11 = 2,
     Vulkan = 3
 };
-// NGX IDs are 32-bit and only identify a feature inside its input API.
+// Keep the full NGX ID for diagnostics, bits 32-33 for the API and the rest for native lifetimes.
 constexpr uint64_t Key(Api api, uint32_t handle) { return (uint64_t(api) << 32) | handle; }
 
 struct Creation
@@ -44,13 +44,28 @@ struct Record
 };
 inline std::mutex recordsMutex;
 inline std::unordered_map<uint64_t, std::shared_ptr<Record>> records;
-inline void Remember(uint64_t key, Creation creation)
+inline uint64_t Remember(uint64_t key, Creation creation, bool nativeHandle = false)
 {
     std::lock_guard lock(recordsMutex);
-    records.erase(key);
+    if (!nativeHandle)
+        records.erase(key);
     if (creation.render.width && creation.render.height && creation.display.width && creation.display.height &&
         creation.render.width <= creation.display.width && creation.render.height <= creation.display.height)
+    {
+        if (nativeHandle)
+        {
+            // Native handles can share an ID. Do not recycle a live picture even if the serial wraps.
+            static uint64_t serial = 0;
+            const auto base = key;
+            do
+            {
+                key = base | (++serial << 34);
+            } while (records.find(key) != records.end());
+        }
         records.emplace(key, std::make_shared<Record>(creation));
+        return key;
+    }
+    return 0;
 }
 inline void Forget(uint64_t key)
 {

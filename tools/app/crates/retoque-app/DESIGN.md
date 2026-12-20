@@ -38,7 +38,6 @@ Selected rows use strong text; image labels have a scrim and image focus/wipe ru
 
 Preferences offers **Appearance / Aparência**: System, Dark, Light, applied immediately and saved. Dark remains
 the default for new and pre-existing preferences; System follows OS theme events without reinstalling fonts.
-The light theme idea came from the NeuRotic Hub comparison; palettes, text and implementation are independent.
 
 ## Rules
 

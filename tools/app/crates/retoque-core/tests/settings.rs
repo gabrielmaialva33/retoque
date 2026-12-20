@@ -295,7 +295,6 @@ fn settings_are_user_changes_and_uninstall_keeps_them() {
     assert!(!game.join("dxgi.dll").exists());
 }
 
-// Test adapter keeps existing refusal/staleness probes at the same boundary after typestate migration.
 fn apply(
     plan: &retoque_core::Plan,
     progress: &mut dyn FnMut(retoque_core::StepDone),

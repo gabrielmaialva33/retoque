@@ -3,12 +3,10 @@
 Un instalador y gestor único, en una ventana, para Linux y Windows. Encuentra tus juegos (Steam, Heroic, Lutris, Epic,
 GOG y las carpetas que añadas), instala, actualiza y elimina Retoque en cada uno, cambia la configuración de un juego,
 elige su modelo NR y lee sus registros. Revisa los cambios en el juego antes de aplicarlos: la aplicación bloquea las
-instalaciones, desinstalaciones y cambios de configuración mientras el juego está en ejecución. Se compila desde este
-repositorio y se distribuye para Windows y Linux desde `retoque-v0.3.0`; para ejecutarla desde una copia del
-repositorio, usa `cd tools/app && cargo run -p retoque-app`.
+instalaciones, desinstalaciones y cambios de configuración mientras el juego está en ejecución. Para ejecutar la
+aplicación para Windows o Linux desde una copia del repositorio, usa `cd tools/app && cargo run -p retoque-app`.
 
-Las imágenes son de la aplicación real (`retoque-app` 0.3.5) en Linux, en inglés, con los juegos del equipo del
-mantenedor.
+Las imágenes muestran la aplicación en Linux, en inglés, con juegos de la biblioteca del mantenedor.
 
 ## La biblioteca
 

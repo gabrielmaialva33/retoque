@@ -171,17 +171,12 @@ The routes per API, the stages inside the pass and the measured games are in
 <img src="docs/images/retoque-app-game.png" width="88%" alt="Cyberpunk 2077's page in the Retoque app: 'Retoque up to date' with Optimize…, Play and More actions; tiles for the RTX 4090, Retoque (up to date), Neural Rendering (on, model 310.9.16.0), frame generation (DLSS-G, the game's own) and DLSS (SR, RR, FG); the Overview tab with the Steam launch option to paste.">
 </div>
 
-A game's page says what the game has (graphics card, Retoque, Neural Rendering, frame generation, its DLSS files)
-above five tabs. **Overview** includes launch instructions and ReShade. **Settings** explains selected options and
-lets you undo the last change. **Components** covers NR models, DLSS, sm86 and LSFG. **Before / after** compares
-capture pairs; **Capture now** writes a temporary request file while the game runs. **Logs** shows current and
-previous sessions. The pictures are the real app on Linux, in English.
+The Windows and Linux app finds games and manages installation, launch instructions, settings, components, captures
+and logs. Every game change is reviewed before it is applied. The pictures show the app on Linux in English.
 
-The desktop app is built from this repository and has shipped for Windows and Linux since `retoque-v0.3.0`. To run
-it from a checkout, use `cd tools/app && cargo run -p retoque-app`.
-
-The app's build, the rules it keeps and what its tests do not prove are in [`tools/app/README.md`](tools/app/README.md);
-a tour of every tab is in [The desktop app](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app).
+Run it from a checkout with `cd tools/app && cargo run -p retoque-app`. See the
+[desktop app tour](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app) and
+[`tools/app/README.md`](tools/app/README.md) for its build, safety rules and test limits.
 
 ## Requirements
 
@@ -194,9 +189,13 @@ a tour of every tab is in [The desktop app](https://github.com/gabrielmaialva33/
   app keeps the file in its data folder and sets `[DlssNr] ModelFile` for the next launch. With `ModelFile=auto`, you
   can instead put `nvngx_dlssnr.dll` beside the game executable or the proxy. The compatibility check does not prove
   the game loaded the model.
+- **Optional RT/RR with sm86:** install **0.4.3-bugfix2** on `version.dll` or `winmm.dll` and Retoque on `dxgi.dll`.
+  Set `[DlssNr] ApplyAfterRR=true` for NR after RR; NR can continue with sm86 FG 2x–4x. To restore the old path,
+  use `[DLSSD] Sm86Passthrough=false`. The only cited field run is RTX 3060, driver 621.14, Mortal Shell II,
+  2026-12-20: no driver faults, NR on 1 of 4 presents at 4x FG—not evidence for other games or GPUs.
 - A 64-bit Windows game on Windows or Linux with Proton, and a recent NVIDIA driver. Linux runs are documented on
   615.78 and 620.73.04; no minimum driver has been established.
-- The v0.3.6 Linux app requires glibc 2.43 or newer. On older distributions,
+- The prebuilt Linux app requires glibc 2.43 or newer. On older distributions,
   [build the app from source](tools/app/README.md#build-and-run).
 
 ## Documentation

@@ -102,6 +102,7 @@ struct DirInspection {
     proxies: Vec<String>,
     has_receipt: bool,
     has_retoque: bool,
+    sm86_proxies: Vec<String>,
     loaders: Vec<String>,
 }
 
@@ -250,7 +251,12 @@ pub fn find_targets_with_hint(install_dir: &Path, hinted_exe: Option<&Path>) -> 
 
     walk_dir(install_dir, install_dir, 0, &mut entries_budget, &mut dirs);
 
-    let resolved_hint = hinted_exe.map(|exe| resolve_hint_path(install_dir, None, exe));
+    let resolved_hint = hinted_exe
+        .filter(|exe| {
+            !exe.components().any(|part| part == std::path::Component::ParentDir)
+                && !exe.to_string_lossy().split(['/', '\\']).any(|part| part == "..")
+        })
+        .map(|exe| resolve_hint_path(install_dir, None, exe));
 
     // If a store manifest named a specific executable outside the default walk or deeper inside
     // a prefix, inspect its parent directory as well if it exists inside or alongside install_dir.
@@ -316,6 +322,7 @@ pub fn find_targets_with_hint(install_dir: &Path, hinted_exe: Option<&Path>) -> 
             dlss: info.dlss,
             has_receipt: info.has_receipt,
             proxies_present: info.proxies,
+            sm86_proxies: info.sm86_proxies,
             loaders: info.loaders,
         });
     }
@@ -823,7 +830,7 @@ fn walk_dir(root: &Path, dir: &Path, depth: usize, budget: &mut usize, out: &mut
     if !inspection.exes.is_empty() {
         inspection.has_receipt =
             has_retoque_dir && dir.join(".retoque/receipt.txt").is_file() && !is_standalone_dlss_receipt(dir);
-        let (loaders, has_optiscaler_proxy) = detect_loaders(
+        let (loaders, has_optiscaler_proxy, sm86_proxies) = detect_loaders(
             dir,
             has_retoque_companion || inspection.has_receipt,
             has_sm86_ini,
@@ -838,6 +845,7 @@ fn walk_dir(root: &Path, dir: &Path, depth: usize, budget: &mut usize, out: &mut
         }
         inspection.dlss.sort();
         inspection.proxies.sort();
+        inspection.sm86_proxies = sm86_proxies;
         inspection.loaders = loaders;
         out.insert(dir.to_path_buf(), inspection);
     }
@@ -868,7 +876,7 @@ fn detect_loaders(
     mut has_reshade: bool,
     mut has_specialk: bool,
     candidate_dlls: &[(String, PathBuf, u64)],
-) -> (Vec<String>, bool) {
+) -> (Vec<String>, bool, Vec<String>) {
     let has_sm86_runtime_dir = sm86_dir.is_some_and(|d| {
         fs::read_dir(d).is_ok_and(|rd| {
             rd.flatten().any(|e| {
@@ -881,6 +889,7 @@ fn detect_loaders(
     let mut has_sm86_dll_marker = false;
     let mut has_monolithic_sm86_dll = false;
     let mut has_optiscaler_proxy = false;
+    let mut sm86_proxies = Vec::new();
 
     for (lower_name, dll_path, size) in candidate_dlls {
         // A >= 20 MiB dxgi.dll/winmm.dll alongside Retoque companions is OptiScaler (~30 MiB);
@@ -894,12 +903,8 @@ fn detect_loaders(
             continue;
         }
         // Heuristic for monolithic 0.3.x version.dll (~30 MB) when alongside dlssg_sm86.ini or named version.dll.
-        if *size >= 15 * 1024 * 1024 && (has_sm86_ini || lower_name == "version.dll") && !has_sm86_runtime_dir {
-            has_monolithic_sm86_dll = true;
-            if has_sm86_ini {
-                continue;
-            }
-        }
+        let monolithic_candidate =
+            *size >= 15 * 1024 * 1024 && (has_sm86_ini || lower_name == "version.dll") && !has_sm86_runtime_dir;
         if (has_sm86_ini || has_sm86_runtime_dir) && has_reshade && has_specialk && has_optiscaler_proxy {
             continue;
         }
@@ -912,17 +917,21 @@ fn detect_loaders(
         }
         if contains_subslice(&bytes, MARK_SM86_ROLE) || contains_subslice(&bytes, MARK_SM86_INFO) {
             has_sm86_dll_marker = true;
+            sm86_proxies.push(lower_name.clone());
             if *size >= 5 * 1024 * 1024 || !has_sm86_runtime_dir {
                 has_monolithic_sm86_dll = !has_sm86_runtime_dir;
             }
             continue;
         }
-        if contains_subslice(&bytes, MARK_RESHADE) {
-            has_reshade = true;
+        let reshade = contains_subslice(&bytes, MARK_RESHADE);
+        let specialk = contains_subslice(&bytes, MARK_SPECIALK_1) || contains_subslice(&bytes, MARK_SPECIALK_2);
+        if monolithic_candidate && !reshade && !specialk {
+            has_monolithic_sm86_dll = true;
+            sm86_proxies.push(lower_name.clone());
+            continue;
         }
-        if contains_subslice(&bytes, MARK_SPECIALK_1) || contains_subslice(&bytes, MARK_SPECIALK_2) {
-            has_specialk = true;
-        }
+        has_reshade |= reshade;
+        has_specialk |= specialk;
     }
 
     let mut loaders = Vec::new();
@@ -965,7 +974,23 @@ fn detect_loaders(
 
     loaders.sort();
     loaders.dedup();
-    (loaders, has_optiscaler_proxy)
+    if loaders.iter().any(|loader| loader.starts_with("dlssg_for_sm86")) {
+        if candidate_dlls.iter().any(|(name, _, _)| name == "version.dll") {
+            sm86_proxies.push("version.dll".into());
+        }
+        if sm86_proxies.is_empty() {
+            sm86_proxies.extend(
+                candidate_dlls
+                    .iter()
+                    .map(|(name, _, _)| name)
+                    .filter(|name| PROXY_DLLS.contains(&name.as_str()))
+                    .cloned(),
+            );
+        }
+        sm86_proxies.sort();
+        sm86_proxies.dedup();
+    }
+    (loaders, has_optiscaler_proxy, sm86_proxies)
 }
 
 fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {

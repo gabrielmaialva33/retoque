@@ -16,7 +16,7 @@
   <a href="README.md">English</a> · <b>Português (Brasil)</b> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-*Esta é uma tradução do [README em inglês](README.md) (2026-12-19). Se as duas versões divergirem, vale a versão em inglês.*
+*Esta é uma tradução do [README em inglês](README.md) (2026-12-20). Se as duas versões divergirem, vale a versão em inglês.*
 
 **Gratuito e de código aberto** · 📖 **[Wiki](https://github.com/gabrielmaialva33/retoque/wiki/Home-pt-BR)** ·
 ⬇️ **[Download](https://github.com/gabrielmaialva33/retoque/releases/latest)** ·
@@ -176,18 +176,13 @@ As rotas por API, as etapas dentro do passe e os jogos medidos estão em
 <img src="docs/images/retoque-app-game.png" width="88%" alt="A página de Cyberpunk 2077 no aplicativo Retoque: 'Retoque atualizado' com as ações Otimizar…, Jogar e Mais ações; blocos para a RTX 4090, o Retoque (atualizado), a Renderização neural (ligada, modelo 310.9.16.0), a geração de quadros (DLSS-G, a do próprio jogo) e o DLSS (SR, RR, FG); a aba Visão geral com a opção de inicialização da Steam para colar.">
 </div>
 
-A página de um jogo mostra o que ele tem (placa de vídeo, Retoque, Neural Rendering, geração de quadros, os arquivos
-DLSS dele) acima de cinco abas. **Visão geral** inclui instruções de inicialização e o ReShade. **Ajustes** explica uma
-seleção de opções e permite desfazer a última alteração. **Componentes** cobre modelos NR, DLSS, sm86 e LSFG.
-**Antes e depois** compara pares de capturas; **Capturar agora** grava um arquivo de pedido temporário enquanto o jogo
-roda. **Logs** mostra a sessão atual e as anteriores. As imagens são do aplicativo real no Linux, em inglês.
+O aplicativo para Windows e Linux encontra jogos e gerencia instalação, instruções de inicialização, ajustes,
+componentes, capturas e logs. Toda mudança no jogo é revisada antes de ser aplicada. As imagens mostram o aplicativo
+no Linux, em inglês.
 
-O aplicativo de desktop é compilado a partir deste repositório e é distribuído para Windows e Linux desde
-`retoque-v0.3.0`. Para rodá-lo a partir de um checkout, use `cd tools/app && cargo run -p retoque-app`.
-
-A build do aplicativo, as regras que ele segue e o que os testes dele não provam estão em
-[`tools/app/README.md`](tools/app/README.md); um tour por todas as abas está em
-[O aplicativo de desktop](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app-pt-BR).
+Para rodá-lo a partir de um checkout, use `cd tools/app && cargo run -p retoque-app`. Veja o
+[tour do aplicativo](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app-pt-BR) e
+[`tools/app/README.md`](tools/app/README.md) para a compilação, as regras de segurança e os limites dos testes.
 
 ## Requisitos
 
@@ -200,9 +195,14 @@ A build do aplicativo, as regras que ele segue e o que os testes dele não prova
   ajustes. O aplicativo guarda o arquivo na pasta de dados dele e define `[DlssNr] ModelFile` para a próxima
   inicialização. Com `ModelFile=auto`, você pode, em vez disso, colocar `nvngx_dlssnr.dll` ao lado do executável do
   jogo ou do proxy. A verificação de compatibilidade não prova que o jogo carregou o modelo.
+- **RT/RR com sm86 (opcional):** instale o **0.4.3-bugfix2** em `version.dll` ou `winmm.dll` e o Retoque em `dxgi.dll`.
+  Defina `[DlssNr] ApplyAfterRR=true` para o NR depois da reconstrução de raios; o NR pode continuar com FG 2x–4x
+  do sm86. `[DLSSD] Sm86Passthrough=false` restaura o caminho antigo. O único teste em campo citado é RTX 3060,
+  driver 621.14, Mortal Shell II, 2026-12-20: nenhuma falha de driver, NR em 1 de 4 presents com FG 4x — não é
+  evidência para outros jogos ou GPUs.
 - Um jogo de Windows de 64 bits, no Windows ou no Linux com Proton, e um driver NVIDIA recente. As execuções no Linux
   estão documentadas nos drivers 615.78 e 620.73.04; nenhuma versão mínima de driver foi estabelecida.
-- O aplicativo para Linux v0.3.6 exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
+- O aplicativo precompilado para Linux exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
   [compile o aplicativo a partir do código-fonte](tools/app/README.md#build-and-run).
 
 ## Documentação

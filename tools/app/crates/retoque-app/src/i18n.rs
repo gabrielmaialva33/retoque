@@ -1396,6 +1396,11 @@ const TEXT: &[(&str, &str, &str)] = &[
     ("st.nr_off", "NR off", "NR desligado"),
     ("inst.proxy", "Loader file name", "Nome do arquivo de carregamento"),
     (
+        "inst.no_proxy",
+        "No collision-free loader name",
+        "Nenhum nome de carregamento sem conflito",
+    ),
+    (
         "inst.proxy_help",
         "Change only if the game does not start with the default.",
         "Mude só se o jogo não abrir com o padrão.",
@@ -2709,6 +2714,16 @@ const TEXT: &[(&str, &str, &str)] = &[
         "rec.rtx30_nr.why",
         "Full detail in the center of the screen at the same cost (peripheral compression), and a stronger effect (1.5). Measured on an RTX 3060; you can change both in Settings.",
         "Detalhe total no centro da tela pelo mesmo custo (compressão periférica) e efeito mais forte (1,5). Medido numa RTX 3060; dá para mudar os dois em Ajustes.",
+    ),
+    (
+        "rec.sm86_rr.title",
+        "Neural Rendering after Ray Reconstruction",
+        "Renderização neural depois da reconstrução de raios",
+    ),
+    (
+        "rec.sm86_rr.why",
+        "This game has DLSS Ray Reconstruction files and sm86. Set ApplyAfterRR=true to let NR process the denoised image. An explicit setting is left unchanged; these files alone do not prove Ray Reconstruction was active.",
+        "Este jogo tem arquivos de reconstrução de raios do DLSS e sm86. Defina ApplyAfterRR=true para o NR processar a imagem sem ruído. Um ajuste explícito é preservado; esses arquivos sozinhos não provam que a reconstrução de raios estava ativa.",
     ),
     ("rec.lsfg.title", "Lossless Scaling x2", "Lossless Scaling x2"),
     (

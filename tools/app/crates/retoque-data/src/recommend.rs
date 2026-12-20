@@ -58,12 +58,14 @@ pub struct GameFacts {
     pub last_session_api: Option<String>,
     pub has_dlss: bool,
     pub has_dlssg: bool,
+    pub has_dlssd: bool,
     pub installed: bool,
     /// A recognized OptiScaler proxy exists, but core found no valid receipt.
     pub untracked: bool,
     pub proxy: Option<String>,
     pub sm86_installed: bool,
     pub sm86_legacy: bool,
+    pub sm86_proxy: Option<String>,
     pub lsfg_enabled: Option<bool>,
     /// The current values of the keys the RTX 30 profile sets (section, key, value), from the INI the caller
     /// already read. A key that is absent or "auto" is not listed.
@@ -93,11 +95,13 @@ pub fn facts_for(
     GameFacts {
         has_dlss: has("nvngx_dlss.dll"),
         has_dlssg: has("nvngx_dlssg.dll"),
+        has_dlssd: has("nvngx_dlssd.dll"),
         installed,
         untracked: installed && status.is_some_and(|s| s.receipt.is_none()),
         proxy,
         sm86_installed: !components.is_empty() || loader("dlssg_for_sm86") || sm86_legacy,
         sm86_legacy,
+        sm86_proxy: target.sm86_proxies.first().cloned(),
         lsfg_enabled: None,
         runtime: match game.runtime {
             retoque_discovery::Runtime::Windows => Runtime::Windows,
@@ -108,6 +112,37 @@ pub fn facts_for(
         last_session_api: None,
         profile_values: Vec::new(),
     }
+}
+
+/// Retoque proxy names that do not collide with detected sm86 loaders. If the loader was detected
+/// without a readable proxy marker, conservatively exclude every proxy name found in the folder.
+pub fn proxy_choices(target: &retoque_discovery::TargetDir, sm86_installed: bool) -> Vec<&'static str> {
+    retoque_core::PROXY_NAMES
+        .into_iter()
+        .filter(|name| {
+            !sm86_installed
+                || (!target.sm86_proxies.iter().any(|proxy| proxy.eq_ignore_ascii_case(name))
+                    && (!target.sm86_proxies.is_empty()
+                        || !target
+                            .proxies_present
+                            .iter()
+                            .any(|proxy| proxy.eq_ignore_ascii_case(name))))
+        })
+        .collect()
+}
+
+/// Keep a valid requested name, or choose the first collision-free alternative.
+pub fn proxy_choice(
+    target: &retoque_discovery::TargetDir,
+    sm86_installed: bool,
+    requested: &str,
+) -> Option<&'static str> {
+    let choices = proxy_choices(target, sm86_installed);
+    choices
+        .iter()
+        .copied()
+        .find(|name| name.eq_ignore_ascii_case(requested))
+        .or_else(|| choices.first().copied())
 }
 
 /// Use the caller's cached/read INI; never read it on the GUI thread as part of fact construction.
@@ -124,6 +159,7 @@ pub fn facts_for_with_ini(
             .iter()
             .chain(RTX30_NR.iter())
             .chain(RTX30_SM86_NR.iter())
+            .chain(SM86_RR.iter())
             .chain(ADA_MFG.iter())
             .filter_map(|(section, key, _)| {
                 ini.get(section, key)
@@ -201,6 +237,9 @@ pub const RTX30_NR: [(&str, &str, &str); 2] = [
 ];
 const RTX30_SM86_NR: [(&str, &str, &str); 1] = [("DlssNr", "WorkingScale", "0.5")];
 const RTX30_NR_KEEP: [(&str, &str); 1] = [("DlssNr", "WorkingScale")];
+/// RR is a separate opt-in placement. Propose it only when the user has not explicitly chosen a value.
+pub const SM86_RR: [(&str, &str, &str); 1] = [("DlssNr", "ApplyAfterRR", "true")];
+const SM86_RR_KEEP: [(&str, &str); 1] = [("DlssNr", "ApplyAfterRR")];
 /// Multi Frame Generation on RTX 40 (Ada): the game's own DLSS-G gives anything below Blackwell one generated frame;
 /// Retoque's unlock ([DLSSG] AdaMfgUnlock, retoque/framegen/dlssg/MfgUnlock.h) lets it offer 3x, 4x and 6x. Under
 /// Proton it needs the game's own nvngx_dlssg.dll instead of the driver's Wine copy, which Retoque does by default
@@ -210,7 +249,7 @@ pub const ADA_MFG: [(&str, &str, &str); 1] = [("DLSSG", "AdaMfgUnlock", "true")]
 const ADA_MFG_KEEP: [(&str, &str); 1] = [("DLSSG", "AdaMfgUnlock")];
 const ADA_FIELD_EVIDENCE: &str = "The Witcher 3, RTX 4090, Proton, 2026-11-22";
 /// Recommendations that tune what is already there; they never choose a frame-generation provider.
-pub const PROFILE_IDS: [&str; 3] = ["rtx30_nr", "sm86_mfg", "ada_mfg"];
+pub const PROFILE_IDS: [&str; 4] = ["rtx30_nr", "sm86_mfg", "ada_mfg", "sm86_rr"];
 const FIELD_EVIDENCE: &str = "Dying Light: The Beast, RTX 3060, Windows, 2026-11-10";
 
 /// The profile edits whose value differs from the game's (numbers compare as numbers: the menu saves 1.500000). A key in
@@ -224,6 +263,7 @@ fn missing(edits: &[(&str, &str, &str)], game: &GameFacts) -> Vec<(String, Strin
         SM86_MFG_KEEP
             .iter()
             .chain(RTX30_NR_KEEP.iter())
+            .chain(SM86_RR_KEEP.iter())
             .chain(ADA_MFG_KEEP.iter())
             .any(|(s, k)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))
     };
@@ -265,14 +305,29 @@ pub fn recommend(gpu: Option<&Gpu>, game: &GameFacts) -> Vec<Recommendation> {
             caveat_key: None,
         }];
     }
+    let mut out = Vec::new();
+    if game.sm86_installed && game.has_dlssd {
+        let edits = missing(&SM86_RR, game);
+        if !edits.is_empty() {
+            out.push(Recommendation {
+                id: "sm86_rr",
+                title_key: "rec.sm86_rr.title",
+                why_key: "rec.sm86_rr.why",
+                actions: ini_actions(edits),
+                needs: None,
+                evidence: evidence(gpu, game),
+                caveat_key: None,
+                confidence: Confidence::StaticMatchUntested,
+            });
+        }
+    }
     let Some(gpu) = gpu else {
-        return vec![];
+        return out;
     };
     if gpu.vendor != Vendor::Nvidia {
-        return vec![];
+        return out;
     }
     let older = matches!(gpu.arch, Arch::Ampere | Arch::Turing);
-    let mut out = Vec::new();
     if older
         && game.has_dlssg
         && (!game.sm86_installed || game.sm86_legacy)
@@ -485,6 +540,7 @@ mod tests {
             dlss: vec![],
             has_receipt: false,
             proxies_present: vec![],
+            sm86_proxies: vec![],
             loaders: vec![],
         };
         let game = Game {
@@ -587,7 +643,7 @@ mod tests {
         target.has_receipt = true;
         status.receipt = Some(receipt());
         let facts = facts_for(&game, &target, Some(&status), &[]);
-        assert!(facts.has_dlss && facts.has_dlssg);
+        assert!(facts.has_dlss && facts.has_dlssg && !facts.has_dlssd);
         assert!(
             !facts.installed,
             "a stale receipt or foreign proxy is not an installed Retoque"
@@ -607,9 +663,76 @@ mod tests {
         game.dlss_anywhere.clear();
         let facts = facts_for(&game, &target, Some(&status), &[]);
         assert!(
-            !facts.has_dlss && !facts.has_dlssg,
-            "interposer alone proves neither feature"
+            !facts.has_dlss && !facts.has_dlssg && facts.has_dlssd,
+            "interposer alone proves neither SR nor FG"
         );
+    }
+
+    #[test]
+    fn sm86_proxy_choices_never_include_a_loader_collision() {
+        let (_, mut target, _) = fixture();
+        assert_eq!(proxy_choices(&target, false).first(), Some(&"dxgi.dll"));
+        for (occupied, requested, expected) in [
+            ("version.dll", "version.dll", "dxgi.dll"),
+            ("winmm.dll", "winmm.dll", "dxgi.dll"),
+            ("dxgi.dll", "dxgi.dll", "winmm.dll"),
+        ] {
+            target.sm86_proxies = vec![occupied.into()];
+            assert_eq!(proxy_choice(&target, true, requested), Some(expected), "{occupied}");
+            assert!(!proxy_choices(&target, true).contains(&occupied));
+        }
+        target.sm86_proxies = vec!["version.dll".into(), "winmm.dll".into(), "dxgi.dll".into()];
+        assert_eq!(proxy_choice(&target, true, "dxgi.dll"), Some("dbghelp.dll"));
+        assert_eq!(proxy_choice(&target, true, "D3D12.DLL"), Some("d3d12.dll"));
+        target.sm86_proxies = retoque_core::PROXY_NAMES.map(str::to_owned).to_vec();
+        assert_eq!(proxy_choice(&target, true, "dxgi.dll"), None);
+        target.sm86_proxies.clear();
+        target.proxies_present = vec!["version.dll".into()];
+        assert!(!proxy_choices(&target, true).contains(&"version.dll"));
+    }
+
+    #[test]
+    fn sm86_with_dlssd_recommends_rr_only_without_an_explicit_choice() {
+        let (mut game, mut target, mut status) = fixture();
+        target.dlss = vec!["nvngx_dlssd.dll".into()];
+        target.loaders = vec!["dlssg_for_sm86".into()];
+        target.sm86_proxies = vec!["winmm.dll".into()];
+        status.optiscaler_proxies = vec!["dxgi.dll".into()];
+        status.receipt = Some(receipt());
+        for text in ["", "[DlssNr]\nApplyAfterRR=auto\n"] {
+            let ini = retoque_core::ini::Ini::parse(text.as_bytes());
+            let facts = facts_for_with_ini(&game, &target, Some(&status), &[], Some(&ini));
+            assert!(facts.has_dlssd);
+            assert_eq!(facts.sm86_proxy.as_deref(), Some("winmm.dll"));
+            let recs = recommend(None, &facts);
+            let rr = recs.iter().find(|rec| rec.id == "sm86_rr").expect("RR recommendation");
+            assert_eq!(rr.confidence, Confidence::StaticMatchUntested);
+            assert_eq!(
+                rr.actions,
+                [Action::SetIni {
+                    section: "DlssNr".into(),
+                    key: "ApplyAfterRR".into(),
+                    value: "true".into(),
+                }]
+            );
+            assert!(
+                rr.evidence
+                    .iter()
+                    .any(|fact| fact.key == "evidence.dlssd" && fact.value == "true")
+            );
+        }
+        for value in ["true", "false"] {
+            let ini = retoque_core::ini::Ini::parse(format!("[DlssNr]\nApplyAfterRR={value}\n").as_bytes());
+            let facts = facts_for_with_ini(&game, &target, Some(&status), &[], Some(&ini));
+            assert!(
+                recommend(None, &facts).iter().all(|rec| rec.id != "sm86_rr"),
+                "explicit {value}"
+            );
+        }
+        game.dlss_anywhere.clear();
+        target.dlss.clear();
+        let facts = facts_for(&game, &target, Some(&status), &[]);
+        assert!(recommend(None, &facts).is_empty());
     }
 
     #[test]
@@ -1069,6 +1192,7 @@ fn evidence(gpu: Option<&Gpu>, game: &GameFacts) -> Vec<FactEvidence> {
         FactEvidence::new("evidence.runtime", format!("{:?}", game.runtime)),
         FactEvidence::new("evidence.dlss", game.has_dlss.to_string()),
         FactEvidence::new("evidence.dlssg", game.has_dlssg.to_string()),
+        FactEvidence::new("evidence.dlssd", game.has_dlssd.to_string()),
         FactEvidence::new("evidence.sm86", game.sm86_installed.to_string()),
         FactEvidence::new("evidence.sm86_legacy", game.sm86_legacy.to_string()),
         FactEvidence::new("evidence.lsfg", format!("{:?}", game.lsfg_enabled)),

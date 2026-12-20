@@ -7,7 +7,7 @@
 - 在应用中打开 **Components → Your models**（组件 → 你的模型）：导入文件，选择 **Use in this game…**（在此游戏中使用）并确认设置更改。应用会把文件保存在它的数据目录中，并为下次启动设置 `[DlssNr] ModelFile`。使用 `ModelFile=auto` 时，也可以直接把 `nvngx_dlssnr.dll` 放在游戏可执行文件或代理 DLL 旁边。兼容性检查并不能证明游戏已加载该模型。
 - **`nvngx.dll_dlssnr.dll`**，即转发器，由本项目构建。
 - 在 Windows 上，或在 Linux 上通过 Proton 运行的 64 位 Windows 游戏，以及较新的 NVIDIA 驱动。Linux 上的运行记录基于 615.78 和 620.73.04；尚未确定最低驱动版本。
-- v0.3.6 的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run)。
+- 预编译的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run)。
 
 安装前请备份游戏目录，并保留被替换的原始 DLL。
 
@@ -20,6 +20,16 @@
 3. 如果还需要模型，请参阅[系统要求](#系统要求)。使用 Proton 时，请按 **Overview**（概览）页上的启动器说明操作。启动游戏：使用发布版 INI 时按 **Home**；如果保留了原有的 INI，则按你原来的菜单键。
 
 应用和脚本安装器会把改动记录在 `.retoque/receipt.txt`，并把备份保存在 `.retoque/backup/`；卸载时会保留之后的修改。参见[桌面应用](The-desktop-app-zh-CN)。
+
+## 配合 sm86 使用 RT 和光线重建
+
+适用于带 DLSS-G 或光线重建的 RTX 20/30：
+
+1. 安装 **dlssg_for_sm86 0.4.3-bugfix2**，让它使用自己的 `version.dll` 或 `winmm.dll`，Retoque 则使用 `dxgi.dll`。应用不会允许两者选择同一个代理名。
+2. 设置 `[DlssNr] ApplyAfterRR=true`，让 NR 处理 RR 输出的去噪画面；未开启时，NR 不会处理该画面。原生 RR 直通使 RT/RR 能与 sm86 一起工作；sm86 以 2x–4x 生成帧时，NR 仍会继续运行。
+3. 要恢复旧的 wrapper 路径，设置 `[DLSSD] Sm86Passthrough=false`。
+
+以下是现场证据，并非通用兼容性承诺：**RTX 3060、621.14 驱动、Mortal Shell II、2026-12-20**。无驱动故障；4x 帧生成下，**每 4 个 Present 有 1 个运行 NR**。其他游戏和 GPU 仍需单独验证。
 
 ## 使用脚本安装器
 
@@ -56,15 +66,6 @@
 </details>
 
 > [!CAUTION]
-> 每个游戏目录只保留**一个**代理名；参见[已知问题](Known-issues-zh-CN)。
+> 每个游戏目录只保留**一个 OptiScaler 代理**。如果同时使用 sm86，它必须使用另一个代理名；参见[已知问题](Known-issues-zh-CN)。
 
-## 快速参考
-
-从[发布页](https://github.com/gabrielmaialva33/retoque/releases)下载带版本号的 **Retoque zip**，并把整个压缩包解压到单独的文件夹。关闭游戏。
-
-1. **Windows：** 运行 `install-windows.cmd`。**Linux / Proton：** 在解压出的文件夹中打开终端，运行 `bash install-linux.sh`（解压 zip 可能会丢失可执行权限）。
-2. 提供游戏可执行文件所在的文件夹，选择一个代理（默认为 `dxgi.dll`），并对 **Turn Neural Rendering on?**（是否开启 Neural Rendering？）回答 **yes**。安装器会保留你的设置，并记录卸载方式。
-3. 把你自己的 **`nvngx_dlssnr.dll`** 放在游戏可执行文件旁边。它不包含在内。使用 **310.9.16** 时，**Preset 2** 对应 10 月版权重；RTX 20/30/40 需要兼容的模型版本。选择版本前，请先阅读[模型兼容性与预设说明](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/docs/dlssnr/design/model-310-9-16.md)。
-4. 使用 Proton 时，把 Steam 启动选项设为 `WINEDLLOVERRIDES="dxgi=n,b" %command%`（如果选了其他代理，请替换 `dxgi`）。Linux 安装器会在可用时复制驱动的 Wine `_nvngx.dll`。
-
-使用发布版的 ini 时，**Home** 打开菜单。保留下来的 ini 会沿用你现有的菜单键（仓库中的后备值是 Insert）。**只有设置了 `[DlssNr] ToggleKey=0x76`，F7 才会开关 NR**；默认没有绑定任何开关键。如果某个 mod 已经占用了该代理名，安装器会在写入任何内容之前说明冲突。
+使用发布版的 ini 时，**Home** 打开菜单。保留下来的 ini 会沿用你现有的菜单键（仓库中的后备值是 Insert）。**只有设置了 `[DlssNr] ToggleKey=0x76`，F7 才会开关 NR**；默认没有绑定任何开关键。

@@ -17,7 +17,7 @@
 - **`nvngx.dll_dlssnr.dll`**, o encaminhador (forwarder), feito por este projeto.
 - Um jogo de Windows de 64 bits, no Windows ou no Linux com Proton, e um driver NVIDIA recente. As execuções no Linux
   estão documentadas nos drivers 615.78 e 620.73.04; nenhuma versão mínima de driver foi estabelecida.
-- O aplicativo para Linux v0.3.6 exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
+- O aplicativo precompilado para Linux exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
   [compile o aplicativo a partir do código-fonte](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run).
 
 Faça backup da pasta do jogo antes de instalar e guarde as DLLs originais que você substituir.
@@ -37,6 +37,20 @@ Baixe o aplicativo da [versão mais recente](https://github.com/gabrielmaialva33
 
 O aplicativo e os instaladores por script registram as mudanças em `.retoque/receipt.txt` e guardam backups em
 `.retoque/backup/`; a desinstalação preserva edições feitas depois. Veja [O aplicativo de desktop](The-desktop-app-pt-BR).
+
+## RT e reconstrução de raios com sm86
+
+Para RTX 20/30 com DLSS-G ou reconstrução de raios:
+
+1. Instale o **dlssg_for_sm86 0.4.3-bugfix2** com o `version.dll` ou `winmm.dll` dele, e o Retoque em `dxgi.dll`.
+   O aplicativo não deixa você escolher o mesmo proxy para os dois.
+2. Defina `[DlssNr] ApplyAfterRR=true` para o NR processar a imagem sem ruído da reconstrução; sem isso, o NR a deixa
+   intacta. O passthrough nativo de RR permite RT/RR com sm86, e o NR continua enquanto o sm86 gera quadros em 2x–4x.
+3. Para restaurar o caminho antigo pelo wrapper, defina `[DLSSD] Sm86Passthrough=false`.
+
+Evidência de campo, não uma promessa geral de compatibilidade: **RTX 3060, driver 621.14, Mortal Shell II,
+2026-12-20**. Nenhuma falha de driver; o NR rodou em **1 de 4 presents com FG 4x**. Outros jogos e GPUs ainda
+precisam de validação própria.
 
 ## Com os instaladores por script
 
@@ -91,26 +105,8 @@ Ou à mão:
 </details>
 
 > [!CAUTION]
-> Mantenha **um** nome de proxy por pasta de jogo; veja [Problemas conhecidos](Known-issues-pt-BR).
-
-## Referência rápida
-
-Baixe um **zip do Retoque** com versão em [Releases](https://github.com/gabrielmaialva33/retoque/releases)
-e extraia o arquivo inteiro numa pasta separada. Feche o jogo.
-
-1. **Windows:** execute `install-windows.cmd`. **Linux / Proton:** abra um terminal na pasta extraída e
-   execute `bash install-linux.sh` (a extração do zip pode perder as permissões de execução).
-2. Informe a pasta que contém o executável do jogo, escolha um proxy (`dxgi.dll` por padrão) e responda
-   **yes** a **Turn Neural Rendering on?** O instalador preserva os seus ajustes e registra como desinstalar.
-3. Coloque o seu próprio **`nvngx_dlssnr.dll`** ao lado do executável do jogo. Ele não vem incluído. Com o
-   **310.9.16**, o **Preset 2** seleciona os pesos de outubro; RTX 20/30/40 precisam da build compatível do modelo.
-   Veja as
-   [notas sobre compatibilidade do modelo e presets](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/docs/dlssnr/design/model-310-9-16.md) antes de escolher uma build.
-4. No Proton, defina as opções de inicialização da Steam como `WINEDLLOVERRIDES="dxgi=n,b" %command%` (troque `dxgi`
-   se você escolheu outro proxy). O instalador do Linux copia o `_nvngx.dll` do Wine que vem com o driver quando ele
-   está disponível.
+> Mantenha **um proxy do OptiScaler** por pasta de jogo. Se houver sm86, ele precisa usar outro nome de proxy; veja [Problemas conhecidos](Known-issues-pt-BR).
 
 **Home** abre o menu com o ini da versão. Um ini preservado mantém a sua tecla de menu de antes (o padrão do
 repositório é Insert). **O F7 só liga e desliga o NR se você definir `[DlssNr] ToggleKey=0x76`**; nenhuma tecla de
-alternância vem definida por padrão. Se um mod já ocupa o nome de proxy, o instalador explica o conflito antes de
-gravar qualquer coisa.
+alternância vem definida por padrão.

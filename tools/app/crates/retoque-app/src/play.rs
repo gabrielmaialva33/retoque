@@ -1,5 +1,4 @@
-//! Launcher requests, favorites and read-only shortcuts. Inspired by the Hub comparison in the task brief;
-//! independently implemented from launcher documentation/source, with no NeuRotic code or data.
+//! Launcher requests, favorites and read-only shortcuts.
 use crate::app::*;
 
 /// Pure: only registered entries with a verified protocol and usable identifier get Play.

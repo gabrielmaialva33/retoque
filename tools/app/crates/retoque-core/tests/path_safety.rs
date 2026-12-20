@@ -207,7 +207,6 @@ fn replacing_resolved_root_between_settings_steps_stops_writes() {
     assert!(!parked.join(STATE_DIR).exists());
 }
 
-// Test adapter keeps existing refusal/staleness probes at the same boundary after typestate migration.
 fn apply(
     plan: &retoque_core::Plan,
     progress: &mut dyn FnMut(retoque_core::StepDone),

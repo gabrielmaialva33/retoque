@@ -55,7 +55,7 @@ struct FeatureIdentity
     Handle device = 0, handle = 0;
     Feature kind = Feature::Unknown;
     uint64_t incarnation = 0, deviceIncarnation = 0;
-    Handle source = 0; // The game's NGX handle pointer, retained as identity only, never dereferenced.
+    Handle source = 0; // The game's NGX handle pointer: the feature map's key, never dereferenced.
     bool operator==(const FeatureIdentity&) const = default;
 };
 struct DescriptorBinding
@@ -177,23 +177,28 @@ class Observations
         std::lock_guard lock(_mutex);
         EraseDevice(device);
     }
-    void FeatureCreated(Handle device, Handle handle, Feature kind, Handle source = 0)
+    // The feature map is keyed by the game's handle pointer, not the numeric Id: NGX hands the same Id to
+    // different features (native DLSSD and DLSS-G both return Id 1), and a same-Id creation must not
+    // displace another live feature. A creation without its pointer cannot be verified and is not recorded.
+    void FeatureCreated(Handle device, Handle handle, Feature kind, Handle source)
     {
         std::lock_guard lock(_mutex);
-        _features.erase({ device, handle });
+        if (!source)
+            return;
+        _features.erase({ device, source });
         auto d = _devices.find({ device, device });
         if (handle && d != _devices.end() && d->second && _features.size() < kLimit)
-            _features[{ device, handle }] = { device, handle, kind, Next(), d->second, source };
+            _features[{ device, source }] = { device, handle, kind, Next(), d->second, source };
     }
-    void ForgetFeature(Handle device, Handle handle)
+    void ForgetFeature(Handle device, Handle source)
     {
         std::lock_guard lock(_mutex);
-        _features.erase({ device, handle });
+        _features.erase({ device, source });
     }
-    std::optional<FeatureIdentity> FindFeature(Handle device, Handle handle) const
+    std::optional<FeatureIdentity> FindFeature(Handle device, Handle source) const
     {
         std::lock_guard lock(_mutex);
-        auto it = _features.find({ device, handle });
+        auto it = _features.find({ device, source });
         if (it == _features.end() || !it->second.incarnation)
             return {};
         return it->second;
@@ -203,11 +208,13 @@ class Observations
         if (!source)
             return;
         std::lock_guard lock(_mutex);
-        std::erase_if(_features, [=](const auto& p) { return p.second.source == source && p.first.handle == handle; });
+        // The recorded numeric Id must agree too: a release after the same pointer was re-created
+        // for another feature cannot erase the successor's record.
+        std::erase_if(_features, [=](const auto& p) { return p.second.source == source && p.second.handle == handle; });
     }
     bool Current(const FeatureIdentity& identity) const
     {
-        auto current = FindFeature(identity.device, identity.handle);
+        auto current = FindFeature(identity.device, identity.source);
         return current && *current == identity;
     }
     void Image(Handle image, ImageFact fact)

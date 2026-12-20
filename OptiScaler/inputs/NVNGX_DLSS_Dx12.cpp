@@ -29,13 +29,42 @@
 #include <hooks/D3D12_Hooks.h>
 
 #include <dxgi1_4.h>
-#include <shared_mutex>
+#include <mutex>
+#include <unordered_map>
 #include "detours/detours.h"
 #include <ankerl/unordered_dense.h>
 #include <misc/IdentifyGpu.h>
 
 static ankerl::unordered_dense::map<unsigned int, ContextData<IFeature_Dx12>> Dx12Contexts;
-static std::unordered_map<unsigned int, NVSDK_NGX_Feature> HandleToFeature;
+
+// Native DLSSD and DLSS-G can both issue Id 1 at the same time. NGX passes the actual handle back on
+// evaluate/release. Keep the tag by that identity and never hold the lock across a provider call.
+struct Dx12FeatureTag
+{
+    NVSDK_NGX_Feature feature = NVSDK_NGX_Feature_Reserved_Unknown;
+    uint64_t geometryKey = 0;
+};
+static std::unordered_map<const NVSDK_NGX_Handle*, Dx12FeatureTag> HandleToFeature;
+static std::mutex featureTagsMutex;
+
+static void RememberFeature(const NVSDK_NGX_Handle* handle, NVSDK_NGX_Feature feature, uint64_t geometryKey = 0)
+{
+    std::lock_guard lock(featureTagsMutex);
+    HandleToFeature[handle] = { feature, geometryKey };
+}
+
+static Dx12FeatureTag LookupFeature(const NVSDK_NGX_Handle* handle, bool remove = false)
+{
+    std::lock_guard lock(featureTagsMutex);
+    const auto it = HandleToFeature.find(handle);
+    if (it == HandleToFeature.end())
+        return {};
+
+    const auto tag = it->second;
+    if (remove)
+        HandleToFeature.erase(it);
+    return tag;
+}
 
 static ID3D12Device* D3D12Device = nullptr;
 
@@ -820,10 +849,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
         if (gameFg && (res != NVSDK_NGX_Result_Success || !*OutHandle))
             MfgUnlock::RefuseBelowAda("CreateFeature(11)", static_cast<uint32_t>(res));
 
-        if (*OutHandle)
+        if (res == NVSDK_NGX_Result_Success && *OutHandle)
         {
             LOG_INFO("Created modded DLSSG feature with HandleId: {}", (*OutHandle)->Id);
-            HandleToFeature[(*OutHandle)->Id] = InFeatureID;
+            RememberFeature(*OutHandle, InFeatureID);
         }
 
         return res;
@@ -842,10 +871,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
             if (gameFg && (res != NVSDK_NGX_Result_Success || !*OutHandle))
                 MfgUnlock::RefuseBelowAda("CreateFeature(11)", static_cast<uint32_t>(res));
 
-            if (*OutHandle)
+            if (res == NVSDK_NGX_Result_Success && *OutHandle)
             {
                 LOG_INFO("Native CreateFeature success, HandleId: {}", (*OutHandle)->Id);
-                HandleToFeature[(*OutHandle)->Id] = InFeatureID;
+                RememberFeature(*OutHandle, InFeatureID);
             }
             else
             {
@@ -869,9 +898,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
 
     if (tryResult == NVSDK_NGX_Result_Success)
     {
-        HandleToFeature[(*OutHandle)->Id] = InFeatureID;
-        DlssNr::RenderGeometry::Remember(
-            DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, (*OutHandle)->Id), creation);
+        const auto id = (*OutHandle)->Id;
+        const auto geometryKey = DlssNr::RenderGeometry::Remember(
+            DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, id), creation, id < DLSS_MOD_ID_OFFSET);
+        RememberFeature(*OutHandle, InFeatureID, geometryKey);
     }
 
     return tryResult;
@@ -889,7 +919,21 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
     DlssNr::ExposureScan::ReleaseTrackedResources();
 
     auto handleId = InHandle->Id;
-    DlssNr::RenderGeometry::Forget(DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, handleId));
+    // Detach before the provider frees the handle. Only an upscaler owns geometry, never a same-ID FG feature.
+    const auto [feature, geometryKey] = LookupFeature(InHandle, true);
+    const auto finishRelease = [&](NVSDK_NGX_Result result)
+    {
+        if (result != NVSDK_NGX_Result_Success)
+        {
+            if (feature != NVSDK_NGX_Feature_Reserved_Unknown)
+                RememberFeature(InHandle, feature, geometryKey);
+        }
+        else if (geometryKey != 0)
+        {
+            DlssNr::RenderGeometry::Forget(geometryKey);
+        }
+        return result;
+    };
 
     bool skipFgCleanup = State::Instance().thumbnailSaveActive;
     if (!skipFgCleanup)
@@ -940,31 +984,24 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
             // Clean up real DLSS feature
             auto result = NVNGXProxy::D3D12_ReleaseFeature()(InHandle);
 
-            if (result == NVSDK_NGX_Result_Success)
-            {
-                auto it = HandleToFeature.find(handleId);
-                if (it != HandleToFeature.end() && it->second == NVSDK_NGX_Feature_RayReconstruction)
-                    HandleToFeature.erase(it);
-            }
-
             if (!shutdown)
                 LOG_INFO("D3D12_ReleaseFeature result for ({0}): {1:X}", handleId, (UINT) result);
 
-            return result;
+            return finishRelease(result);
         }
         else
         {
             if (!shutdown)
                 LOG_INFO("D3D12_ReleaseFeature not available for ({0})", handleId);
 
-            return NVSDK_NGX_Result_FAIL_FeatureNotFound;
+            return finishRelease(NVSDK_NGX_Result_FAIL_FeatureNotFound);
         }
     }
     // Clean up OptiScaler feature with framegen, the handle knows its provider
     else if (handleId >= NVNGX_PROVIDER_ID_OFFSET)
     {
         LOG_INFO("D3D12_ReleaseFeature modded DLSSG with HandleId: {0}", handleId);
-        return Nvngx_FG::D3D12_ReleaseFeature(InHandle);
+        return finishRelease(Nvngx_FG::D3D12_ReleaseFeature(InHandle));
     }
 
     // Remove feature from context map
@@ -991,7 +1028,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
             LOG_ERROR("can't release feature with id {0}!", handleId);
     }
 
-    return NVSDK_NGX_Result_Success;
+    return finishRelease(NVSDK_NGX_Result_Success);
 }
 
 /**
@@ -1281,14 +1318,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     const State& state = State::Instance();
     const Config& cfg = *Config::Instance();
 
-    auto feature = HandleToFeature[handleId];
-    DlssNr::RenderGeometry::Scope geometry(
-        cfg.DlssNrEnabled.value_or_default() &&
-            (feature == NVSDK_NGX_Feature_SuperSampling || feature == NVSDK_NGX_Feature_RayReconstruction),
-        DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, handleId), InParameters);
-    static size_t evalWithoutFG = 0;
-    bool fgCreated = std::any_of(HandleToFeature.begin(), HandleToFeature.end(),
-                                 [](const auto& pair) { return pair.second == NVSDK_NGX_Feature_FrameGeneration; });
+    const auto [feature, geometryKey] = LookupFeature(InFeatureHandle);
+    DlssNr::RenderGeometry::Scope geometry(cfg.DlssNrEnabled.value_or_default() && geometryKey != 0, geometryKey,
+                                           InParameters);
+    // Keep the six-evaluate timeout even when the last FG handle was released in the meantime.
+    static std::atomic<int> evalsUntilFgOff { 0 };
 
     static std::optional<float> lastDlssgCameraNear {};
     static std::optional<float> lastDlssgCameraFar {};
@@ -1298,7 +1332,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
         if (cfg.BelowAdaUnlockAtStart() && MfgUnlock::BelowAdaHeld())
             return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
 
-        evalWithoutFG = 0;
+        evalsUntilFgOff = 6;
 
         int frameCount = 0;
         InParameters->Get("DLSSG.MultiFrameCount", &frameCount);
@@ -1322,16 +1356,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
         if (InParameters->Get("DLSSG.CameraFar", &dlssgCameraFar) == NVSDK_NGX_Result_Success)
             lastDlssgCameraFar = dlssgCameraFar;
     }
-    else if (fgCreated)
+    else if (evalsUntilFgOff > 0 && --evalsUntilFgOff == 0)
     {
-        evalWithoutFG++;
-
-        if (evalWithoutFG == 6)
-        {
-            // Report FG as disabled
-            State::Instance().SetDlssgDetectedInterpolationCount(0);
-            ReflexHooks::setDlssgFrameCount(0);
-        }
+        State::Instance().SetDlssgDetectedInterpolationCount(0);
+        ReflexHooks::setDlssgFrameCount(0);
     }
 
     // Native DLSS passthrough

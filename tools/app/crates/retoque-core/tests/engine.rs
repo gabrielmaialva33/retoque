@@ -195,7 +195,6 @@ fn process_starting_after_plan_blocks_apply() {
     assert!(f.game.join("dxgi.dll").exists());
 }
 
-// Test adapter keeps existing refusal/staleness probes at the same boundary after typestate migration.
 fn apply(
     plan: &retoque_core::Plan,
     progress: &mut dyn FnMut(retoque_core::StepDone),

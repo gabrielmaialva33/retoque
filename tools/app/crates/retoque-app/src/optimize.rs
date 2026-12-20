@@ -265,6 +265,7 @@ mod tests {
                 dlss: vec!["nvngx_dlssg.dll".into()],
                 has_receipt: status.receipt.is_some(),
                 proxies_present: status.optiscaler_proxies.clone(),
+                sm86_proxies: vec![],
                 loaders: vec![],
             }],
             registered: true,
@@ -408,6 +409,29 @@ mod tests {
         );
     }
     #[test]
+    fn sm86_rr_recommendation_composes_into_the_same_review() {
+        let recs = recommend::recommend(
+            None,
+            &recommend::GameFacts {
+                installed: true,
+                sm86_installed: true,
+                has_dlssd: true,
+                ..Default::default()
+            },
+        );
+        let composed = compose(Selection {
+            recommendations: &recs,
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(composed.prerequisites.is_empty());
+        assert_eq!(
+            composed.request.edits,
+            [("DlssNr".into(), "ApplyAfterRR".into(), "true".into())]
+        );
+    }
+
+    #[test]
     fn combined_component_settings_and_model_do_not_write_until_confirmed() {
         let temp = tempfile::tempdir().unwrap();
         let c = component(temp.path());
@@ -506,7 +530,6 @@ mod tests {
         for lang in [Lang::En, Lang::Pt] {
             let mut app = crate::app_tests::shell_tests::app();
             app.lang = lang;
-            // An eligible card with nothing downloaded yet used to get the sm86 modal before choosing a game.
             app.tuning.gpus = Some(retoque_data::gpu::parse_nvidia_smi_csv("RTX 3060,8.6,1,12288"));
             app.tuning.catalog = Some(Ok(vec![]));
             let mut h = Harness::builder().with_size([1000., 800.]).build_ui_state(

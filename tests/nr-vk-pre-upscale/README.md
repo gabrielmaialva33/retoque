@@ -19,8 +19,9 @@ targets are reported, not qualified. A complete list of installed targets still 
 queue ownership, resource usage rights or correct replay of application bindings. The design note documents
 intentional observation gaps. The full host gate and runtime qualification belong to later work.
 
-`identity.cpp` covers cross-device numeric collisions, view/image reuse, scoped reset/free/destroy and exact NGX
-release. `recording.cpp` covers the canonical ticket, failed/repeated/missing/late Begin observations, mismatched
+`identity.cpp` covers cross-device numeric collisions, same-device same-Id features kept apart by their handle
+pointers (native DLSSD and DLSS-G both return Id 1), pointer reuse, view/image reuse, scoped reset/free/destroy
+and exact NGX release. `recording.cpp` covers the canonical ticket, failed/repeated/missing/late Begin observations, mismatched
 device/buffer/reuse and retirement. The adapter fake exercises real `VkRecording::Recordings()` with early,
 missing, late and duplicate lifecycle callbacks. These are host ordering contracts, not proof of live hook order.
 `source_contracts.py` hashes the preserved post-upscale body against HEAD and the reviewed baseline; a synthetic body
