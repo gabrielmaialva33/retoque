@@ -164,7 +164,8 @@ VkPre::Placement g_nativePlacement;
 struct VkState
 {
     bool failed = false;
-    std::atomic<const char*> reason { "" }; // read by the menu without the route lock
+    // The menu reads without the route lock. Publish only strings that live for the process.
+    std::atomic<const char*> reason { "" };
 
     // Whether the float slot was found for this owner's parameter block (the forwarder's slot is one, the blocks may
     // differ).

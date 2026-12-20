@@ -331,9 +331,6 @@ class ScopedPreUpscale
     bool _declined = false;
 };
 
-// Frame generation titles tag their UI layer through Streamline; a copy of it makes the HUD mask
-// exact at the finished frame. Called at tag time.
-
 // The settings panel, drawn inside OptiScaler's menu.
 void RenderMenu(::Config* config, float menuResScale);
 // Read-only summary for the upstream Status page.
@@ -346,13 +343,8 @@ void RetryAfterFailure();
 // settling gates as they are (docs/dlssnr/design/dlss-enlargement.md). RetryAfterFailure does this as well.
 void RetryEnlargement();
 
-// Asks the model whether it will work on Direct3D 11 at all, once, and logs the answer.
-//
-// The bridge exists because of a claim nobody tested: "the model refuses on DX11, it answers
-// FeatureNotSupported". Nothing in this project has ever called the snippet's own D3D11 entry points
-// -- it exports ten of them, implemented in ngx_d3d11.cpp and sharing CreateFeatureCommon and
-// EvaluateFeatureCommon with the D3D12 path. Nothing is created and nothing changes; it resolves the
-// entry points and initialises on the game's own device, which is where a refusal would appear.
+// Opt-in, once per process. Check the game's adapter and the model's requirements before trying
+// D3D11 init on the live device. Never create or evaluate a feature as part of the probe.
 void ProbeD3D11(void* d3d11Device);
 
 // What scale this game's buffer is on, measured from the untouched copy of each frame.
