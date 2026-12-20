@@ -5,6 +5,7 @@
 
 #include <Logger.h>
 #include <State.h>
+#include <Util.h>
 #include <misc/IdentifyGpu.h>
 #include <nvapi/NvApiTypes.h>
 #include <proxies/KernelBase_Proxy.h>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -34,39 +36,36 @@ namespace OverlayTelemetry
 {
 namespace detail
 {
-inline GpuInformation ActiveGpuInfo(State& state)
-{
-    static void* lastD3D12 = nullptr;
-    static void* lastD3D11 = nullptr;
-    static GpuInformation cachedInfo {};
-    static bool hasCached = false;
+using GpuTarget = SensorTarget<GpuInformation>;
 
-    if (hasCached && state.currentD3D12Device == lastD3D12 && state.currentD3D11Device == lastD3D11)
+inline GpuTarget ActiveGpuInfo(State& state)
+{
+    static thread_local void* lastD3D12 = nullptr;
+    static thread_local void* lastD3D11 = nullptr;
+    static thread_local GpuTarget cachedInfo {};
+    static thread_local bool hasCached = false;
+
+    // State can retain D3D devices after an API switch. A Vulkan logical handle alone is not a LUID.
+    auto* d3d12 = state.api == API::Vulkan ? nullptr : state.currentD3D12Device;
+    auto* d3d11 = state.api == API::Vulkan ? nullptr : state.currentD3D11Device;
+    if (hasCached && d3d12 == lastD3D12 && d3d11 == lastD3D11)
         return cachedInfo;
 
-    lastD3D12 = state.currentD3D12Device;
-    lastD3D11 = state.currentD3D11Device;
+    lastD3D12 = d3d12;
+    lastD3D11 = d3d11;
 
     LUID luid {};
-    bool hasDeviceLuid = false;
-
-    if (state.currentD3D12Device != nullptr)
-    {
-        luid = state.currentD3D12Device->GetAdapterLuid();
-        hasDeviceLuid = true;
-    }
-    else if (state.currentD3D11Device != nullptr)
+    if (d3d12)
+        luid = d3d12->GetAdapterLuid();
+    else if (d3d11)
     {
         IDXGIDevice* dxgiDevice = nullptr;
         IDXGIAdapter* adapter = nullptr;
         DXGI_ADAPTER_DESC desc {};
 
-        if (state.currentD3D11Device->QueryInterface(IID_PPV_ARGS(&dxgiDevice)) == S_OK &&
-            dxgiDevice->GetAdapter(&adapter) == S_OK && adapter->GetDesc(&desc) == S_OK)
-        {
+        if (d3d11->QueryInterface(IID_PPV_ARGS(&dxgiDevice)) == S_OK && dxgiDevice->GetAdapter(&adapter) == S_OK &&
+            adapter->GetDesc(&desc) == S_OK)
             luid = desc.AdapterLuid;
-            hasDeviceLuid = true;
-        }
 
         if (adapter != nullptr)
             adapter->Release();
@@ -75,27 +74,12 @@ inline GpuInformation ActiveGpuInfo(State& state)
             dxgiDevice->Release();
     }
 
-    if (hasDeviceLuid)
-    {
-        for (const auto& gpu : IdentifyGpu::getAllGpus())
-        {
-            if (IsEqualLUID(gpu.luid, luid))
-            {
-                cachedInfo = gpu;
-                hasCached = true;
-                return cachedInfo;
-            }
-        }
-
-        GpuInformation info {};
-        info.luid = luid;
-        cachedInfo = info;
-        hasCached = true;
-        return cachedInfo;
-    }
-
-    cachedInfo = IdentifyGpu::getPrimaryGpu();
-    hasCached = true;
+    const auto gpus = IdentifyGpu::getAllGpus();
+    cachedInfo = SelectSensorTarget(gpus, d3d12 || d3d11, [luid](const GpuInformation& gpu)
+                                    { return !IsEqualLUID(luid, {}) && IsEqualLUID(gpu.luid, luid); });
+    hasCached = !gpus.empty();
+    if (hasCached && cachedInfo.gpu.vendorId == VendorId::Invalid)
+        LOG_INFO("FPS overlay: no unambiguous render adapter; GPU sensors hidden");
     return cachedInfo;
 }
 
@@ -194,10 +178,12 @@ inline State& Get()
 
 inline bool PollPmLog(uint32_t targetDeviceId, ADLPMLogDataOutput& outLog)
 {
+    if (!targetDeviceId)
+        return false;
     auto& s = Get();
     const uint64_t nowTick = GetTickCount64();
 
-    if (s.initialized && s.context != nullptr && nowTick - s.lastQueryTick < 250 && s.lastPmLog.size != 0)
+    if (s.matchedDeviceId == targetDeviceId && nowTick - s.lastQueryTick < 250 && s.lastPmLog.size != 0)
     {
         outLog = s.lastPmLog;
         return true;
@@ -233,6 +219,7 @@ inline bool PollPmLog(uint32_t targetDeviceId, ADLPMLogDataOutput& outLog)
     {
         s.adapterIndex = -1;
         s.matchedDeviceId = targetDeviceId;
+        s.lastPmLog = {};
 
         int numAdapters = 0;
         if (s.getNumAdapters != nullptr && s.getAdapterInfo != nullptr &&
@@ -243,36 +230,25 @@ inline bool PollPmLog(uint32_t targetDeviceId, ADLPMLogDataOutput& outLog)
                 ADL_OK)
             {
                 char devTag[16] {};
-                if (targetDeviceId != 0)
-                    std::snprintf(devTag, sizeof(devTag), "DEV_%04X", targetDeviceId & 0xFFFF);
+                std::snprintf(devTag, sizeof(devTag), "DEV_%04X", targetDeviceId & 0xFFFF);
 
-                int fallbackIndex = -1;
                 for (const auto& info : infos)
                 {
+                    if (!Parsers::Contains(info.strPNPString, devTag) && !Parsers::Contains(info.strUDID, devTag))
+                        continue;
                     ADLPMLogDataOutput testLog {};
                     testLog.size = sizeof(testLog);
-                    if (s.getPmLog(s.context, info.iAdapterIndex, &testLog) != ADL_OK)
-                        continue;
-
-                    if (fallbackIndex < 0)
-                        fallbackIndex = info.iAdapterIndex;
-
-                    if (devTag[0] != '\0' &&
-                        (strstr(info.strPNPString, devTag) != nullptr || strstr(info.strUDID, devTag) != nullptr))
+                    if (s.getPmLog(s.context, info.iAdapterIndex, &testLog) == ADL_OK)
                     {
                         s.adapterIndex = info.iAdapterIndex;
                         break;
                     }
                 }
-
-                if (s.adapterIndex < 0)
-                    s.adapterIndex = fallbackIndex;
             }
         }
-
-        if (s.adapterIndex < 0)
-            s.adapterIndex = 0;
     }
+    if (s.adapterIndex < 0)
+        return false;
 
     ADLPMLogDataOutput pmLog {};
     pmLog.size = sizeof(pmLog);
@@ -357,28 +333,29 @@ struct State
     bool isBlackwell = false;    // Blackwell removed the hot spot from the private sensor channel
 };
 
-inline void Query(const GpuInformation& gpuInfo, GpuMetrics& out)
+inline void Query(const GpuTarget& target, GpuMetrics& out)
 {
-    static State s;
+    const auto& gpuInfo = target.gpu;
+    static std::map<Util::Luid, State> devices;
+    auto& s = devices[{ gpuInfo.luid.LowPart, gpuInfo.luid.HighPart }];
 
     if (!s.initialized)
     {
         s.initialized = true;
 
-        // RTX 5050 (GB207) reports the edge temperature on the private hot spot channel.
-        if (gpuInfo.vendorId == VendorId::Nvidia && gpuInfo.deviceId == 0x2D83)
-        {
-            s.isBlackwell = true;
-            LOG_DEBUG("FPS overlay: RTX 5050 detected, skipping NVAPI hot spot");
-        }
+        // GB207 reports edge temperature on this channel even when NVAPI lacks an architecture ID.
+        s.isBlackwell =
+            gpuInfo.nvidiaArchInfo.architecture_id == NV_GPU_ARCHITECTURE_GB200 || gpuInfo.deviceId == 0x2D83;
 
         HMODULE nvml = KernelBaseProxy::GetModuleHandleW_()(L"nvml.dll");
         if (nvml == nullptr)
             nvml = NtdllProxy::LoadLibraryExW_Ldr(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 
-        if (nvml != nullptr)
+        if (nvml != nullptr && target.onlyVendor)
         {
             auto init = reinterpret_cast<PFN_nvmlInit_v2>(KernelBaseProxy::GetProcAddress_()(nvml, "nvmlInit_v2"));
+            auto getCount = reinterpret_cast<PFN_nvmlDeviceGetCount_v2>(
+                KernelBaseProxy::GetProcAddress_()(nvml, "nvmlDeviceGetCount_v2"));
             auto getHandle = reinterpret_cast<PFN_nvmlDeviceGetHandleByIndex_v2>(
                 KernelBaseProxy::GetProcAddress_()(nvml, "nvmlDeviceGetHandleByIndex_v2"));
             s.getTemp = reinterpret_cast<PFN_nvmlDeviceGetTemperature>(
@@ -388,8 +365,12 @@ inline void Query(const GpuInformation& gpuInfo, GpuMetrics& out)
             s.getUtilization = reinterpret_cast<PFN_nvmlDeviceGetUtilizationRates>(
                 KernelBaseProxy::GetProcAddress_()(nvml, "nvmlDeviceGetUtilizationRates"));
 
-            if (init != nullptr && getHandle != nullptr && init() == 0)
-                getHandle(0, &s.nvmlDevice);
+            // NVML indices do not identify DXGI adapters. Index zero is safe only for a single NVIDIA GPU.
+            unsigned int count = 0;
+            nvmlDevice_t handle = nullptr;
+            if (init && getCount && getHandle && init() == 0 && getCount(&count) == 0 && count == 1 &&
+                getHandle(0, &handle) == 0)
+                s.nvmlDevice = handle;
         }
 
         ScopedSkipDxgiLoadChecksThisThread skipDxgiLoadChecks {};
@@ -411,7 +392,7 @@ inline void Query(const GpuInformation& gpuInfo, GpuMetrics& out)
                     NV_LOGICAL_GPUS logicalGpus {};
                     logicalGpus.version = NV_LOGICAL_GPUS_VER;
                     if (getLogicalGpus != nullptr && getLogicalGpuInfo != nullptr &&
-                        getLogicalGpus(&logicalGpus) == NVAPI_OK)
+                        getLogicalGpus(&logicalGpus) == NVAPI_OK && logicalGpus.gpuHandleCount)
                     {
                         for (uint32_t i = 0; i < logicalGpus.gpuHandleCount; i++)
                         {
@@ -420,20 +401,19 @@ inline void Query(const GpuInformation& gpuInfo, GpuMetrics& out)
                             data.version = NV_LOGICAL_GPU_DATA_VER;
                             data.pOSAdapterId = &luid;
                             if (getLogicalGpuInfo(logicalGpus.gpuHandleData[i].hLogicalGpu, &data) == NVAPI_OK &&
-                                data.physicalGpuCount > 0)
+                                data.physicalGpuCount == 1 && IsEqualLUID(luid, gpuInfo.luid))
                             {
-                                if (s.nvapiGpu == nullptr || IsEqualLUID(luid, gpuInfo.luid))
-                                    s.nvapiGpu = data.physicalGpuHandles[0];
+                                s.nvapiGpu = data.physicalGpuHandles[0];
+                                break;
                             }
                         }
                     }
-
-                    if (s.nvapiGpu == nullptr)
+                    else if (target.onlyVendor)
                     {
                         auto* enumGpus = GET_INTERFACE(NvAPI_EnumPhysicalGPUs, queryInterface);
                         NvPhysicalGpuHandle handles[NVAPI_MAX_PHYSICAL_GPUS] {};
                         NvU32 count = 0;
-                        if (enumGpus != nullptr && enumGpus(handles, &count) == NVAPI_OK && count > 0)
+                        if (enumGpus != nullptr && enumGpus(handles, &count) == NVAPI_OK && count == 1)
                             s.nvapiGpu = handles[0];
                     }
 
@@ -457,7 +437,7 @@ inline void Query(const GpuInformation& gpuInfo, GpuMetrics& out)
                     s.getPstates = reinterpret_cast<PFN_NvAPI_GPU_GetDynamicPstatesInfoEx>(queryInterface(0x60DED2EDu));
 
                     // A mask with a sensor the GPU doesn't have fails, so the sensors are asked one more at a time
-                    if (s.getThermalSensors != nullptr && s.nvapiGpu != nullptr)
+                    if (!s.isBlackwell && s.getThermalSensors != nullptr && s.nvapiGpu != nullptr)
                     {
                         for (int bit = 0; bit < 32; bit++)
                         {
@@ -1074,11 +1054,14 @@ inline std::optional<double> QueryUsagePercent(LUID luid)
 }
 } // namespace PdhGpu
 
-inline GpuMetrics PollGpu(const GpuInformation& gpuInfo)
+inline GpuMetrics PollGpu(const GpuTarget& target)
 {
     GpuMetrics out {};
+    const auto& gpuInfo = target.gpu;
+    if (gpuInfo.vendorId == VendorId::Invalid)
+        return out;
 
-    if (gpuInfo.vendorId == VendorId::AMD)
+    if (gpuInfo.vendorId == VendorId::AMD && target.uniqueModel)
     {
         Adl::ADLPMLogDataOutput pmLog {};
         if (Adl::PollPmLog(gpuInfo.deviceId, pmLog))
@@ -1109,20 +1092,22 @@ inline GpuMetrics PollGpu(const GpuInformation& gpuInfo)
     }
     else if (gpuInfo.vendorId == VendorId::Nvidia)
     {
-        Nvidia::Query(gpuInfo, out);
+        Nvidia::Query(target, out);
 
         if (out.tempC.has_value())
             LogSource("GPU temperature", "NVML / NVAPI");
     }
 
     // Under Proton there's no ADL, the kernel has amdgpu's sensors
-    if (State::Instance().isRunningOnLinux && gpuInfo.vendorId == VendorId::AMD)
+    if (State::Instance().isRunningOnLinux && gpuInfo.vendorId == VendorId::AMD && target.uniqueModel)
         Hwmon::QueryGpu(gpuInfo, out);
 
     if (!out.tempC.has_value() || !out.hotspotC.has_value() || !out.powerW.has_value())
     {
-        SharedSensors::QueryHwInfo(&out, nullptr, gpuInfo.name);
-        SharedSensors::QueryAfterburner(&out, nullptr);
+        if (target.uniqueModel)
+            SharedSensors::QueryHwInfo(&out, nullptr, gpuInfo.name);
+        if (target.onlyGpu)
+            SharedSensors::QueryAfterburner(&out, nullptr);
     }
 
     // Task Manager's busiest engine, else the driver's (Wine has no GPU Engine counters)
@@ -1134,7 +1119,7 @@ inline GpuMetrics PollGpu(const GpuInformation& gpuInfo)
     return out;
 }
 
-inline CpuMetrics PollCpu(const GpuInformation& gpuInfo)
+inline CpuMetrics PollCpu(const GpuTarget& target)
 {
     CpuMetrics out {};
 
@@ -1143,10 +1128,10 @@ inline CpuMetrics PollCpu(const GpuInformation& gpuInfo)
         Hwmon::QueryCpu(out);
 
     // 2. An AMD APU's CPU temperature through ADL2
-    if (!out.tempC.has_value() && gpuInfo.vendorId == VendorId::AMD)
+    if (!out.tempC.has_value() && target.gpu.vendorId == VendorId::AMD && target.uniqueModel)
     {
         Adl::ADLPMLogDataOutput pmLog {};
-        if (Adl::PollPmLog(gpuInfo.deviceId, pmLog))
+        if (Adl::PollPmLog(target.gpu.deviceId, pmLog))
         {
             if (auto t = Adl::ReadSensor(pmLog, Adl::SENSOR_TEMP_CPU); t && *t > 0)
                 out.tempC = static_cast<double>(*t);
@@ -1192,12 +1177,19 @@ struct Context
     bool wakeNow = false;
     bool cpuPolled = false; // A CPU poll finished at least once
 
-    GpuInformation gpuInfo {};
+    GpuTarget target {};
     std::atomic<uint64_t> gpuReqTick { 0 };
     std::atomic<uint64_t> cpuReqTick { 0 };
 
     GpuMetrics gpu {};
     CpuMetrics cpu {};
+
+    void Select(const GpuTarget& next)
+    {
+        if (!IsEqualLUID(target.gpu.luid, next.gpu.luid))
+            gpu = {};
+        target = next;
+    }
 };
 
 inline Context& Get()
@@ -1220,7 +1212,7 @@ inline void Poll()
         if (!wantGpu && !wantCpu)
             break;
 
-        const GpuInformation gpuInfo = ctx.gpuInfo;
+        const auto target = ctx.target;
         ctx.wakeNow = false;
         lock.unlock();
 
@@ -1228,12 +1220,13 @@ inline void Poll()
         CpuMetrics cpuVal {};
 
         if (wantGpu)
-            gpuVal = PollGpu(gpuInfo);
+            gpuVal = PollGpu(target);
         if (wantCpu)
-            cpuVal = PollCpu(gpuInfo);
+            cpuVal = PollCpu(target);
 
         lock.lock();
-        if (wantGpu)
+        // A device switch while the driver was being queried invalidates this sample.
+        if (wantGpu && IsEqualLUID(ctx.target.gpu.luid, target.gpu.luid))
             ctx.gpu = gpuVal;
         if (wantCpu)
         {
@@ -1293,10 +1286,10 @@ GpuMetrics QueryGpu(State& state)
     auto& ctx = detail::AsyncWorker::Get();
     const uint64_t nowTick = GetTickCount64();
     const uint64_t prevTick = ctx.gpuReqTick.exchange(nowTick);
-    const auto gpuInfo = detail::ActiveGpuInfo(state);
+    const auto target = detail::ActiveGpuInfo(state);
 
     std::lock_guard lock(ctx.mutex);
-    ctx.gpuInfo = gpuInfo;
+    ctx.Select(target);
     detail::AsyncWorker::EnsureRunning(ctx, prevTick == 0 || nowTick - prevTick > detail::AsyncWorker::kIdleMs);
     return ctx.gpu;
 }
@@ -1306,10 +1299,10 @@ CpuMetrics QueryCpu(State& state)
     auto& ctx = detail::AsyncWorker::Get();
     const uint64_t nowTick = GetTickCount64();
     const uint64_t prevTick = ctx.cpuReqTick.exchange(nowTick);
-    const auto gpuInfo = detail::ActiveGpuInfo(state);
+    const auto target = detail::ActiveGpuInfo(state);
 
     std::lock_guard lock(ctx.mutex);
-    ctx.gpuInfo = gpuInfo;
+    ctx.Select(target);
     detail::AsyncWorker::EnsureRunning(ctx, prevTick == 0 || nowTick - prevTick > detail::AsyncWorker::kIdleMs);
     return ctx.cpu;
 }

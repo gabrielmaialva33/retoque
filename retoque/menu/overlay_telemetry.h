@@ -17,6 +17,53 @@ class State;
 
 namespace OverlayTelemetry
 {
+namespace detail
+{
+// Sensor sources vary in precision: a system index, a vendor index, a PCI model or an adapter LUID.
+template <class Gpu> struct SensorTarget
+{
+    Gpu gpu {};
+    bool onlyGpu = false;
+    bool onlyVendor = false;
+    bool uniqueModel = false;
+};
+
+template <class Inventory, class Matches>
+auto SelectSensorTarget(const Inventory& gpus, bool haveDevice, Matches matches)
+{
+    using Gpu = typename Inventory::value_type;
+    SensorTarget<Gpu> target;
+    const Gpu* selected = nullptr;
+    for (const auto& gpu : gpus)
+    {
+        if (gpu.softwareAdapter || !gpu.vendorId || (haveDevice && !matches(gpu)))
+            continue;
+        if (selected)
+            return target;
+        selected = &gpu;
+    }
+    if (!selected)
+        return target;
+
+    target.gpu = *selected;
+    target.onlyGpu = target.onlyVendor = true;
+    target.uniqueModel = selected->deviceId != 0;
+    for (const auto& gpu : gpus)
+    {
+        if (&gpu == selected || gpu.softwareAdapter || !gpu.vendorId)
+            continue;
+        target.onlyGpu = false;
+        if (gpu.vendorId == selected->vendorId)
+        {
+            target.onlyVendor = false;
+            if (gpu.deviceId == selected->deviceId)
+                target.uniqueModel = false;
+        }
+    }
+    return target;
+}
+} // namespace detail
+
 struct GpuMetrics
 {
     std::optional<double> tempC;
