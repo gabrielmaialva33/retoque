@@ -958,13 +958,7 @@ void ConsumeMeterReadback()
 
         ID3D12Resource* buffer = g_nr.meterReadback[index];
 
-        // Only believed when the frame that wrote this grid actually had an exposure texture bound and was not
-        // invalidated since. With nothing bound DispatchPass substitutes the source picture, and tile 0 is then a
-        // scene pixel rather than an exposure -- believing it made the white point follow the top-left corner of the
-        // screen, which in Cyberpunk moved by up to 272x between frames and flashed the whole picture.
-        //
-        // When it is not believed gameExposure keeps its last good value, or stays 0 and lets ResolveWhitePoint fall
-        // back to the slider, which is what a game supplying none should get.
+        // A substituted scene pixel is not exposure. Keep the last valid sample, or zero for the slider fallback.
         if (buffer != nullptr && slot.usable && g_nr.meterExposureValid[index])
         {
             void* mapped = nullptr;

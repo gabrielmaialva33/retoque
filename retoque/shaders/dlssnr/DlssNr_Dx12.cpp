@@ -3943,18 +3943,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
     else if (result == 0xBAD00005)
     {
-        // FAIL_InvalidParameter is the model rejecting what it was asked for, not the model breaking.
-        //
-        // Measured in Divinity: Original Sin 2 at 3440x1440 by raising the working scale to 200%,
-        // which asks for 6880x2880 -- 19.8 Mpx, four times anything this project has ever measured
-        // (model-cost-vs-working-scale.md stops at 1.0). The model refuses it. Every refusal in that
-        // session arrived within ten lines of a rebuild and never during steady operation, which is
-        // what a size the model will not take looks like.
-        //
-        // Treating that as session-fatal punished the user for moving a slider: the pass went dead
-        // and stayed dead, and putting the slider back did nothing until the next rebuild happened to
-        // clear it. The parameter is theirs to change, so the refusal is theirs to undo. Remember the
-        // size that was refused, keep the pass alive, and decline only that size.
+        // FAIL_InvalidParameter can reject just the requested extent. Remember that size, not
+        // a session failure, so lowering the working scale can recover without a restart.
         if (!g_nr.rejectedWork || g_nr.rejectedWorkWidth != workWidth || g_nr.rejectedWorkHeight != workHeight)
         {
             LOG_WARN("DLSS-NR: the model refused {}x{} (0x{:X} {}). The pass stays available; change the working "

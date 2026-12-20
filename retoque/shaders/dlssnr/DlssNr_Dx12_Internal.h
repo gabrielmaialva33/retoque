@@ -371,16 +371,8 @@ struct NrState
     const char* calibWhy = "measuring...";
     bool calibPassthrough = false;
 
-    // Whether the frame that filled each readback slot actually had an exposure texture bound.
-    //
-    // The meter writes tile 0 from whatever sits in the exposure slot, and DispatchPass substitutes
-    // the source picture when nothing is bound -- so without this the "exposure" read back is the red
-    // channel of the frame's top-left pixel. In Cyberpunk, which supplies no exposure texture, that
-    // pixel is scene content: it moved by up to 272x between consecutive frames and drove the white
-    // point from 0.18 to 74. That is the whole frame flashing in luminance.
-    //
-    // The grid is read three frames after it is written, so the flag has to travel with the slot
-    // rather than being asked of the current frame.
+    // Without an exposure texture, tile 0 holds the top-left scene pixel's red channel.
+    // Readback is delayed, so validity belongs to the producing slot, not the current frame.
     bool meterExposureValid[4] = {};
     unsigned int meterSlot = 0;
     unsigned long long meterFrames = 0;
