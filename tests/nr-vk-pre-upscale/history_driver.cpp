@@ -122,6 +122,17 @@ std::mutex g_vkMutex;
 std::atomic<bool> g_vkResetOnReturn { false };
 Pictures::EpochGate g_vkPictureEpoch;
 VkPre::Placement g_nativePlacement;
+struct Adapter
+{
+    unsigned observations = 0;
+    bool refuse = false;
+    Adapter For(VkPhysicalDevice, VkDevice)
+    {
+        ++observations;
+        return *this;
+    }
+    const char* Activate() const { return refuse ? "not RTX" : nullptr; }
+} g_nativeAdapter;
 std::atomic_flag g_preBorrow = ATOMIC_FLAG_INIT;
 bool skipPreparation = false;
 std::vector<int> modelResets;
@@ -195,6 +206,17 @@ int main(int argc, char** argv)
         assert(VkPresentHost::chainCalls == 0);
         return 0;
     }
+    if (scenario == "adapter-change")
+    {
+        g_nativeAdapter.refuse = true;
+        post();
+        assert(modelResets.empty() && VkPresentHost::chainCalls == 0);
+        g_nativeAdapter.refuse = false;
+        post();
+        post();
+        assert((modelResets == std::vector<int> { 1, 0 }));
+        return 0;
+    }
     if (scenario == "chain-refused" || scenario == "chain-allowed" || scenario == "chain-off")
     {
         Config::Instance()->DlssNrPasses.value = 2;
@@ -204,6 +226,7 @@ int main(int argc, char** argv)
             Config::Instance()->DlssNrEnabled.value = 0;
             post();
             assert(modelResets.empty() && VkPresentHost::chainCalls == 0);
+            assert(g_nativeAdapter.observations == 0);
             return 0;
         }
         Pictures::aside = true;
