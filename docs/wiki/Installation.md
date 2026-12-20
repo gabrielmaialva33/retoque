@@ -35,6 +35,19 @@ Download the app from the [latest release](https://github.com/gabrielmaialva33/r
 The app and the script installers record changes in `.retoque/receipt.txt` and keep backups in `.retoque/backup/`;
 uninstall preserves later edits. See [The desktop app](The-desktop-app).
 
+## RT and Ray Reconstruction with sm86
+
+For RTX 20/30 with DLSS-G or Ray Reconstruction:
+
+1. Install **dlssg_for_sm86 0.4.3-bugfix2** with its own `version.dll` or `winmm.dll`, and Retoque on `dxgi.dll`.
+   The app will not let you choose the same proxy for both.
+2. Set `[DlssNr] ApplyAfterRR=true` to run NR over RR's denoised output; without it, NR leaves that output alone.
+   The native RR passthrough lets RT/RR work with sm86, and NR keeps running while sm86 generates frames at 2x–4x.
+3. To restore the old wrapper path, set `[DLSSD] Sm86Passthrough=false`.
+
+Field evidence, not a general compatibility claim: **RTX 3060, driver 621.14, Mortal Shell II, 2026-12-20**.
+No driver faults; NR ran on **1 of 4 presents at 4x FG**. Other games and GPUs still need their own validation.
+
 ## With the script installers
 
 <details open>
@@ -85,7 +98,7 @@ By hand instead:
 </details>
 
 > [!CAUTION]
-> Keep **one** proxy name per game folder; see [Known issues](Known-issues).
+> Keep **one OptiScaler proxy** per game folder. When sm86 is present, it must use a different proxy name; see [Known issues](Known-issues).
 
 **Home** opens the menu with the release's ini. A preserved ini keeps your existing menu key (the repository
 fallback is Insert). **F7 only toggles NR if you set `[DlssNr] ToggleKey=0x76`**; no toggle is bound by default.

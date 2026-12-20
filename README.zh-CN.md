@@ -149,6 +149,7 @@ Windows 和 Linux 应用会查找游戏，并管理安装、启动说明、设�
 - 一块 **NVIDIA RTX 显卡**。`WorkingScale=auto` 在 RTX 40 及更新的显卡上以全尺寸运行模型，在 RTX 20 和 30 上以半尺寸运行。
 - **`nvngx_dlssnr.dll`**，即 Neural Rendering 模型。**310.9.16：** NVIDIA 原版需要 Blackwell。RTX 20/30/40 需要兼容版本。Preset 2 对应 10 月版权重（见[模型说明](docs/dlssnr/design/model-310-9-16.md)）。
 - 在 **Components → Your models**（组件 → 你的模型）中导入文件，选择 **Use in this game…**（在此游戏中使用）并确认设置更改。应用会把文件保存在它的数据目录中，并为下次启动设置 `[DlssNr] ModelFile`。使用 `ModelFile=auto` 时，也可以直接把 `nvngx_dlssnr.dll` 放在游戏可执行文件或代理 DLL 旁边。兼容性检查并不能证明游戏已加载该模型。
+- **可选的 sm86 RT/RR 配置：** 将 **0.4.3-bugfix2** 安装为 `version.dll` 或 `winmm.dll`，Retoque 使用 `dxgi.dll`。设置 `[DlssNr] ApplyAfterRR=true` 以在 RR 后运行 NR；sm86 以 2x–4x 生成帧时 NR 可以继续运行。`[DLSSD] Sm86Passthrough=false` 可恢复旧路径。引用的唯一现场验证为 RTX 3060、621.14 驱动、Mortal Shell II、2026-12-20：无驱动故障，4x 帧生成下每 4 个 Present 有 1 个运行 NR；这不证明其他游戏或 GPU 也能工作。
 - 在 Windows 上，或在 Linux 上通过 Proton 运行的 64 位 Windows 游戏，以及较新的 NVIDIA 驱动。Linux 上的运行记录基于 615.78 和 620.73.04；尚未确定最低驱动版本。
 - 预编译的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](tools/app/README.md#build-and-run)。
 

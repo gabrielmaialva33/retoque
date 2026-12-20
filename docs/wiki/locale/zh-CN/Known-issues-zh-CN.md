@@ -1,7 +1,9 @@
 # 已知问题
 
 > [!CAUTION]
-> 每个游戏目录只保留**一个**代理名。过去两个副本同时加载时会争夺同一批 Hook，直到游戏在启动时崩溃；现在第二个副本只转发它的导出函数，而第一个会记录 `Another OptiScaler loaded in this process and only forwards its exports` 及其路径。日志行 `CheckWorkingMode OptiScaler working as <name>` 会说明实际运行的是哪一个。
+> 每个游戏目录只保留**一个 OptiScaler 代理**。过去两个 Retoque 副本同时加载时会争夺同一批 Hook，直到游戏在启动时崩溃；现在第二个副本只转发它的导出函数，而第一个会记录 `Another OptiScaler loaded in this process and only forwards its exports` 及其路径。日志行 `CheckWorkingMode OptiScaler working as <name>` 会说明实际运行的是哪一个。
+>
+> sm86 是另一个加载器，不是第二个 Retoque 副本：让它使用 `version.dll` 或 `winmm.dll`，Retoque 使用 `dxgi.dll`。RT/RR 使用 **0.4.3-bugfix2** 和 `[DlssNr] ApplyAfterRR=true`；sm86 以 2x–4x 生成帧时 NR 可以继续运行。`[DLSSD] Sm86Passthrough=false` 可恢复旧路径。参见 [sm86 配置](Installation-zh-CN#配合-sm86-使用-rt-和光线重建)。
 
 - **Proton 下的 D3D 游戏：** 如果 Vulkan 叠加层在 vkd3d-proton 或 DXVK 下与 Streamline DLSS-G 冲突，可以试试用 `[Vulkan] SkipHooks=true` 改用 D3D 叠加层。不要在原生 Vulkan 游戏中这样设置：它们没有 D3D 叠加层可以回退。
 - **缺少 `nvapi64.dll` 的前缀**（Divinity 就是一例）会让 NGX 以 `FAIL_PlatformError` 拒绝加载模型。启用 NR 和游戏配置后，如果前缀中缺少 `nvapi64.dll`，Retoque 会去查找 Proton 自带的那份。如果检测失败，请把 `[Libraries] NvapiPath` 设为 Proton 的 `files/lib/wine/nvapi/x86_64-windows/nvapi64.dll`。

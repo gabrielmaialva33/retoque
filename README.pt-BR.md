@@ -195,6 +195,11 @@ Para rodá-lo a partir de um checkout, use `cd tools/app && cargo run -p retoque
   ajustes. O aplicativo guarda o arquivo na pasta de dados dele e define `[DlssNr] ModelFile` para a próxima
   inicialização. Com `ModelFile=auto`, você pode, em vez disso, colocar `nvngx_dlssnr.dll` ao lado do executável do
   jogo ou do proxy. A verificação de compatibilidade não prova que o jogo carregou o modelo.
+- **RT/RR com sm86 (opcional):** instale o **0.4.3-bugfix2** em `version.dll` ou `winmm.dll` e o Retoque em `dxgi.dll`.
+  Defina `[DlssNr] ApplyAfterRR=true` para o NR depois da reconstrução de raios; o NR pode continuar com FG 2x–4x
+  do sm86. `[DLSSD] Sm86Passthrough=false` restaura o caminho antigo. O único teste em campo citado é RTX 3060,
+  driver 621.14, Mortal Shell II, 2026-12-20: nenhuma falha de driver, NR em 1 de 4 presents com FG 4x — não é
+  evidência para outros jogos ou GPUs.
 - Um jogo de Windows de 64 bits, no Windows ou no Linux com Proton, e um driver NVIDIA recente. As execuções no Linux
   estão documentadas nos drivers 615.78 e 620.73.04; nenhuma versão mínima de driver foi estabelecida.
 - O aplicativo precompilado para Linux exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
