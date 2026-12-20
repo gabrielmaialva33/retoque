@@ -709,7 +709,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "sm86 coexistence: real directory trees through the production DLL searches keep private SR/RR/FG copies out of game discovery, including the Unreal fallbacks."
+summary = "sm86 coexistence: private DLL search exclusion, D3D12 native Ray Reconstruction routing, INI override, NGX handle lifetime, SR and FG isolation."
 
 [mfg-ampere]
 path = "mfg-ampere"

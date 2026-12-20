@@ -955,6 +955,7 @@ class Config
     CustomOptional<uint32_t> RenderPresetUltraPerformance { 0 };
 
     // DLSSD
+    CustomOptional<bool> DLSSDSm86Passthrough { true };
     CustomOptional<bool> DLSSDRenderPresetOverride { false };
     CustomOptional<uint32_t> DLSSDRenderPresetForAll { 0 };
     CustomOptional<uint32_t> DLSSDRenderPresetDLAA { 0 };

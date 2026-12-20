@@ -3,6 +3,7 @@
 #include "MfgProbe.h"
 #include "MfgAmpere.h"
 #include "MfgUnlock.h"
+#include "Sm86Coexistence.h"
 
 #include <Config.h>
 #include <State.h>
@@ -387,7 +388,7 @@ class ModuleEnv : public MfgProbe::IModuleProbeEnv
     MfgProbe::ForeignLoader DetectForeignLoader() override
     {
         MfgProbe::ForeignLoader foreign;
-        foreign.moduleLoaded = KernelBaseProxy::GetModuleHandleW_()(L"sm86_backend.dll") != nullptr;
+        foreign.moduleLoaded = Retoque::Sm86::BackendLoaded();
 
         const auto exe = ModulePath(KernelBaseProxy::GetModuleHandleW_()(nullptr));
         if (!exe.empty())

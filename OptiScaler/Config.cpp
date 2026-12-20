@@ -701,6 +701,8 @@ bool Config::Reload(std::filesystem::path iniPath)
         }
         // DLSSD
         {
+            DLSSDSm86Passthrough.set_from_config(readBool("DLSSD", "Sm86Passthrough"));
+
             // Don't enable again if set false because of no nvngx found
             DLSSDRenderPresetOverride.set_from_config(readBool("DLSSD", "RenderPresetOverride"));
 
@@ -2321,6 +2323,8 @@ bool Config::SaveIni()
 
     // DLSSD
     {
+        ini.SetValue("DLSSD", "Sm86Passthrough",
+                     GetBoolValue(Instance()->DLSSDSm86Passthrough.value_for_config()).c_str());
         ini.SetValue("DLSSD", "RenderPresetOverride",
                      GetBoolValue(Instance()->DLSSDRenderPresetOverride.value_for_config()).c_str());
         ini.SetValue("DLSSD", "RenderPresetForAll",

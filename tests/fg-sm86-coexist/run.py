@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Exercise the production sm86 coexistence decisions on the host, without any mod files."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 FLAGS = ["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g", "-fsanitize=address,undefined",
-         "-fno-omit-frame-pointer", "-I", str(ROOT / "retoque")]
+         "-fno-omit-frame-pointer", "-I", str(ROOT / "retoque"), "-I", str(ROOT / "external/nvngx_dlss_sdk")]
 
 
 def section(text, first, after):
@@ -39,3 +40,60 @@ exercise("search", search, [
     ("if (!UnrealDlssSearch::IsPrivateProviderFolder(entry.path().filename()))", "if (true)",
      "private runtimes alone are not game providers"),
 ])
+
+dx12 = (ROOT / "OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp").read_text()
+alloc = (ROOT / "OptiScaler/NVNGX_Parameter.h").read_text()
+glue = (ROOT / "retoque/framegen/dlssg/Sm86Coexistence.cpp").read_text()
+# Stop at the point where the old implementation allocates a synthetic handle. Keep the
+# actual outer registration so an early return that loses the RR tag cannot pass.
+route = section(alloc, "namespace NGX_AllocTypes", "} // namespace NGX_AllocTypes") + "}\n"
+route += glue[glue.index("namespace Retoque::Sm86"):]
+route += section(dx12, "static NVSDK_NGX_Result TryCreateOptiFeature(", "    const uint32_t handleId = IFeature::")
+route += """
+    return Wrapped(InCmdList, InFeatureID, InParameters, OutHandle, cfg);
+}
+NVSDK_NGX_Result Create(ID3D12GraphicsCommandList* InCmdList, NVSDK_NGX_Feature InFeatureID,
+                        NVSDK_NGX_Parameter* InParameters, NVSDK_NGX_Handle** OutHandle)
+{
+    const auto& cfg = *Config::Instance();
+"""
+route += section(dx12, "    const bool rememberGeometry =", "NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature")
+route += """
+NVSDK_NGX_Result Release(NVSDK_NGX_Handle* InHandle)
+{
+    auto handleId = InHandle->Id;
+    [[maybe_unused]] const bool shutdown = false;
+"""
+route += section(dx12, "    if (handleId < DLSS_MOD_ID_OFFSET)", "    // Clean up OptiScaler feature with framegen")
+route += "    return NVSDK_NGX_Result_Fail;\n}\n"
+exercise("route", route, [
+    ("if (InFeatureID == NVSDK_NGX_Feature_RayReconstruction)", "if (true)",
+     "SR still goes through the upscaler"),
+    ('GetModuleHandleW_()(L"sm86_backend.dll") != nullptr', 'GetModuleHandleW_()(L"sm86_backend.dll") == nullptr',
+     "a leftover INI alone is not a running mod"),
+])
+
+
+def require(text, token):
+    if re.sub(r"\s+", "", token) not in re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", text)):
+        raise SystemExit(f"Missing wiring: {token}")
+
+
+create = section(dx12, "NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(", "const bool rememberGeometry =")
+require(create, "InFeatureID == NVSDK_NGX_Feature_FrameGeneration && Nvngx_FG::RoutesFrameGeneration(API::DX12)")
+require(create, "InFeatureID != NVSDK_NGX_Feature_SuperSampling && InFeatureID != NVSDK_NGX_Feature_RayReconstruction")
+evaluate = dx12[dx12.index("NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature("):]
+require(evaluate, "auto feature = HandleToFeature[handleId];")
+native = section(evaluate, "if (handleId < DLSS_MOD_ID_OFFSET)", "// DLSSG through Nvngx_FG")
+require(native, "NVNGXProxy::D3D12_EvaluateFeature()(NVNGXProxy::NgxCommandList(InCmdList), InFeatureHandle, "
+                "InParameters, InCallback)")
+require(native, "pre.emplace(InCmdList, InParameters, feature != NVSDK_NGX_Feature_RayReconstruction);")
+require(native, "DlssNr::EvaluateAfterUpscale(InCmdList, InParameters, nullptr, preUpscaleDeclined, "
+                "feature == NVSDK_NGX_Feature_RayReconstruction);")
+require((ROOT / "OptiScaler/Config.h").read_text(), "CustomOptional<bool> DLSSDSm86Passthrough { true };")
+config = (ROOT / "OptiScaler/Config.cpp").read_text()
+require(config, 'DLSSDSm86Passthrough.set_from_config(readBool("DLSSD", "Sm86Passthrough"));')
+require(config, 'ini.SetValue("DLSSD", "Sm86Passthrough", '
+                'GetBoolValue(Instance()->DLSSDSm86Passthrough.value_for_config()).c_str());')
+require(section((ROOT / "OptiScaler.ini").read_text(), "[DLSSD]", "\n["), "Sm86Passthrough=auto")
+print("PASS: D3D12 native evaluation, FG routing and INI wiring")

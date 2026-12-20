@@ -2730,6 +2730,12 @@
     <ClCompile Include="..\retoque\framegen\dlssg\MfgProbe.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClInclude Include="..\retoque\framegen\dlssg\Sm86Coexistence.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="..\retoque\framegen\dlssg\Sm86Coexistence.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\retoque\nvapi\NvApiCuModuleBridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

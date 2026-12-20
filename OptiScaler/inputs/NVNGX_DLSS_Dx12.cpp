@@ -18,6 +18,7 @@
 #include <framegen/nvngx/Nvngx_FG.h>
 #include <framegen/dlssg/MfgProbe.h>
 #include <framegen/dlssg/MfgUnlock.h>
+#include <framegen/dlssg/Sm86Coexistence.h>
 #include <upscalers/nvngx/Nvngx_RR.h>
 #include "FG/FSR3_Dx12_FG.h"
 #include "FG/Upscaler_Inputs_Dx12.h"
@@ -645,6 +646,13 @@ static NVSDK_NGX_Result TryCreateOptiFeature(ID3D12GraphicsCommandList* InCmdLis
 
     state.api = DX12;
 
+    // Native RR keeps the outer feature tag and NR geometry registration, without an OptiScaler context.
+    if (InFeatureID == NVSDK_NGX_Feature_RayReconstruction)
+    {
+        if (auto native = Retoque::Sm86::TryCreateNativeRR(InCmdList, InParameters, OutHandle))
+            return *native;
+    }
+
     const uint32_t handleId = IFeature::GetNextHandleId();
     LOG_INFO("Creating OptiScaler feature, HandleId: {}", handleId);
 
@@ -933,6 +941,13 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
 
             // Clean up real DLSS feature
             auto result = NVNGXProxy::D3D12_ReleaseFeature()(InHandle);
+
+            if (result == NVSDK_NGX_Result_Success)
+            {
+                auto it = HandleToFeature.find(handleId);
+                if (it != HandleToFeature.end() && it->second == NVSDK_NGX_Feature_RayReconstruction)
+                    HandleToFeature.erase(it);
+            }
 
             if (!shutdown)
                 LOG_INFO("D3D12_ReleaseFeature result for ({0}): {1:X}", handleId, (UINT) result);
