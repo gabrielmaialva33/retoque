@@ -60,7 +60,7 @@ inline uint64_t Remember(uint64_t key, Creation creation, bool nativeHandle = fa
             do
             {
                 key = base | (++serial << 34);
-            } while (records.contains(key));
+            } while (records.find(key) != records.end());
         }
         records.emplace(key, std::make_shared<Record>(creation));
         return key;
