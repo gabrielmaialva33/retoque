@@ -4,9 +4,9 @@ Retoque brings DLSS Neural Rendering (NR), Lossless Scaling frame generation and
 OptiScaler, with a desktop app (Windows and Linux) that finds your games and installs, updates and removes Retoque
 in each one after showing you exactly what will change.
 
-This release brings Retoque up to date with upstream OptiScaler (23 commits), adds an experimental, off-by-default
-way to run a game's own DLSS frame generation on RTX 30 cards, and makes the Linux app show up in your application
-menu with its icon.
+This release brings Retoque up to date with upstream OptiScaler (23 commits), makes the Linux app show up in your
+application menu with its icon, and adds groundwork, off by default and not working yet, for running a game's own
+DLSS frame generation on RTX 30 cards.
 
 ## Assets
 
@@ -43,14 +43,15 @@ choose **More info**, then **Run anyway**.
 
 ### In games
 
-- **Experimental: the game's own DLSS frame generation on RTX 30 (Ampere).** `[DLSSG] BelowAdaUnlock=true` lets a
-  game's D3D12 Streamline DLSS-G run on an RTX 30 card (sm_86, not RTX 20). It is **off by default** and read only at
-  game start. It works only with the two exact `nvngx_dlssg.dll` builds it knows, 310.9.16 and 310.9.1, adjusted in
-  memory (no file on disk changes); any other build, or anything unexpected, leaves frame generation off until the
-  game restarts. On Windows, when the driver offers its own older copy next to the game's, the game's copy is used.
-  Use the game's own frame generation (`FGInput=nofg`, `FGOutput=nofg`), HAGS on, and no other unlocker such as
-  dlssg_for_sm86. **Not tested in a game yet**: it may crash the game or reset the GPU. Never use it in online games
-  or with anti-cheat. To undo, set it to `false` or remove the line, and restart the game.
+- **Experimental, not working yet: the game's own DLSS frame generation on RTX 30 (Ampere).**
+  `[DLSSG] BelowAdaUnlock=true` is groundwork for running a game's D3D12 Streamline DLSS-G on an RTX 30 card (sm_86,
+  not RTX 20). It is **off by default** and read only at game start. It accepts only the two exact `nvngx_dlssg.dll`
+  builds it knows, 310.9.16 and 310.9.1, adjusted in memory (no file on disk changes); on Windows, when the driver
+  offers its own older copy, the game's copy is used. **In the one game test so far it did not turn frame generation
+  on:** on an RTX 3060 with driver 621.14 the driver still answers that DLSS-G needs an RTX 40, so the option backs
+  off and frame generation stays off until the game restarts. For frame generation on RTX 20/30 today, use
+  dlssg_for_sm86 through the app. Never use the option in online games or with anti-cheat. To undo, set it to `false`
+  or remove the line, and restart the game.
 - **Experimental: more NR capture slots on D3D12.** `[DlssNr] PresentGuideGrowth=true` lets present-time NR keep up
   to 8 captures instead of 4 when frames are missed under load, within a VRAM budget. Off by default; only worth
   turning on to measure it ([procedure](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.6/docs/dlssnr/design/present-guide-budget.md)).
@@ -93,6 +94,22 @@ lists every commit):
   The Witcher 3 (D3D12): the game's DLSS-G 310.9.16 was used in place of the driver's 310.2.1, MFG held a ~3.0x
   on-screen ratio with `OverrideInterpolationCount=2`, and NR recorded no model failures. This is a local binary,
   **not the shipped CI binary**, and it does not exercise the RTX 30 option.
-- RTX 30 option on native Windows (RTX 3060, driver 621.14, Mortal Shell II): the startup checks and the game file's
-  qualification passed, but the driver then loaded its own older copy and frame generation stayed off. The
-  DriverStore answer in this release is the fix for that and has **not been run in a game**.
+- RTX 30 option on native Windows (RTX 3060, driver 621.14, Mortal Shell II, 2026-12-20, the same source as this
+  release): the game's DLSS-G 310.9.16 qualified and was prepared, and the driver's DriverStore copy (310.2.1) was
+  answered with it, but NGX still reported `minArch 0x190` and Streamline turned DLSS-G off. Frame generation did
+  not start; the game kept running.
+- CI release workflow on the tagged commit `e6a50049`: strict host tier **175/175 PASS**, Release build with
+  MSBuild 18.13.1.56102, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
+  `OptiScaler.dll` `6cce9e996fdc8ce1fbe464fa8b675b4a703057b30d39f0fb171ca70d38c31e13`,
+  `nvngx.dll_dlssnr.dll` forwarder `93c2f308d9b3cb18b83be89d7f08692a55b5fab098202d0f02dedd79e651bef8`,
+  `RetoqueWindowHost.exe` `1758e7878755c30566ee95ff80fa56e2e126318be30e4237269f0352c18c584a`.
+
+## Known issues
+
+- **Retoque picks DLSS files from inside a dlssg_for_sm86 folder.** When dlssg_for_sm86 sits next to the game, the
+  search for `nvngx_dlss.dll`, `nvngx_dlssd.dll` and `nvngx_dlssg.dll` can take the copies in its `dlssg_sm86\`
+  subfolders instead of the game's own. Fixed after this release; the fix ships in v0.3.7.
+- **Mortal Shell II with dlssg_for_sm86 0.4.3-bugfix2 on an RTX 3060:** turning on ray tracing (Ray Reconstruction)
+  resets the GPU. With dlssg_for_sm86 removed, ray tracing works with Retoque. Fixed after this release (Ray
+  Reconstruction now goes to NGX directly when dlssg_for_sm86 is present); the fix ships in v0.3.7. Until then, use
+  one or the other in that game.
