@@ -1,5 +1,6 @@
 #include "pch.h"
 #include <framegen/dlssg/DlssgPresetMenu.h>
+#include <framegen/dlssg/Sm86Coexistence.h>
 #include <dlssnr/DlssNr_AdvisorMenu.h>
 #include <dlssnr/DlssNr_CostAlert.h>
 #include <misc/Localization.h>
@@ -144,8 +145,7 @@ static bool HasLoadedDlssgCompatibilityMod()
                                     reinterpret_cast<LPCWSTR>(entry.modBaseAddr), &module))
                 continue;
 
-            found = KernelBaseProxy::GetProcAddress_()(module, "DlssgProxy_Name") != nullptr &&
-                    KernelBaseProxy::GetProcAddress_()(module, "DlssgProxy_Role") != nullptr;
+            found = Retoque::Sm86::IsProxy(module);
             FreeLibrary(module);
 
             if (found)

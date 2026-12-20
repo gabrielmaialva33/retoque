@@ -66,11 +66,16 @@ NVSDK_NGX_Result Release(NVSDK_NGX_Handle* InHandle)
 """
 route += section(dx12, "    if (handleId < DLSS_MOD_ID_OFFSET)", "    // Clean up OptiScaler feature with framegen")
 route += "    return NVSDK_NGX_Result_Fail;\n}\n"
+nvapi = (ROOT / "OptiScaler/nvapi/NvApiHooks.cpp").read_text()
+route += "void* ResolveArch(void* provider) {\n    const int InterfaceId = GET_ID(NvAPI_GPU_GetArchInfo);\n"
+route += section(nvapi, "if (InterfaceId == GET_ID(NvAPI_GPU_GetArchInfo))", "if (InterfaceId == GET_ID(NvAPI_DRS_GetSetting))")
+route += "    return nullptr;\n}\n"
 exercise("route", route, [
     ("if (InFeatureID == NVSDK_NGX_Feature_RayReconstruction)", "if (true)",
      "SR still goes through the upscaler"),
     ('GetModuleHandleW_()(L"sm86_backend.dll") != nullptr', 'GetModuleHandleW_()(L"sm86_backend.dll") == nullptr',
      "a leftover INI alone is not a running mod"),
+    ("return provider;", "return &hkNvAPI_GPU_GetArchInfo;", "the proxy sees the original architecture caller"),
 ])
 
 

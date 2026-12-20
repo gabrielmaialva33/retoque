@@ -9,6 +9,13 @@
 
 namespace Retoque::Sm86
 {
+// The proxy can answer NVAPI before sm86_backend.dll loads, under several different proxy filenames.
+bool IsProxy(HMODULE module)
+{
+    return module && KernelBaseProxy::GetProcAddress_()(module, "DlssgProxy_Name") != nullptr &&
+           KernelBaseProxy::GetProcAddress_()(module, "DlssgProxy_Role") != nullptr;
+}
+
 bool BackendLoaded() { return KernelBaseProxy::GetModuleHandleW_()(L"sm86_backend.dll") != nullptr; }
 
 std::optional<NVSDK_NGX_Result> TryCreateNativeRR(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,

@@ -709,7 +709,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "sm86 coexistence: private DLL search exclusion, D3D12 native Ray Reconstruction routing, INI override, NGX handle lifetime, SR and FG isolation."
+summary = "sm86 coexistence: private DLL search exclusion, D3D12 native Ray Reconstruction routing, caller-sensitive NVAPI, INI override, NGX handle lifetime, SR and FG isolation."
 
 [mfg-ampere]
 path = "mfg-ampere"

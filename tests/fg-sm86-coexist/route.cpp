@@ -53,12 +53,30 @@ struct Nvngx_RR
 };
 struct KernelBaseProxy
 {
-    static inline bool loaded = false;
+    static inline bool loaded = false, hasRole = true;
+    static inline int proxy;
     static auto GetModuleHandleW_()
     {
         return [](std::wstring_view name) -> HMODULE
         { return loaded && name == L"sm86_backend.dll" ? &loaded : nullptr; };
     }
+    static auto GetProcAddress_()
+    {
+        return [](HMODULE module, std::string_view name) -> void*
+        {
+            if (module == &proxy && (name == "DlssgProxy_Name" || (name == "DlssgProxy_Role" && hasRole)))
+                return &proxy;
+            return nullptr;
+        };
+    }
+};
+// The QueryInterface branch only stores/returns pointer identities, never invokes the functions.
+int NvAPI_GPU_GetArchInfo = 1, hkNvAPI_GPU_GetArchInfo;
+int* o_NvAPI_GPU_GetArchInfo = nullptr;
+#define GET_ID(name) name
+struct Util
+{
+    static HMODULE GetCallerModule(void* provider) { return provider; }
 };
 
 struct ID3D12GraphicsCommandList
@@ -133,6 +151,16 @@ NVSDK_NGX_Result Wrapped(ID3D12GraphicsCommandList*, NVSDK_NGX_Feature, NVSDK_NG
 int main()
 {
     auto& cfg = *Config::Instance();
+    auto* proxy = &KernelBaseProxy::proxy;
+    Check(ResolveArch(&NvAPI_GPU_GetArchInfo) == &hkNvAPI_GPU_GetArchInfo, "ordinary NVAPI retains its wrapper");
+    KernelBaseProxy::hasRole = false;
+    Check(ResolveArch(proxy) == &hkNvAPI_GPU_GetArchInfo, "a single export is not a proxy");
+    KernelBaseProxy::hasRole = true;
+    cfg.DLSSDSm86Passthrough.value = false;
+    Check(ResolveArch(proxy) == &hkNvAPI_GPU_GetArchInfo, "opt-out retains the architecture wrapper");
+    cfg.DLSSDSm86Passthrough.value = true;
+    Check(ResolveArch(proxy) == proxy, "the proxy sees the original architecture caller");
+
     constexpr auto rr = NVSDK_NGX_Feature_RayReconstruction;
     auto oldRoute = [](NVSDK_NGX_Feature feature)
     {

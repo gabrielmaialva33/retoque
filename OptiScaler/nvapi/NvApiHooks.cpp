@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "NvApiHooks.h"
 #include <framegen/dlssg/DlssgPresetDrs.h>
+#include <framegen/dlssg/Sm86Coexistence.h>
 #include <nvapi/NvApiCuModuleBridge.h>
 #include <NvApiDriverSettings.h>
 #include <dlssnr/DlssNr_DrsOverride.h>
@@ -8,6 +9,7 @@
 
 #include "State.h"
 #include <Config.h>
+#include <Util.h>
 
 #include <proxies/KernelBase_Proxy.h>
 
@@ -280,6 +282,12 @@ void* __stdcall NvApiHooks::hkNvAPI_QueryInterface(unsigned int InterfaceId)
     {
         if (InterfaceId == GET_ID(NvAPI_GPU_GetArchInfo))
         {
+            // sm86 distinguishes Streamline from NGX and its snippets by the caller. Our wrapper would
+            // make all of them look like OptiScaler, including DLSSD asking for the real architecture.
+            if (Config::Instance()->DLSSDSm86Passthrough.value_or_default() &&
+                Retoque::Sm86::IsProxy(Util::GetCallerModule(provider)))
+                return provider;
+
             o_NvAPI_GPU_GetArchInfo = reinterpret_cast<decltype(&NvAPI_GPU_GetArchInfo)>(provider);
             return &hkNvAPI_GPU_GetArchInfo;
         }

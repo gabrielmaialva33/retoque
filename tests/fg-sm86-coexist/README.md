@@ -12,6 +12,8 @@ the outer feature registration and native release. It checks late backend detect
 the INI), original parameter and native handle identity, creation geometry, failed creates without
 retry, SR before/after RR and exceptions for other providers and upscaler-driven FG. Source checks
 pin the existing native evaluate callback, RR tag, FG routing and `[DLSSD] Sm86Passthrough` wiring.
-`auto` and `true` allow the conditional route; `false` restores the wrapper on the next launch.
+The real `GetArchInfo` query branch must return the proxy's function unchanged even before the
+backend loads; a provider missing either marker keeps the usual wrapper. `auto` and `true` allow
+the conditional routes; `false` restores both wrappers on the next launch.
 
 Host only: synthetic files, no Windows loader, mod, NGX, driver or GPU.

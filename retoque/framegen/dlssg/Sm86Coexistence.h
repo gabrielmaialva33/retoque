@@ -5,6 +5,7 @@
 
 namespace Retoque::Sm86
 {
+bool IsProxy(HMODULE module);
 bool BackendLoaded();
 
 // nullopt keeps OptiScaler's normal provider selection. A native failure is final, not a request to create twice.
