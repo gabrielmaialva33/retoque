@@ -12,7 +12,7 @@
     "void SetExtras(const Config& cfg,": "693b78b3cf78ea646f718d80fdd9c919defa9abfa1402e50e08b25193c99aecc",
     "bool TuningMatchesFeature(const Config& cfg)": "ba464e6ba22bfd6cce0f4af026f80d6d90b1dab2967953986d5067f6db0897ab",
     "void RecordBuiltTuning(const Config& cfg)": "26283708061dbca966f0174677656754c64b6509e2f612d2f4976b69f10f3162",
-    "void ProbeD3D11(void* d3d11Device)": "67934e7edb0ce0f2c01f2afc475cc5a0ac11d7e19879f85f2e40481d1a7569dd"
+    "void ProbeD3D11(void* d3d11Device)": "bbd12be3ee74ad6ba24c5a38553bdb89994baa72f249f8ac11f548a8d8964a76"
   },
   "reviewed_changes": [
     "2026-10-30: ProbeProxyDispatch, EnsureCapabilityParams and ProbeD3D11 take the driver-init gate around their NGX create/init calls (retoque/dlssnr/DlssNr_DriverInitGate.h; tests/nr-driver-init-gate)",
@@ -20,6 +20,7 @@
     "2026-11-09: EnsureForwarder hands NR to another neural producer in the process before loading anything of the model (DlssNr::Consumers::HandOverIfCompeting, [DlssNr] YieldToAddons; tests/nr-consumers); nothing else changed",
     "2026-11-18: ReportScalingRatios formats each ratio with std::to_chars (fixed, 4) instead of snprintf %.4f so processes with a decimal-comma LC_NUMERIC still log dot decimals (tests/nr-config-locale); query calls and messages unchanged",
     "2026-12-20: ProbeD3D11 checks the game's adapter LUID before loading, requires a successful requirements query with no unsupported flags and honors driver refusals. Its one-shot flag is atomic. No adapter-zero fallback or inference of feature creation from init.",
-    "2026-12-20: The probe and automatic bridge choice share Dx11RenderAdapter. Only the probe calls the loader and queries requirements, still holding the game's adapter."
+    "2026-12-20: The probe and automatic bridge choice share Dx11RenderAdapter. Only the probe calls the loader and queries requirements, still holding the game's adapter.",
+    "2026-12-20: ProbeD3D11 warns which forwarder export is missing and still skips init without it."
   ]
 }

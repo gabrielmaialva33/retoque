@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -16,7 +17,7 @@
 #include <cstdio>
 
 #define LOG_INFO(...) ((void) 0)
-#define LOG_WARN(...) ((void) 0)
+#define LOG_WARN(...) (calls.warning = std::format(__VA_ARGS__))
 #define IID_PPV_ARGS(p) (p)
 #define SUCCEEDED(hr) ((hr) >= 0)
 #define FAILED(hr) ((hr) < 0)
@@ -47,6 +48,7 @@ struct State
 
 struct Counters
 {
+    std::string warning;
     int ensures = 0, symbols = 0, probes = 0, requirements = 0, inits = 0;
     int queried = 0, dxgiReleased = 0, gameReleased = 0;
     bool direct = false, ensureFails = false, missingExports = false, missingSnippet = false;

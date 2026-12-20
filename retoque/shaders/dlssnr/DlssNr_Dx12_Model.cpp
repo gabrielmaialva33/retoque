@@ -620,7 +620,10 @@ void ProbeD3D11(void* d3d11Device)
 
     if (!probe || !init || !requirements)
     {
-        LOG_INFO("DLSS-NR D3D11: incomplete probe or requirements entry points; skipping init");
+        const char* missing = !probe ? "dlssnr_d3d11_probe" : !init ? "dlssnr_d3d11_init" : "dlssnr_d3d11_requirements";
+        LOG_WARN("DLSS-NR D3D11: nvngx.dll_dlssnr.dll is missing {}; skipping init. Install the forwarder "
+                 "matching this Retoque build",
+                 missing);
         return;
     }
 

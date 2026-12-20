@@ -97,6 +97,12 @@ int main(int argc, char** argv)
     assert(calls.probes == (early ? 0 : 1));
     assert(calls.requirements == (early ? 0 : 1));
     assert(calls.inits == (early || calls.incomplete || calls.unsupported || calls.requirementsFail ? 0 : 1));
+    if (calls.noRequirements || calls.missingExports)
+    {
+        const char* missing = calls.noRequirements ? "dlssnr_d3d11_requirements" : "dlssnr_d3d11_probe";
+        assert(calls.warning.find(missing) != std::string::npos);
+        assert(calls.warning.find("nvngx.dll_dlssnr.dll") != std::string::npos);
+    }
     assert(calls.dxgiReleased == (blocked || calls.queryFails ? 0 : 1));
     assert(calls.gameReleased == (noAdapter ? 0 : 1));
     assert(DlssNr::DriverGate::Refuses() == (blocked || calls.initOutdated));
