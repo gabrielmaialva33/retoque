@@ -40,6 +40,24 @@ int main()
     IdentifyGpu::gpus = hybrid;
     State::Instance().isRunningOnLinux = false;
 
+    // Present and dispatch share the cache, not each other's eligibility or scale.
+    std::atomic<int> ready { 0 };
+    auto exercise = [&](LUID luid, bool refuse, float scale)
+    {
+        ++ready;
+        while (ready.load() < 2)
+            std::this_thread::yield();
+        for (int i = 0; i < 512; ++i)
+        {
+            const auto decision = ResolveAdapter(luid);
+            assert((decision.Activate() != nullptr) == refuse);
+            assert(WorkingScale(decision.automatic) == scale && RRWorkingScale(decision.automatic) == scale);
+        }
+    };
+    std::thread dispatch(exercise, LUID { 7, 1 }, false, 0.5f);
+    exercise(LUID { 7, 0 }, true, 1.0f);
+    dispatch.join();
+
     const int reads = IdentifyGpu::reads;
     for (const auto name : { "AMD Radeon RX 6800", "AMD Radeon RX 7800 XT", "AMD Radeon RX 9070 XT", "Steam Deck" })
         assert(ResolveAdapter(0x1002, 0x2504, name).Activate());

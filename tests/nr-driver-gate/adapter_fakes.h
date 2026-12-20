@@ -5,9 +5,11 @@
 #include "../gpu/NrHardware.h"
 #include "../gpu/NvidiaArchitecture.h"
 
+#include <atomic>
 #include <cassert>
 #include <cstdio>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 struct _LUID
@@ -37,7 +39,7 @@ struct GpuInformation
 namespace IdentifyGpu
 {
 inline std::vector<GpuInformation> gpus;
-inline int reads = 0;
+inline std::atomic<int> reads { 0 };
 inline auto getAllGpus()
 {
     ++reads;
