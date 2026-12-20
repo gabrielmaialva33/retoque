@@ -605,9 +605,8 @@ bool Dx11wDx12SC::_PresenterDrawsOverlay() const
            !FGHooks::IsDx12InteropPresentSC(_fgSwapChain);
 }
 
-// _OwnsOverlay is false on an NR-only bridge: currentFGSwapchain names the plain presenter
-// but there is no FG object. Its overlay targets still reference buffers that must be released
-// before ResizeBuffers. Only clean up if this wrapper owns the current presenter and FG state.
+// An NR-only bridge can publish its plain presenter as currentFGSwapchain without an FG
+// object. In that case _OwnsOverlay() alone misses the targets drawn by this wrapper.
 bool Dx11wDx12SC::_DrawsOwnOverlay() const
 {
     const auto& state = State::Instance();
@@ -615,9 +614,9 @@ bool Dx11wDx12SC::_DrawsOwnOverlay() const
            _OwnsPresenter();
 }
 
-// Release the plain presenter's targets here. An FG backend can recreate its own targets on
-// another present thread during cleanup. Pause FG here but leave those targets to
-// WrappedIDXGISwapChain4::ResizeBuffers, after the backend has stopped presenting.
+// Release plain presenter targets here, including NR-only targets with no current FG swapchain.
+// Pause FG, but leave backend targets to WrappedIDXGISwapChain4::ResizeBuffers once the backend
+// has stopped presenting. Its present thread could otherwise recreate targets during cleanup.
 void Dx11wDx12SC::_ReleaseOverlayForResize()
 {
     if (_DrawsOwnOverlay() || (_OwnsOverlay() && !_PresenterDrawsOverlay()))
