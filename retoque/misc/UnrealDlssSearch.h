@@ -62,6 +62,10 @@ inline bool SameName(const fs::path& name, std::string_view other)
     return name.native().size() == other.size() && StartsWith(name, other);
 }
 
+// The mod's sr, rr and runtime DLLs have the game's filenames. Neither the recursive search nor
+// the DLSS* plugin fallback should add their directories to the NGX feature path list.
+inline bool IsPrivateProviderFolder(const fs::path& name) { return SameName(name, "dlssg_sm86"); }
+
 // The exe's folder without the separator remove_filename() leaves, so it does not count as a level
 inline fs::path Folder(const fs::path& exeDir)
 {
@@ -107,7 +111,8 @@ inline std::optional<fs::path> FindProject(const fs::path& root, const fs::path&
          it.increment(ec))
     {
         const auto& folder = it->path();
-        if (SameName(folder.filename(), "Engine") || !IsDirectory(folder) || !IsDirectory(folder / "Binaries"))
+        if (SameName(folder.filename(), "Engine") || IsPrivateProviderFolder(folder.filename()) ||
+            !IsDirectory(folder) || !IsDirectory(folder / "Binaries"))
             continue;
         if (only.has_value())
             return std::nullopt;
@@ -131,7 +136,8 @@ inline void AddPluginFolders(const fs::path& base, std::vector<fs::path>& folder
              !ec && it != end; it.increment(ec))
         {
             const auto name = it->path().filename();
-            if ((StartsWith(name, "DLSS") || StartsWith(name, "Streamline")) && IsDirectory(it->path()))
+            if (!IsPrivateProviderFolder(name) && (StartsWith(name, "DLSS") || StartsWith(name, "Streamline")) &&
+                IsDirectory(it->path()))
                 plugins.push_back(it->path());
         }
         std::sort(plugins.begin(), plugins.end());

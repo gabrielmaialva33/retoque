@@ -12,6 +12,7 @@
 
 #include <hooks/Gdi32_Hooks.h>
 #include <dlssnr/DlssNr_Dred.h>
+#include <misc/UnrealDlssSearch.h>
 
 typedef LONG(WINAPI* RtlGetVersionPtr)(PRTL_OSVERSIONINFOW);
 typedef decltype(&GetFileVersionInfoSizeW) PFN_GetFileVersionInfoSizeW;
@@ -628,7 +629,8 @@ std::optional<std::filesystem::path> Util::FindFilePath(const std::filesystem::p
             {
                 if (entry.is_directory())
                 {
-                    directoriesToSearch.push(entry.path());
+                    if (!UnrealDlssSearch::IsPrivateProviderFolder(entry.path().filename()))
+                        directoriesToSearch.push(entry.path());
                 }
                 else if (entry.path().filename() == fileName)
                 {
@@ -718,7 +720,7 @@ std::optional<std::filesystem::path> Util::FindFilePath(const std::filesystem::p
                 const std::filesystem::recursive_directory_iterator end;
                 while (!ec && it != end)
                 {
-                    if (it.depth() >= 5)
+                    if (it.depth() >= 5 || UnrealDlssSearch::IsPrivateProviderFolder(it->path().filename()))
                         it.disable_recursion_pending();
                     std::error_code entryEc;
                     if (it->is_directory(entryEc) && !entryEc && it->path().filename() == L"Plugins")
