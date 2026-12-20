@@ -102,5 +102,46 @@ class Documentation(unittest.TestCase):
         self.assertTrue(any('_Sidebar.md: missing translation' in p for p in problems))
 
 
+class SvgFreshness(unittest.TestCase):
+    """The committed README SVGs must equal a fresh generator run."""
+
+    def setUp(self):
+        self.assertIsNotNone(checker, 'documentation checker is not implemented')
+        temporary = tempfile.TemporaryDirectory(prefix='retoque-svg-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        images = self.root / 'docs/images'
+        images.mkdir(parents=True)
+        for svg in (ROOT / 'docs/images').glob('retoque-*.svg'):
+            (images / svg.name).write_bytes(svg.read_bytes())
+        tools = self.root / 'tools'
+        tools.mkdir()
+        self.generator = tools / 'make_readme_svgs.py'
+        self.generator.write_bytes((ROOT / checker.SVG_GENERATOR).read_bytes())
+
+    def test_clean_tree_has_no_problems(self):
+        self.assertEqual(checker.svg_problems(self.root), [])
+
+    def test_drifted_svg_is_stale(self):
+        (self.root / 'docs/images/retoque-header.svg').write_text('drifted')
+        problems = checker.svg_problems(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('retoque-header.svg: stale', problems[0])
+
+    def test_missing_generated_svg_is_reported(self):
+        (self.root / 'docs/images/retoque-footer.svg').unlink()
+        self.assertTrue(any('retoque-footer.svg: missing' in p for p in checker.svg_problems(self.root)))
+
+    def test_unexpected_svg_is_reported(self):
+        (self.root / 'docs/images/retoque-extra.svg').write_text('extra')
+        self.assertTrue(any('retoque-extra.svg: no longer generated' in p for p in checker.svg_problems(self.root)))
+
+    def test_missing_generator_is_reported(self):
+        self.generator.unlink()
+        problems = checker.svg_problems(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('cannot be checked', problems[0])
+
+
 if __name__ == '__main__':
     unittest.main()
