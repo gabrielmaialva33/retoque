@@ -1,11 +1,27 @@
 #!/usr/bin/env python3
 """Select CI jobs from both sides of renames, without GitHub path-filter limits."""
+import pathlib
 import subprocess
 import sys
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def non_host_suites() -> set[str]:
+    """Suite directories whose tier has no CI job; editing them needs no host tier."""
+    manifest = ROOT / "tests/suites.toml"
+    try:
+        with manifest.open("rb") as handle:
+            entries = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return set()
+    return {entry.get("path", name) for name, entry in entries.items() if entry.get("tier") in ("wine", "wip")}
 
 
 def select(paths):
     host = app = formatting = False
+    no_host_tier = non_host_suites()
     for path in paths:
         if path.startswith(("docs/", "tests/repo-docs/")) or path.endswith(".md") or path in (
             ".github/workflows/wiki-sync.yml", "tools/check_docs.py", "tools/make_readme_svgs.py",
@@ -19,6 +35,11 @@ def select(paths):
         if path.startswith(".clang-format"):
             formatting = True
             continue
+        # Edits under a wine/wip suite are never executed here; the shared driver and support
+        # files (tests/run_all.py, tests/_support/...) still select the host tier below.
+        if path.startswith("tests/"):
+            if path[len("tests/"):].split("/", 1)[0] in no_host_tier:
+                continue
         # Unclassified changes get the complete host tier. Rust also reads files outside tools/app.
         host = True
         if path.startswith(("OptiScaler/", "retoque/")):
