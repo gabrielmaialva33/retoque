@@ -266,7 +266,7 @@ int RunCapture(const Pr::Options& options)
     const Sources::AdapterChoice adapter = Sources::AdapterFor(source, devices.factory.Get());
     if (test)
         test->stats.adapter = adapter.name;
-    if (const char* refusal = Policy::AdapterRefusal(adapter.outputFound, adapter.vendorId);
+    if (const char* refusal = Policy::AdapterRefusal(adapter.outputFound, adapter.vendorId, adapter.name);
         refusal != nullptr && !(options.noNr && adapter.outputFound))
         return Refuse(Exit::SourceRefused, "adapter", refusal);
     if (!devices.Create(adapter.adapter.Get(), why))
