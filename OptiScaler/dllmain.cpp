@@ -1552,6 +1552,9 @@ static void printQuirks(flag_set<GameQuirk>& quirks)
     if (quirks & GameQuirk::ExactSwapchainImageCount)
         stringQuirks.push_back("Limit Vulkan swapchains to the image count the game asked for");
 
+    if (quirks & GameQuirk::NvngxSwapchainUpgrade)
+        stringQuirks.push_back("Create the game's swapchain through Streamline");
+
     state->detectedQuirks.append_range(stringQuirks);
     for (auto& stringQuirk : stringQuirks)
         spdlog::info("Quirk: {}", stringQuirk);
