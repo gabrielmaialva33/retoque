@@ -110,6 +110,17 @@ impl RetoqueApp {
     pub(crate) fn install_inputs(&self) -> Option<InstallOptions> {
         let target = self.view.target.clone()?;
         let mut options = self.view.options.clone();
+        let target_info = self.selected_game().and_then(|game| {
+            game.targets
+                .iter()
+                .find(|candidate| Some(&candidate.path) == self.view.target.as_ref())
+        });
+        let sm86 = self.autotune_game_facts().sm86_installed;
+        if let Some(target_info) = target_info {
+            options.proxy = crate::autotune::recommend::proxy_choice(target_info, sm86, &options.proxy)?.to_owned();
+        } else if sm86 && options.proxy.eq_ignore_ascii_case("version.dll") {
+            options.proxy = "dxgi.dll".into();
+        }
         options.game_dir = target;
         options.source_dir = self.payload.clone()?;
         // The in-game menu's language follows Preferences in every game, whatever that game was installed with.

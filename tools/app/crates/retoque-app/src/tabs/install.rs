@@ -259,6 +259,35 @@ impl RetoqueApp {
 
     pub(crate) fn install_options(&mut self, ui: &mut egui::Ui, installed: bool) {
         {
+            let target_info = self.selected_game().and_then(|game| {
+                game.targets
+                    .iter()
+                    .find(|candidate| Some(&candidate.path) == self.view.target.as_ref())
+            });
+            let sm86 = self.autotune_game_facts().sm86_installed;
+            let choices = target_info.map_or_else(
+                || {
+                    retoque_core::PROXY_NAMES
+                        .into_iter()
+                        .filter(|name| !sm86 || *name != "version.dll")
+                        .collect::<Vec<_>>()
+                },
+                |target| crate::autotune::recommend::proxy_choices(target, sm86),
+            );
+            let selected = target_info
+                .map_or_else(
+                    || {
+                        choices
+                            .iter()
+                            .copied()
+                            .find(|name| name.eq_ignore_ascii_case(&self.view.options.proxy))
+                    },
+                    |target| crate::autotune::recommend::proxy_choice(target, sm86, &self.view.options.proxy),
+                )
+                .or_else(|| choices.first().copied());
+            if let Some(selected) = selected {
+                self.view.options.proxy = selected.into();
+            }
             ui.checkbox(&mut self.view.options.enable_nr, t(self.lang, "inst.enable_nr"));
             let advanced = self.tr("inst.advanced");
             widgets::collapsible(ui, "install_advanced", advanced, widgets::Fold::Section, |ui| {
@@ -272,9 +301,9 @@ impl RetoqueApp {
                             ui.add(egui::Label::new(self.tr("inst.proxy")).wrap_mode(egui::TextWrapMode::Extend));
                         egui::ComboBox::from_id_salt("proxy")
                             .width(180.0)
-                            .selected_text(self.view.options.proxy.clone())
+                            .selected_text(selected.map_or_else(|| self.tr("inst.no_proxy").to_owned(), str::to_owned))
                             .show_ui(ui, |ui| {
-                                for name in retoque_core::PROXY_NAMES {
+                                for name in choices {
                                     ui.selectable_value(&mut self.view.options.proxy, name.to_string(), name);
                                 }
                             })
@@ -399,7 +428,10 @@ impl RetoqueApp {
             let (value, detail, color) = if facts.sm86_installed {
                 (
                     "DLSS-G".to_owned(),
-                    self.tr("tile.fg_sm86").to_owned(),
+                    facts.sm86_proxy.as_ref().map_or_else(
+                        || self.tr("tile.fg_sm86").to_owned(),
+                        |proxy| format!("dlssg_for_sm86 · {proxy}"),
+                    ),
                     theme::palette(ui).GOOD,
                 )
             } else if facts.lsfg_enabled == Some(true) {
@@ -618,6 +650,7 @@ mod tests {
                 dlss: vec![],
                 has_receipt: false,
                 proxies_present: vec![],
+                sm86_proxies: vec![],
                 loaders: vec![],
             }],
             dlss_anywhere: vec![],
@@ -741,6 +774,32 @@ mod tests {
                 h.run_steps(2);
                 assert!(h.query_by_label(t(lang, title)).is_none());
             }
+        }
+    }
+
+    #[test]
+    fn sm86_is_named_and_install_inputs_cannot_select_its_proxy() {
+        for (occupied, requested, expected) in [
+            ("version.dll", "version.dll", "dxgi.dll"),
+            ("winmm.dll", "winmm.dll", "dxgi.dll"),
+            ("dxgi.dll", "dxgi.dll", "winmm.dll"),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let mut app = app(Lang::En, Store::Steam, temp.path(), false);
+            app.payload = Some(temp.path().into());
+            app.library_state.games[0].targets[0].loaders = vec!["dlssg_for_sm86".into()];
+            app.library_state.games[0].targets[0].sm86_proxies = vec![occupied.into()];
+            app.view.options.proxy = requested.into();
+            assert_eq!(app.install_inputs().unwrap().proxy, expected);
+
+            let facts = app.autotune_game_facts();
+            assert_eq!(facts.sm86_proxy.as_deref(), Some(occupied));
+            app.view.intelligence.facts = Arc::new(facts);
+            let mut h = Harness::builder()
+                .with_size([1000., 800.])
+                .build_ui_state(|ui, app: &mut RetoqueApp| app.feature_tiles(ui), app);
+            h.run_steps(2);
+            h.get_by_label_contains(&format!("dlssg_for_sm86 · {occupied}"));
         }
     }
 

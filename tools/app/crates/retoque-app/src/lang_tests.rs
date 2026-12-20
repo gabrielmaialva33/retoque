@@ -35,6 +35,7 @@ fn game(target: &Path) -> Game {
             dlss: vec![],
             has_receipt: false,
             proxies_present: vec![],
+            sm86_proxies: vec![],
             loaders: vec![],
         }],
         dlss_anywhere: vec![],

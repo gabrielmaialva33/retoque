@@ -284,6 +284,7 @@ fn update_all_action_appears_only_when_library_has_updates() {
                 dlss: vec![],
                 has_receipt: true,
                 proxies_present: vec![],
+                sm86_proxies: vec![],
                 loaders: vec![],
             });
             app.library_state.games.push(game);
