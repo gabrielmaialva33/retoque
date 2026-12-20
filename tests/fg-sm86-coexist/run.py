@@ -48,7 +48,7 @@ glue = (ROOT / "retoque/framegen/dlssg/Sm86Coexistence.cpp").read_text()
 # Stop at the point where the old implementation allocates a synthetic handle. Keep the
 # actual outer registration so an early return that loses the RR tag cannot pass.
 route = section(alloc, "namespace NGX_AllocTypes", "} // namespace NGX_AllocTypes") + "}\n"
-route += section(dx12, "static std::unordered_map<", "static ID3D12Device* D3D12Device")
+route += section(dx12, "struct Dx12FeatureTag", "static ID3D12Device* D3D12Device")
 route += glue[glue.index("namespace Retoque::Sm86"):]
 route += section(dx12, "static NVSDK_NGX_Result TryCreateOptiFeature(", "    const uint32_t handleId = IFeature::")
 route += """
@@ -79,7 +79,7 @@ NVSDK_NGX_Result Evaluate(const NVSDK_NGX_Handle* InFeatureHandle, NVSDK_NGX_Par
     auto* InCmdList = &gameList;
     auto* InCallback = &callback;
 """
-route += section(evaluate, "    auto feature =", "    DlssNr::RenderGeometry::Scope geometry")
+route += section(evaluate, "    const auto [feature, geometryKey]", "    DlssNr::RenderGeometry::Scope geometry")
 route += section(evaluate, "    // Keep the six-evaluate timeout", "    // DLSSG through Nvngx_FG")
 route += section(evaluate, "    // OptiScaler internal handling", "\n#pragma endregion")
 nvapi = (ROOT / "OptiScaler/nvapi/NvApiHooks.cpp").read_text()
@@ -92,11 +92,12 @@ exercise("route", route, [
     ('GetModuleHandleW_()(L"sm86_backend.dll") != nullptr', 'GetModuleHandleW_()(L"sm86_backend.dll") == nullptr',
      "a leftover INI alone is not a running mod"),
     ("return provider;", "return &hkNvAPI_GPU_GetArchInfo;", "the proxy sees the original architecture caller"),
-    ("HandleToFeature[handle] = feature;",
-     "HandleToFeature[handle] = feature;\n    for (auto& [h, tag] : HandleToFeature) if (h->Id == handle->Id) tag = feature;",
+    ("HandleToFeature[handle] = { feature, geometryKey };",
+     "HandleToFeature[handle] = { feature, geometryKey };\n"
+     "    for (auto& [h, tag] : HandleToFeature) if (h->Id == handle->Id) tag.feature = feature;",
      "FG creation cannot silence NR on a live RR handle with the same ID"),
-    ("else if (feature == NVSDK_NGX_Feature_SuperSampling || feature == NVSDK_NGX_Feature_RayReconstruction)",
-     "else", "FG release preserves RR geometry"),
+    ("return finishRelease(result);", "DlssNr::RenderGeometry::Forget(handleId); return finishRelease(result);",
+     "FG release preserves RR geometry"),
 ])
 
 

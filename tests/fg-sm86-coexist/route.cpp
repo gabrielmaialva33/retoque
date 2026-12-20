@@ -177,7 +177,12 @@ struct Creation
 };
 Creation ReadCreation(NVSDK_NGX_Parameter* params) { return { params }; }
 unsigned Key(Api, unsigned id) { return id; }
-void Remember(unsigned key, Creation creation) { remembered = creation.params ? key : 0; }
+unsigned Remember(unsigned key, Creation creation, bool native)
+{
+    Check(native == (key == nativeHandle.Id), "only native RR requests independent geometry");
+    remembered = creation.params ? key : 0;
+    return remembered;
+}
 void Forget(unsigned key)
 {
     if (key == remembered)

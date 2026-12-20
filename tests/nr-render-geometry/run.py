@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix="nr-render-geometry-") as folder:
 
     functions = []
     for api, filename, symbol, create_name, factory in (
-        ("D3D12", "Dx12", "D3D12", "CreateFeature", "auto tryResult = TryCreateOptiFeature"),
+        ("D3D12", "Dx12", "D3D12", "CreateFeature", None),
         ("D3D11", "Dx11", "D3D11", "CreateFeature", "FeatureProvider_Dx11::GetFeature("),
         ("Vulkan", "Vk", "VULKAN", "CreateFeature1", "FeatureProvider_Vk::GetFeature("),
     ):
@@ -55,6 +55,40 @@ with tempfile.TemporaryDirectory(prefix="nr-render-geometry-") as folder:
         create = body(text, f"NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_{symbol}_{create_name}(")
         evaluate = body(text, f"NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_{symbol}_EvaluateFeature(")
         release = body(text, f"NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_{symbol}_ReleaseFeature(")
+        if api == "D3D12":
+            # Exercise registration, binding and release with the actual D3D12 handle registry.
+            tags = text[text.index("// Native DLSSD and DLSS-G"):text.index("static ID3D12Device* D3D12Device")]
+            register = create[create.index("const bool rememberGeometry"):create.index("return tryResult;")]
+            bind = evaluate[evaluate.index("const Config& cfg"):evaluate.index("// Keep the six-evaluate timeout")]
+            detach = release[release.index("auto handleId = InHandle->Id;"):release.index("bool skipFgCleanup")]
+            functions.append(f"""
+constexpr unsigned DLSS_MOD_ID_OFFSET = 1000000;
+{tags}
+void CreateD3D12(FakeParams* InParameters, NVSDK_NGX_Handle* output) {{
+    const auto& cfg = *Config::Instance();
+    const auto InFeatureID = NVSDK_NGX_Feature_RayReconstruction;
+    const auto InCmdList = nullptr;
+    const auto TryCreateOptiFeature = [](auto, auto, FakeParams* params, auto) {{
+        NormalizeBackend(params);
+        return NVSDK_NGX_Result_Success;
+    }};
+    auto** OutHandle = &output;
+    {register}
+}}
+DlssNrFrameInfo EvaluateD3D12(NVSDK_NGX_Parameter* InParameters, const NVSDK_NGX_Handle* InFeatureHandle,
+                             DlssNr::Pictures::Judgement* picture = nullptr) {{
+    [[maybe_unused]] const auto handleId = InFeatureHandle->Id;
+    {bind}
+    if (picture)
+        *picture = DlssNr::Pictures::Ask(InParameters, [=] {{ return uintptr_t(InFeatureHandle); }});
+    return GatherGuideFrame(InParameters);
+}}
+void ReleaseD3D12(NVSDK_NGX_Handle* InHandle, NVSDK_NGX_Result result = NVSDK_NGX_Result_Success) {{
+    [[maybe_unused]] {detach}
+    assert(finishRelease(result) == result);
+}}
+""")
+            continue
         statements = []
         for pattern in (r"const bool rememberGeometry\s*=[\s\S]*?;",
                         r"const auto creation\s*=[\s\S]*?;",
@@ -69,15 +103,9 @@ with tempfile.TemporaryDirectory(prefix="nr-render-geometry-") as folder:
         forget = re.search(r"DlssNr::RenderGeometry::Forget\([\s\S]*?;", release)
         functions.append(f"""
 void Create{api}(FakeParams* InParameters, [[maybe_unused]] unsigned handleId) {{
-    [[maybe_unused]] const auto& cfg = *Config::Instance();
-    NVSDK_NGX_Handle handle {{ handleId }};
-    auto* output = &handle;
-    [[maybe_unused]] auto** OutHandle = &output;
     {snapshot}
 }}
 DlssNrFrameInfo Evaluate{api}(NVSDK_NGX_Parameter* InParameters, [[maybe_unused]] unsigned handleId) {{
-    [[maybe_unused]] const auto& cfg = *Config::Instance();
-    [[maybe_unused]] auto feature = NVSDK_NGX_Feature_SuperSampling;
     {scope[0] if scope else ""}
     return GatherGuideFrame(InParameters);
 }}
