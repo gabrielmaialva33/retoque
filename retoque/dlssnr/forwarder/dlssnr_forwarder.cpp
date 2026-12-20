@@ -11,8 +11,8 @@
 // overloads then eight Get overloads, in this order: ULL, float, double, uint, int, ID3D11Resource*,
 // ID3D12Resource*, void*. MSVC lays each overload group out in reverse, so the slots run the other way: setters
 // 0 void*, 1 ID3D12Resource*, 2 ID3D11Resource*, 3 int, 4 unsigned int, 5 double, 6 float, 7 unsigned long long,
-// and each getter eight above its setter (checked 2026-10-31 against every name the model reads,
-// docs/dlssnr/design/parameter-slots.md). The block keeps the type a value was written with: int and unsigned int
+// and each getter eight above its setter (docs/dlssnr/design/parameter-slots.md).
+// The block keeps the type a value was written with: int and unsigned int
 // convert, a pointer and a number do not.
 
 #define WIN32_LEAN_AND_MEAN
@@ -123,14 +123,9 @@ int g_hostAbi = 0;
 
 // Fault containment for every call into the model.
 //
-// A fault inside nvngx_dlssnr.dll -- an access violation in D3D12Core under its evaluate has been
-// recorded by the feeder project -- used to take the game down with it. Worse than the crash is what
-// follows one that is caught: the model can be left holding its own lock, and the feeder saw the
-// next call into it throw "resource deadlock would occur". So a fault is caught once, remembered for
-// the life of the process, and from then on nothing enters the model again -- not an evaluate, not a
-// create, not even a release or shutdown. The host reads the state through dlssnr_fault_state and
-// switches Neural Rendering off for the session. What the model had already recorded into the game's
-// command list before faulting cannot be taken back; that is the part this does not fix.
+// A fault can leave the model holding its own lock. Never re-enter it in this process, even to
+// release or shut down. The host reads dlssnr_fault_state to disable NR for the session.
+// Commands already recorded in the game's list cannot be rolled back.
 //
 // The value returned for a faulted or refused call. Outside the NGX result range (0xBAD00000 plus a
 // small index) so it cannot be mistaken for anything the model says itself.
@@ -289,10 +284,8 @@ extern "C"
     using PFN_NrVkInitExt = int(__cdecl*)(unsigned long long, const wchar_t*, void*, void*, void*, int, const void*);
     using PFN_NrVkCreate = int(__cdecl*)(void*, int, const void*, void**);
     using PFN_NrVkEvaluate = int(__cdecl*)(void*, const void*, const void*, void*);
-    // The device-specific shutdown NGX exports takes an out count of what is left after it (the D3D12 one does too:
-    // NVNGXProxy::ShutdownDx12Device). Declared with it: a one-argument call leaves the pointer to whatever is in the
-    // register, and the core was seen writing through it (a null write inside _nvngx.dll, 2026-10-14). If the entry
-    // reads only the device, the extra argument is ignored.
+    // Shutdown1 can write a remaining count like NVNGXProxy::ShutdownDx12Device. Omitting the
+    // pointer leaves a garbage address in the argument register; device-only implementations ignore it.
     using PFN_NrVkShutdown1 = int(__cdecl*)(void*, unsigned int*);
 
     struct VkSnippet
@@ -456,9 +449,8 @@ extern "C"
     // as for every call into the model. dlssnr_last_stats_result is the callback's own answer.
     //
     // Vulkan asks through dlssnr_vk_query_stats, the same query gated on NGX being up on a Vulkan device here. The
-    // model publishes a stats callback per API, each from that API's PopulateParameters_Impl, and no Vulkan block the
-    // host uses carries one (the after-upscale route allocates its own; the present host's capability block was seen
-    // without it, 2026-10-31). So a Vulkan block without the callback is populated first. The Vulkan populate
+    // model publishes a stats callback per API through PopulateParameters_Impl. Both the after-upscale block and
+    // the present host's capability block can lack it, so populate missing callbacks first. The Vulkan populate
     // (310.8.2.0 and 310.9.16.0, read off the binaries) checks its caller's module path, like every snippet entry, and
     // then writes exactly two values, DLSSNRGetStatsCallback and DLSSNRComputeScalingRatioCallback, both through the
     // void* setter: nothing a live feature reads.
@@ -732,19 +724,13 @@ extern "C"
 
     // Initialises NGX on a D3D11 device, four ways, reporting each.
     //
-    // The feature itself says D3D11 is supported -- GetFeatureRequirements answers 0x0 with a minimum
-    // architecture of Blackwell, which is the card this runs on. So a refusal from Init is about the
-    // call, not the platform, and the candidates are few enough to try in one run:
-    //
     //   1  _Ext on our own private copy of the snippet
     //   2  plain Init on that copy
     //   3  _Ext on the shared module the D3D12 path already initialised
     //   4  plain Init on that shared module
     //
-    // Three and four use the module the D3D12 path owns. That is what the review warned against, because
-    // one snippet keeps one global core and a D3D11 init could leave it holding a D3D11 device. They run
-    // last, after D3D12 has had its turn, and only behind the flag -- but they are also the variants most
-    // likely to work, since the snippet may expect to be reached through a core that is already up.
+    // Try the shared module last, after D3D12 and only in the opt-in probe. Each snippet has one
+    // global core; D3D11 init could leave the D3D12 path holding a D3D11 device.
     //
     // Returns the first result that succeeds, or the last failure. attemptOut says which one answered.
     __declspec(dllexport) int dlssnr_d3d11_init(const wchar_t* snippetPath, const wchar_t* dataPath, void* device,
