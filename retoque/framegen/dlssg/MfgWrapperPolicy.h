@@ -29,8 +29,7 @@ inline Match Scan(std::span<const Section> sections)
 {
     // Ignore the complete immediate during matching, then validate it as a DWORD. Unsupported values
     // still count toward uniqueness: a second generic min() must not disappear behind ceiling filtering.
-    // r8d: Streamline 2.7.1. edx: 2.7.3, 2.7.30, 2.8.0, 2.9.0, 2.9.1 and 2.14.1;
-    // each was unique in executable sections of eleven copies from ten games (2026-10-14).
+    // r8d: Streamline 2.7.1. edx: 2.7.3, 2.7.30, 2.8.0, 2.9.0, 2.9.1 and 2.14.1.
     // 2.14.1 already carries five; earlier observed wrappers carry three.
     constexpr uint8_t edx[] = { 0xBA, 0, 0, 0, 0, 0x3B, 0xCA, 0x0F, 0x42, 0xD1 };
     constexpr uint8_t r8[] = { 0x41, 0xB8, 0, 0, 0, 0, 0x41, 0x3B, 0xC8, 0x44, 0x0F, 0x42, 0xC1 };

@@ -8,12 +8,8 @@
 #include <string>
 #include <vector>
 
-// Multi Frame Generation below Ada: step 0, a log-only probe.
-//
-// docs/dlssnr/design/mfg-rtx20-30.md proposes letting RTX 20/30 owners run NVIDIA's own DLSS-G from the
-// game's own provider. Step 0 writes nothing: no memory patch, no file, no ini/Config key. It only looks
-// at the provider the game loaded and logs what it finds, so a 30-series tester (Rafael's RTX 3060) can
-// send back the one thing nobody here can measure -- what the gates answer on hardware NVIDIA declines.
+// Multi Frame Generation below Ada: log-only probe of the game-loaded provider and its capability
+// response. No provider or configuration changes (docs/dlssnr/design/mfg-rtx20-30.md).
 //
 // Everything that decides, counts, or formats lives here, in std-only code, so the host tests can compile
 // it without Windows headers. The Windows glue (reading the PE, the GPU, the driver, issuing the one

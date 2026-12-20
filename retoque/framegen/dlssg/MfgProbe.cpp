@@ -72,9 +72,8 @@ std::string VersionText(const version_t& v)
 }
 
 // Mirrors DlssNr::NgxInfo::DriverFromLoaderVersion: the driver core's file version (e.g. 32.0.16.1692)
-// encodes the driver number (616.92) in its last two fields. On native Windows -- where Rafael's test
-// runs -- _nvngx.dll is the real driver's, so this is the real driver version; under Proton it would be
-// the Wine loader's Windows-branch build.
+// encodes the Windows driver number (616.92) in its last two fields. Under Proton it identifies
+// the Wine loader's Windows-branch build, not the installed Linux driver.
 std::string DriverFromLoaderVersion(const version_t& v)
 {
     if (v.major < 30 || v.patch > 99 || v.reserved > 9999)
