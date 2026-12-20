@@ -168,6 +168,8 @@ inline PresentHdrStatus hdr;
 inline bool IsRunning() { return running && !nativeVk; }
 inline bool IsRunningVk() { return running && nativeVk; }
 inline const char* FailureReason() { return failure; }
+inline const char* FailureReasonVk() { return ""; }
+inline const char* AdapterRefusal() { return nullptr; }
 inline void RetryAfterFailure() {}
 inline void RetryEnlargement() {}
 inline unsigned long long FramesVk() { return 120; }

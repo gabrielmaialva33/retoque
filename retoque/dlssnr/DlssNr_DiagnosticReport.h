@@ -38,6 +38,7 @@ enum class Pass : uint8_t
     NotRunning,    // failureReason says why, or empty: waiting for the upscaler
     RunningD3D12,  // the D3D12 pass, its bridges and present hosts
     RunningVulkan, // the native Vulkan pass
+    AdapterUnavailable,
 };
 
 // Independent, historical GPU regions. All labels are owned values supplied by the menu snapshot.
@@ -377,6 +378,9 @@ inline std::string Build(const Inputs& in)
         break;
     case Pass::RunningVulkan:
         line("Pass: running natively on Vulkan (" + std::to_string(in.vulkanFrames) + " frames)");
+        break;
+    case Pass::AdapterUnavailable:
+        line("Pass: unavailable on this adapter: " + in.failureReason);
         break;
     default:
         line(in.failureReason.empty() ? "Pass: waiting for the upscaler to run"

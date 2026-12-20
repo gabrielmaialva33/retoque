@@ -402,8 +402,13 @@ static DlssNr::StatusPage::Inputs CollectStatusInputs(Config* config)
                                        : DlssNr::StatusPage::Backend::None;
     if (DlssNr::DriverGate::Refuses())
         in.failure = DlssNr::DriverGate::Process().Reason();
+    else if (const char* why = DlssNr::AdapterRefusal())
+        in.failure = why;
     else if (in.backend == DlssNr::StatusPage::Backend::None)
-        in.failure = DlssNr::FailureReason();
+    {
+        const char* vkFailure = DlssNr::FailureReasonVk();
+        in.failure = *vkFailure ? vkFailure : DlssNr::FailureReason();
+    }
     in.apply = config->DlssNrApplyModel.value_or_default();
     if (const char* status = DlssNr::HookStatus())
         in.hook = status;
@@ -525,7 +530,14 @@ static std::string CollectDiagnosticReport(Config* config)
     // Used.
     in.applyModel = config->DlssNrApplyModel.value_or_default();
     in.hookMethod = config->DlssNrHookMethod.value_or_default();
-    if (vulkan)
+    if (DlssNr::DriverGate::Refuses())
+        in.failureReason = DlssNr::DriverGate::Reason();
+    else if (const char* why = DlssNr::AdapterRefusal())
+    {
+        in.pass = DR::Pass::AdapterUnavailable;
+        in.failureReason = why;
+    }
+    else if (vulkan)
     {
         in.pass = DR::Pass::RunningVulkan;
         in.vulkanFrames = DlssNr::FramesVk();
@@ -533,7 +545,10 @@ static std::string CollectDiagnosticReport(Config* config)
     else if (DlssNr::IsRunning())
         in.pass = DR::Pass::RunningD3D12;
     else
-        in.failureReason = DlssNr::FailureReason();
+    {
+        const char* vkFailure = DlssNr::FailureReasonVk();
+        in.failureReason = *vkFailure ? vkFailure : DlssNr::FailureReason();
+    }
     if (const char* status = DlssNr::HookStatus(); status != nullptr)
         in.hookStatus = status;
     in.guidesLine = DlssNr::PresentGuidesLine();
@@ -1860,10 +1875,7 @@ void RenderMenu(Config* config, float menuResScale)
         if (const char* scene = DlssNr::NativeDx11SceneStatus())
             routeNotice = scene;
 
-        // Turning the pass off does not release the model, so the feature handle stays alive and
-        // IsRunning keeps answering yes. Reporting a cost from that was wrong in the way that matters
-        // most: the toggle is how anyone A/Bs this, so the one moment the number is read is the one
-        // moment it describes the frame before last.
+        // A retained feature is not evidence of work while disabled or on a refused adapter.
         if (!enabled)
         {
             if (!driverBlocked)
@@ -1872,18 +1884,29 @@ void RenderMenu(Config* config, float menuResScale)
                               ? Localization::Tr("Off. The model stays loaded, so turning this back on is immediate.")
                               : Localization::Tr("Off"));
         }
+        else if (DlssNr::DriverGate::Refuses())
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), Localization::Tr("Off for this session: %s."),
+                               Localization::Tr(DlssNr::DriverGate::Reason()));
+        }
+        else if (const char* why = DlssNr::AdapterRefusal())
+        {
+            // No session latch or Retry button: another render device can be admitted immediately.
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Localization::Tr(why));
+        }
         else if (!DlssNr::IsRunning() && !vulkan)
         {
-            const char* reason = DlssNr::FailureReason();
+            const char* vkFailure = DlssNr::FailureReasonVk();
+            const char* reason = *vkFailure ? vkFailure : DlssNr::FailureReason();
 
             if (reason[0] != 0)
             {
                 ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), Localization::Tr("Off for this session: %s."),
                                    Localization::Tr(reason));
-                // Not after the driver gate's refusal: a retry would be refused the same way.
+                // Retry only clears D3D12 state. Neither a driver nor a Vulkan failure can be retried here.
                 if (!DlssNr::DriverGate::Refuses())
                 {
-                    if (ImGui::SmallButton(Localization::Label("Retry")))
+                    if (!*vkFailure && ImGui::SmallButton(Localization::Label("Retry")))
                         DlssNr::RetryAfterFailure();
                 }
             }
@@ -2328,18 +2351,10 @@ void RenderMenu(Config* config, float menuResScale)
                        "\ndownscaler, so the two can differ and run at the same time.");
         }
 
-        HelpMarker("What fraction of the frame the model works at. Cost falls with the square of"
-                   "\nthis, so half resolution is roughly a quarter of the time."
-                   "\n\nThe frame is never reduced. Only the model's contribution is computed small"
-                   "\nand enlarged, so the picture underneath is untouched whatever this says."
-                   "\n\nWhat it trades: the shading the model adds is broad and survives enlargement;"
-                   "\nthe fine structure it synthesises does not, and softens. Worth having when the"
-                   "\npass costs more than you want to pay for the detail it returns."
-                   "\n\nThe frame itself stays at full detail whatever this says -- only the"
-                   "\nmodel's own work is done small."
-                   "\n\nauto is full size on RTX 40 and later and half size on RTX 20 and 30: an RTX 3060"
-                   "\nmeasured 25 times an RTX 4090's per-pixel cost. Moving the slider replaces"
-                   "\nit; Auto puts it back.");
+        HelpMarker("Scales the model input, not the game. Half size processes a quarter"
+                   "\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften."
+                   "\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50."
+                   "\nMoving the slider overrides Auto. It cannot enable unsupported hardware.");
 
         // docs/dlssnr/design/pause-without-frame-gen.md. D3D12 and the bridges only: native Vulkan has no such
         // admission.

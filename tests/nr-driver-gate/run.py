@@ -146,13 +146,14 @@ def retry_guarded(text):
     button = 'ImGui::SmallButton(Localization::Label("Retry"))'
     action = 'DlssNr::RetryAfterFailure();'
     return (text.count(button) == 1 and guard.count(button) == 1 and
-            re.search(r'if \(ImGui::SmallButton\(Localization::Label\("Retry"\)\)\)\s*'
+            re.search(r'if \(!\*vkFailure && ImGui::SmallButton\(Localization::Label\("Retry"\)\)\)\s*'
                       r'DlssNr::RetryAfterFailure\(\);', guard) is not None and action in guard)
 
 
 require(retry_guarded(render),
         '"Retry" must not be offered when the driver gate refuses the model (it would be a dead control)')
 retry_mutants = {
+    'D3D12 retry for Vulkan': render.replace('!*vkFailure && ', '', 1),
     'unconditional retry': render.replace('if (!DlssNr::DriverGate::Refuses())', 'if (true)', 1),
     'inverted refusal': render.replace('if (!DlssNr::DriverGate::Refuses())',
                                        'if (DlssNr::DriverGate::Refuses())', 1),

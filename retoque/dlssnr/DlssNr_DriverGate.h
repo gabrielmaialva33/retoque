@@ -28,8 +28,8 @@ inline constexpr unsigned int kNgxResultOutOfDate = 0xBAD0000Cu;
 inline constexpr const char* kTooOldReason =
     "this NVIDIA driver is too old for Neural Rendering; update to 610.88 or newer (616.64 or newer recommended)";
 inline constexpr const char* kOutOfDateReason =
-    "NGX answered FAIL_OutOfDate: this NVIDIA driver cannot run Neural Rendering; update to 610.88 or newer "
-    "(616.64 or newer recommended)";
+    "NGX answered FAIL_OutOfDate: update the NVIDIA driver. Windows: 610.88 or newer (616.64 or newer recommended). "
+    "On Proton, update the Linux host driver";
 
 enum class Verdict
 {
