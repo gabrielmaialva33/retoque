@@ -40,7 +40,9 @@ also need the matching Retoque forwarder `nvngx.dll_dlssnr.dll`. The forwarder i
 - The default D3D12 placement is after the upscaler (`Stage=0`, `HookMethod=1`). When the D3D11
   default would be native DLSS, NR can choose `dlss_12` on an eligible device. An explicit
   `Dx11Upscaler` wins. The optional D3D11 requirements probe checks the game's adapter; even a
-  successful init does not establish feature creation or evaluation.
+  successful init does not establish feature creation or evaluation. If it logs
+  `nvngx.dll_dlssnr.dll is missing dlssnr_d3d11_requirements`, use the forwarder from the same
+  Retoque build. The probe skips init rather than assuming support.
 - **Upscaler selection is separate.** For ordinary NGX super-resolution input, the
   [D3D12 selector](../OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp) tries FFX for detected FSR 4 support,
   otherwise DLSS if eligible and initialized, otherwise XeSS. [D3D11](../OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp)
@@ -53,12 +55,18 @@ also need the matching Retoque forwarder `nvngx.dll_dlssnr.dll`. The forwarder i
 
 ## Which adapter and driver?
 
-The in-game D3D paths match the game's device by adapter LUID, not display order. Missing or zero
-LUIDs do not inherit the only NVIDIA GPU. Vulkan reads the physical device's properties with
-Retoque's spoofing suppressed. It borrows architecture data only from a unique vendor/device match;
-otherwise it uses that physical device's name. Two identical cards may share a PCI model ID.
+The in-game D3D paths match the game's device by adapter LUID, not display order. On Wine/Proton,
+DXVK and vkd3d-proton can give the same GPU different LUIDs. If a **nonzero** LUID has no match,
+NR can check the only hardware adapter when it is NVIDIA. An exact match always wins, including a
+software adapter (refused). An unmatched LUID on native Windows, any zero LUID or an ambiguous
+inventory stays unverified. One NVIDIA alongside an Intel or AMD GPU is **not** a single-GPU system.
+
+Vulkan reads the physical device's properties with Retoque's spoofing suppressed. It borrows
+architecture data only from a unique vendor/device match; otherwise it uses that physical device's
+name. Two identical cards may share a PCI model ID.
 The [hardware check](../retoque/gpu/NrHardware.h) excludes non-NVIDIA, known GTX and pre-RTX hardware.
-An RTX name can identify a candidate when architecture data is missing. The [scale resolver](../retoque/dlssnr/DlssNr_WorkingScale.cpp)
+An RTX name (including `TITAN RTX`) can identify a candidate when architecture data is missing.
+The [scale resolver](../retoque/dlssnr/DlssNr_WorkingScale.cpp)
 can still recognize GeForce RTX 20/30 for cost alone; an accepted device without a known lower tier
 uses 1.00. A cost hint never grants admission. The menu shows the last observation, not a new probe.
 
@@ -85,6 +93,8 @@ Retry is not a workaround. See the [driver gate](dlssnr/design/driver-gate.md).
 2. In `OptiScaler.log`, check `DLSS-NR: NVIDIA driver`, `DLSS-NR: Wine/Proton` or a version warning.
    With NR enabled and a route reached, look for `DLSS-NR: WorkingScale=auto is` plus the real GPU,
    PCI IDs and both override states, or `DLSS-NR: render adapter ... declined:` and the reason.
+   `DLSS-NR: Wine/Proton LUID ... not found; checking the only hardware adapter:` indicates the
+   single-GPU fallback, not a successful model call.
    A diagnostic export can say `Pass: unavailable on this adapter:` even if an old feature is resident.
 3. Verify actual work. On D3D12 compare `DLSS-NR working size:` and `DLSS-NR coverage` counters
    (`model_ok`, `model_failed`, `applied_recorded`). On Vulkan distinguish `feature up at` from

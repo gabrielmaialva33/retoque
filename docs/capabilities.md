@@ -30,20 +30,23 @@ model input. They neither change game resolution nor authorize another feature.
 | GTX 16 | Refuse NR, including known TU116/TU117 | The upstream DLSS input hint includes GTX 16. It does not authorize the NR model or an automatic NR bridge. |
 | AMD RDNA 2 / 3 / 4, Intel Arc, Steam Deck internal GPU | Refuse NR; normal scaling remains separate | Synthetic non-NVIDIA cases only. No FSR, XeSS, frame-generation, SteamOS or performance qualification from an NR refusal. |
 
-**2026-12-20, source `6feafaf3`:** MSVC x64 Release built under Wine. Host coverage:
+**2026-12-20, runtime sources `55ebb73d`:** Host coverage:
 [driver and render-device decisions](../tests/nr-driver-gate/adapter_cases.h),
 [D3D12 refusal before recording](../tests/nr-before-upscale/README.md),
 [D3D11 choice](../tests/nr-dx11-route/README.md) and [probe](../tests/nr-model-loader/README.md),
-[Vulkan pre-upscale](../tests/nr-vk-pre-upscale/README.md) and [present](../tests/nr-vk-present-host/README.md).
+[Vulkan pre-upscale](../tests/nr-vk-pre-upscale/README.md), [present](../tests/nr-vk-present-host/README.md),
+[device retirement](../tests/nr-vk-recording/route_cases.cpp) and
+[sensor selection](../tests/overlay-sensor-parsers/test.cpp).
 These checks use fakes and source contracts. **No current GPU, game, native Windows or Proton run.**
 
 - **Windows native:** a known system NVIDIA driver below 610.88 blocks NR even if another vendor
   drives the desktop. 616.64 or newer is recommended. An unknown version is not a positive check.
-- **Wine/Proton:** the Windows floor is not applied to Linux driver numbers. A reported NGX
+- **Wine/Proton:** when a nonzero D3D LUID has no match, a single hardware adapter can still be
+  checked if it is NVIDIA. The Windows floor is not applied to Linux driver numbers. A reported NGX
   `FAIL_OutOfDate` at guarded setup calls still blocks NR for the process. This is not a
   [native Linux backend](dlssnr/design/native-linux-route.md).
-- **Mixed devices:** the game path checks the D3D adapter LUID or the Vulkan physical device, not
-  a game-facing spoof or the only NVIDIA card in the system. A refused adapter does not by itself
+- **Mixed devices:** the game path checks the D3D adapter LUID or the Vulkan physical device. Neither
+  a game-facing spoof nor the presence of one RTX card identifies the renderer. A refusal does not by itself
   block another device. The [capture host](#windows-capture-app) instead needs its source monitor
   on an identifiable RTX adapter for NR. See [adapter and driver policy](hardware-support.md#which-adapter-and-driver).
 
