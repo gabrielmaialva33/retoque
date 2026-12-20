@@ -1,11 +1,7 @@
 #pragma once
 
-// An indirect display adapter (Parsec's virtual display, a streaming or remote-desktop display driver) is enumerated by
-// DXGI with the name, vendor and device id of the GPU it renders with, but it cannot render itself and NVAPI does not
-// know its LUID. On Rafael's RTX 3060 (2026-10-29) such an adapter came first in DXGI's order, ahead of the real GPU:
-// as IdentifyGpu's first adapter it became the "primary GPU", with no NVIDIA architecture and so no DLSS. The kernel
-// says what it is: KMTQAITYPE_ADAPTERTYPE, IndirectDisplayDevice set and RenderSupported clear. Anything that cannot be
-// asked counts as a normal adapter, as before. Idea from the 2026-10-04 survey (C-fg-display.md, item 6).
+// DXGI can list a virtual display before its render GPU with the same name and PCI IDs but a
+// different LUID. Only exclude a confirmed non-rendering indirect display; keep unknown adapters.
 
 #include <windows.h>
 #include <d3dkmthk.h>
