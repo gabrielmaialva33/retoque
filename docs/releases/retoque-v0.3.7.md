@@ -78,7 +78,14 @@ choose **More info**, then **Run anyway**.
 - Field, Linux: RTX 4090, GE-Proton11-19, The Witcher 3 (D3D12), 2026-12-20: NR active after Ray Reconstruction
   with frame generation at about 3x and zero model failures; the adapter was accepted. Local Release build of the
   merged source, **not the shipped CI binary**.
-- Host tier and CI results for the tagged commit are recorded below once CI finishes.
+- Full strict host tier: **178/178 PASS**, no skips, locally on the merged source and in the CI release workflow.
+  App `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` (**692 passed**,
+  0 failed, 7 ignored); `python3 tools/check_docs.py` passed.
+- CI release workflow on the tagged commit `26750fbe`: strict host tier **178/178 PASS**, Release build with
+  MSBuild 18.13.1.56102, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
+  `OptiScaler.dll` `62de18ef660d1117d65ad3a2a45a0f8f7918adc5a34d9da3f53630409d709d49`,
+  `nvngx.dll_dlssnr.dll` forwarder `e58fd3069cd1099799329099a1ecc40b29a8ef1b4dfc63141ec9acb168d3cfd0`,
+  `RetoqueWindowHost.exe` `797ce1d08ccf43cd1891390ae781e83dd531074ef4be729360e3a94b22deb534`.
 
 ## Known issues
 
