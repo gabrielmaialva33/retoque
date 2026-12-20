@@ -25,8 +25,7 @@ inline bool LiveWanted(uint32_t source, bool hdr, bool usableTexture, bool holdi
 
 inline bool InvalidateOnSourceChange(bool wasGameExposure, uint32_t source) { return source == 1 && !wasGameExposure; }
 
-// Keep this fork's preExposure / exposure * trim convention and operation order.
-// This deliberately does not import the different GameWhite/ExposureScale law from PR #14.
+// Keep the preExposure / exposure * trim convention and operation order.
 inline float WhitePoint(uint32_t source, bool hdr, float slider, float trim, float heldExposure, float preExposure,
                         float anchored, bool latched = false)
 {
@@ -46,21 +45,11 @@ enum class LatchReason : uint8_t
     BothEnds,
 };
 
-// Plausibility latch for WhitePointSource=1.
-// Watches the implied white point (PreExposure / exposure, without the user's trim and before the 0.01..4096 clamp)
-// of accepted readings. Control published an exposure that jumped between 0.00025 and 116 within seconds, which
-// put the white point on the 0.01 floor one moment and the 4096 ceiling the next. Once a game's exposure has been
-// implausible at both ends, the latch holds for the session and DLSS-NR uses paper white instead.
-//
-// A test of how far the white point moves was tried first (more than 8 stops within 120 readings, as Skynizz's
-// fork does) and latched in Crimson Desert, whose eye adaptation took the white point from 0.28 to 303 within 120
-// readings during a scene change. A real exposure moves a long way; it does not leave the plausible range on both
-// sides. One end alone is not enough either: a loading screen or a black frame can push the exposure to an extreme
-// for a moment without the value being meaningless.
+// WhitePointSource=1: test preExposure / exposure before trim and clamping. Real eye adaptation
+// can span many stops; a black or loading frame can cross one bound. Only repeated excursions past
+// both bounds switch to paper white for the session (docs/dlssnr/design/multi-point-anchoring.md).
 struct PlausibilityLatch
 {
-    // Implied white points outside [0.02, 512] are not a scene a game exposes for. Crimson Desert, which
-    // adapts hard, stays within 0.10..307.
     static constexpr float kMinImpliedWhite = 0.02f;
     static constexpr float kMaxImpliedWhite = 512.0f;
 

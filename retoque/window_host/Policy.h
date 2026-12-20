@@ -7,8 +7,11 @@
 
 #pragma once
 
+#include "../gpu/NrHardware.h"
+
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace RetoqueWindowHost::Policy
 {
@@ -21,7 +24,7 @@ inline constexpr uint32_t kAffinityMonitor = 0x01;
 inline constexpr uint32_t kAffinityExcludeFromCapture = 0x11;
 
 inline constexpr int32_t kMinimumSide = 50;
-inline constexpr uint32_t kNvidia = 0x10DE;
+inline constexpr uint32_t kNvidia = Retoque::NrHardware::kNvidia;
 
 struct WindowFacts
 {
@@ -137,13 +140,13 @@ inline Decision DecideSource(const SourceFacts& s)
 
 // Capture, transport, NR and the preview all run on the adapter driving the monitor the source is on; version 1 never
 // copies across adapters (a source on an integrated GPU's display is refused, as NeuRotic does).
-inline const char* AdapterRefusal(bool outputFound, uint32_t vendorId)
+inline const char* AdapterRefusal(bool outputFound, uint32_t vendorId, std::string_view name)
 {
     if (!outputFound)
         return "the monitor showing the window is on no adapter this host can see";
     if (vendorId != kNvidia)
         return "the monitor showing the window is driven by a non-NVIDIA adapter; version 1 does not copy across "
                "adapters";
-    return nullptr;
+    return Retoque::NrHardware::Refusal(vendorId, name);
 }
 } // namespace RetoqueWindowHost::Policy

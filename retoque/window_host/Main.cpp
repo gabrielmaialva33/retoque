@@ -266,7 +266,7 @@ int RunCapture(const Pr::Options& options)
     const Sources::AdapterChoice adapter = Sources::AdapterFor(source, devices.factory.Get());
     if (test)
         test->stats.adapter = adapter.name;
-    if (const char* refusal = Policy::AdapterRefusal(adapter.outputFound, adapter.vendorId);
+    if (const char* refusal = Policy::AdapterRefusal(adapter.outputFound, adapter.vendorId, adapter.name);
         refusal != nullptr && !(options.noNr && adapter.outputFound))
         return Refuse(Exit::SourceRefused, "adapter", refusal);
     if (!devices.Create(adapter.adapter.Get(), why))
@@ -548,8 +548,7 @@ int RunCapture(const Pr::Options& options)
             }
         }
         const HRESULT presented = output.Present(options.vsync);
-        // From the dequeue, not SystemRelativeTime: on the RTX 3060 run (2026-12-19) the compositor's stamp was ahead
-        // of Present's return for all but 3 of 638 frames, so a source-relative age was negative and discarded.
+        // Use dequeue time: the compositor's SystemRelativeTime can be ahead of Present's return.
         const int64_t ageTicks = test ? NowTicks() - frame.dequeued : 0;
         if (test && FAILED(presented))
             test->stats.presentError = presented;

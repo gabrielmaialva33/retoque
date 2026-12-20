@@ -155,8 +155,6 @@ struct Dx12Backend
         HRESULT result = S_OK;
         if (capture::AllocReadback(recording.device, desc, out, &result))
             return true;
-        // The menu says only that the buffers could not be created; the log says which one and why (2026-11-18: an
-        // RTX 3060 under Dying Light: The Beast refused every capture with no further evidence).
         LOG_INFO("DLSS-NR capture: readback for the {} not created: {:X} (format {} copied as {}, {}x{}, dimension {}, "
                  "flags {:X}, footprint {} bytes, device {:X})",
                  which == 0 ? "original" : "processed", static_cast<unsigned>(result),

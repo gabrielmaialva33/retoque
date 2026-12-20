@@ -1,8 +1,7 @@
 # What `WorkingScale=auto` means, per GPU
 
-Status: **implemented, measured on one card below Ada.** It acts on
-[model-cost-across-architectures.md](model-cost-across-architectures.md), which recorded the cost and
-proposed nothing.
+Status: **implemented, measured on one card below Ada.** See the [cost measurements](model-cost-across-architectures.md)
+and the separate [hardware and driver requirements](../../hardware-support.md).
 
 ## The problem
 
@@ -19,7 +18,7 @@ on an RTX 20 or 30 card and switches the pass on starts there, before they find 
 |---|---|
 | Ada and later (RTX 40, 50) | 1.0, as before |
 | Turing and Ampere (RTX 20, 30) | 0.5 |
-| Not identified | 1.0, as before |
+| Eligible, cost tier unknown | 1.0 |
 
 There is no new key. An explicit `WorkingScale` wins everywhere, as it always did.
 `RRWorkingScale` was not touched at first (a flat 0.5 on every card). Since 2026-11-01 its `auto`
@@ -34,10 +33,8 @@ auto is 0.5, an explicit 100% would have silently turned back into 50% at the ne
 It is the half-scale point that was measured below Ada. On the 3060, 960x540 cost 16.8 ms against
 53.3 ms at full scale, 68% less. Subnautica 2 on the same machine measured 18.7 ms at 0.5.
 
-The "25x" that the ini and the menu quote is the per-pixel term of one RTX 3060 against one RTX 4090,
-with the operating system and driver also different. The 3060 is three to four times slower at
-general compute, so architecture accounts for something like 7x of it. A 3090 against a 4060 would
-land somewhere else. The text says "an RTX 3060 measured", not "RTX 30 costs".
+The measured 25x per-pixel difference compares one RTX 3060 and one RTX 4090, with different
+operating systems and drivers. It is not a performance ratio for whole GPU generations.
 
 It is also where the rest of the defaults already sat at the time. `RRWorkingScale` defaulted to 0.5, and the
 default enlargement (`Transfer=1`, matched residual) is the one that removes the colour shift at 50%.
@@ -47,9 +44,9 @@ It would turn a line through two points into a law. A flat 0.5 is only what was 
 
 ## What it does not do
 
-It does not make the pass viable on these cards. 16.8 ms is a whole 60 fps frame, and Subnautica 2
-ran at about 19 real fps with the pass on at 0.5. The earlier note's conclusion stands: the hardware
-floor for this model is Ada. This is the less bad default for someone who switches it on anyway.
+It does not guarantee a usable frame rate. 16.8 ms is a whole 60 fps frame, and Subnautica 2
+ran at about 19 real fps with the pass on at 0.5. That is a cost observation, not an architecture
+requirement for every model.
 
 It also does not say what 0.5 costs in image. One outside measurement points the other way, and it is open here
 (2026-10-29). The Universal MFG Unlocker v1.7.0 (`dashdogy/RTX40MFG-Unlock`, MIT, `b97deee`) floors its own
@@ -63,8 +60,8 @@ does not choose between cost and detail.
 ## `RRWorkingScale` follows the same rule (2026-11-01)
 
 `[DlssNr] RRWorkingScale=auto`, the model's scale on the ray-reconstruction route, was a flat 0.5 on every card.
-It now resolves through the same `AutoWorkingScale()` as `WorkingScale`: **1.0 on Ada and later and on an
-unidentified GPU, 0.5 on Turing and Ampere.** The renderer and the menu read `DlssNr::RRWorkingScale()`; the key is
+It uses the same adapter-specific scale as `WorkingScale`: **1.0 on Ada and later or an unknown cost tier,
+0.5 on Turing and Ampere.** The renderer passes its own automatic scale to `DlssNr::RRWorkingScale`; the key is
 `SoftDefault` for the same reason as `WorkingScale`, and the RR slider gained the same "(auto)" reading and **Auto**
 button. An explicit value wins, as before.
 
@@ -83,7 +80,7 @@ What it costs and what it does not settle:
 - **RTX 20 and 30 do not change**: auto is still 0.5 there.
 - A config saved before this change with the old default 0.5 wrote `auto`, not 0.5, so such an ini now gets 1.0 on
   Ada. Set `RRWorkingScale=0.5` to keep the old cost.
-- The adapter line in the log names `WorkingScale` only; the RR working size is in the `DLSS-NR working size:` line.
+- The adapter log identifies both overrides; the RR working size is in the `DLSS-NR working size:` line.
 - Not measured on a card below Ada on this route, and no image-quality judgement beyond the retention note above.
 
 ## Which GPU, and how it is identified
@@ -92,14 +89,18 @@ What it costs and what it does not settle:
 display GPU and a separate render GPU is exactly where those two differ. The one Ampere machine this
 project has seen is one: an RX 570 drives the display and the 3060 renders.
 
-- **D3D12**: the device's adapter LUID, matched against IdentifyGpu's list.
-- **Vulkan**: the physical device's PCI vendor and device id, matched the same way.
+- **D3D:** match the device's nonzero LUID against `IdentifyGpu` first. DXVK and vkd3d-proton
+  may assign different LUIDs to one adapter. Only on Wine/Proton, if that LUID is absent from the
+  list and the **only hardware adapter** is NVIDIA, check that adapter and log the inference.
+  Neither a zero LUID nor a miss on a hybrid desktop permits guessing. A match to a software
+  adapter is a refusal, not a miss.
+- **Vulkan:** use the unspoofed physical device. A unique PCI vendor/device match can supply
+  architecture data. If the pair is absent or ambiguous, use the physical device's own identity;
+  there is no fallback to another NVIDIA card.
 
-If neither matches and the list holds exactly one NVIDIA adapter, that adapter is taken, and the log
-says so. The model only runs on NVIDIA, so a single candidate is not a guess. This covers a LUID that
-a translation layer invented differently on the two sides.
-
-Resolved once per adapter, not per frame: IdentifyGpu hands out a copy of its whole list.
+The D3D cache holds the last LUID and its decision under one lock; enumeration runs outside the lock
+because it can re-enter hooks. Vulkan caches the physical and logical device together per route.
+Each renderer uses its own decision. The last published observation is for the menu, not authorization.
 
 **By NVAPI architecture id, not by PCI device-id ranges.** IdentifyGpu already asks NVAPI. The 3060's
 session log reports `arch=0x170`, which is `NV_GPU_ARCHITECTURE_GA100`: NVAPI uses one id per
@@ -116,11 +117,10 @@ card's architecture. The note is corrected.
 Device-id ranges drift and overlap. The 0x2200–0x25BF range an earlier draft called "Ampere" also
 contains the H100 (0x2330). It also leaves out Ampere laptop parts above 0x25BF.
 
-**No architecture, no change.** Without NVAPI, the id is 0 and `auto` stays 1.0. That covers a prefix
-with no `nvapi64.dll` and fakenvapi, which IdentifyGpu deliberately does not trust. `[Libraries]
-NvapiPath` does not help here: IdentifyGpu loads `nvapi64.dll` from System32 only. So a Proton title
-that needs `NvapiPath`, such as Divinity, gets 1.0 on an RTX 3060. That fails safe, and Windows is
-not affected.
+**Missing or misleading architecture.** After the hardware check, `AdapterHint` can select 0.5
+for a recognized GeForce RTX 20/30 name or the known GA106 device `0x2504`, even without NVAPI.
+This is a cost hint only: it cannot turn an unidentified adapter into an eligible one, change the
+architecture exposed to the game, or grant frame-generation support.
 
 ## Turing is inferred, not measured
 
@@ -131,7 +131,7 @@ can overturn it.
 
 ## Invariants
 
-- **Default-identical** (DEVELOPMENT.md rule 1) holds on Ada and later, on an unidentified GPU, and
+- **Default-identical** (DEVELOPMENT.md rule 1) holds on Ada and later, on an unknown cost tier, and
   for any explicit `WorkingScale`. On RTX 20 and 30 with `auto` the default moves on purpose; that is
   the change.
 - **One quantity, one control.** One key. The menu slider shows the scale the pass will actually use.
@@ -143,26 +143,17 @@ can overturn it.
 
 ## How to check it
 
-The first dispatch logs one line per adapter:
+Example adapter decisions (values depend on the reported device):
 
 ```
-DLSS-NR: WorkingScale=auto is 0.50 on NVIDIA GeForce RTX 3060 (architecture 0x170)
-DLSS-NR: WorkingScale=auto is 1.00 on NVIDIA GeForce RTX 4090 (architecture 0x190)
+DLSS-NR: WorkingScale=auto is 0.50 on NVIDIA GeForce RTX 3060 (10DE:2504, architecture 0x170); WorkingScale=auto, RRWorkingScale=auto
+DLSS-NR: WorkingScale=auto is 1.00 on NVIDIA GeForce RTX 4090 (10DE:2684, architecture 0x190); WorkingScale=explicit, RRWorkingScale=auto
 ```
 
-With an explicit `WorkingScale` the line ends `-- not in use, WorkingScale is set`. Then
-`DLSS-NR working size:` shows the size it produced.
-
-Known and left alone:
-
-- Until the pass has seen its device, auto reads 1.0. The menu shows "100% (auto)" before the first
-  dispatch.
-- On RTX 20 and 30, the first `DLSS-NR spatial contract` line of a session is logged from the
-  evaluate before Dispatch runs, so it reports scale 1.0. The next line reports 0.5. The line is
-  diagnostic only.
-- Auto is one value for the adapter noted last. Two devices on different adapters dispatching in
-  turn would re-resolve on every frame. No route does that today: the bridges put their D3D12 device
-  on the render GPU.
+The first number is the automatic choice, even when a setting is explicit. Confirm the effective
+size with `DLSS-NR working size:` on D3D12. Before a render device is seen, the menu's automatic
+value is 1.0. Host [adapter cases](../../../tests/nr-driver-gate/adapter_cases.h) cover concurrent
+lookups, translation-layer mismatches, mixed GPUs and independent overrides, not image quality.
 
 ## Foreign-loader architecture correction (2026-11-18)
 

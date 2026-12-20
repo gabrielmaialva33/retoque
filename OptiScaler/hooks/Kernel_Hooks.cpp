@@ -272,10 +272,8 @@ DWORD WINAPI KernelHooks::hk_K32_GetFileAttributesW(LPCWSTR lpFileName)
         auto path = wstring_to_string(std::wstring(lpFileName));
         to_lower_in_place(path);
 
-        // "nvngx.dll_" excludes OUR neural-rendering forwarder, named nvngx.dll_dlssnr.dll -- it
-        // contains the substring "nvngx.dll", so without this the spoof redirects an attempt to open
-        // the forwarder to the signed driver nvngx.dll instead, and the wrong image is loaded as the
-        // forwarder. That crashed Dragon's Dogma 2 the moment Neural Rendering first initialised.
+        // nvngx.dll_dlssnr.dll contains "nvngx.dll" but is the NR forwarder, not the driver.
+        // Redirecting it would load a module with the wrong exports.
         if (path.contains("nvngx.dll") && !path.contains("_nvngx.dll") && !path.contains("nvngx.dll_") &&
             !IsInsideWindowsDirectory(path)) // apply the override to just one path
         {

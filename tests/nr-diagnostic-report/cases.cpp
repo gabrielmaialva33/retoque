@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // tests/nr-diagnostic-report: the NR panel's "Copy NR diagnostics" text (retoque/dlssnr/DlssNr_DiagnosticReport.h,
 // docs/dlssnr/design/diagnostic-export.md). The header is standard library only and compiled as it is.
 
@@ -185,6 +187,10 @@ void PassStates()
     in.pass = DR::Pass::NotRunning;
     in.failureReason = "the model refused feature 18";
     Require(Contains(DR::Build(in), "Pass: off for this session: the model refused feature 18"), "failure reason");
+    in.pass = DR::Pass::AdapterUnavailable;
+    in.failureReason = "not RTX";
+    Require(Contains(DR::Build(in), "Pass: unavailable on this adapter: not RTX"), "an adapter is not a session");
+    in.pass = DR::Pass::NotRunning;
     in.failureReason.clear();
     Require(Contains(DR::Build(in), "Pass: waiting for the upscaler to run"), "waiting");
     in.pass = DR::Pass::RunningVulkan;

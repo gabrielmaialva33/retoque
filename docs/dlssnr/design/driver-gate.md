@@ -1,7 +1,8 @@
 # NR minimum NVIDIA driver gate
 
-Status (2026-10-30): implemented and host-tested (`tests/nr-driver-gate`). **Not yet built with MSVC or run on native
-Windows**; nothing here has been observed on a driver below 610.88.
+Status (2026-12-20): implemented, host-tested and built with MSVC under Wine at `6feafaf3`.
+**No native Windows or GPU qualification of this change.** See [hardware support](../../hardware-support.md)
+for the separate render-device check.
 
 ## Evidence
 
@@ -20,16 +21,18 @@ falls back automatically"), and its two loaders, the forwarder and `ModelLoader=
 user switching route (UseProxy off, ModelLoader, Retry) after any NGX call said `FAIL_OutOfDate`. Hence two refusals,
 both in `retoque/dlssnr/DlssNr_DriverGate.h`:
 
-1. **Version.** `ApplyDriverGate` (`DlssNr_Session.cpp`), called once from the GPU worker (`getGpuInfo`, dllmain) after
-   `IdentifyGpu` has read `NvAPI_SYS_GetDriverAndBranchVersion` for the primary GPU. NVIDIA, native Windows, known
+1. **Version.** `ApplyDriverGate` (`DlssNr_Session.cpp`), called from the GPU worker (`getGpuInfo`, dllmain) after
+   detection. `NvAPI_SYS_GetDriverAndBranchVersion` reports the system driver. Take a successful NVIDIA read
+   from the adapter list even when another vendor drives the display. NVIDIA, native Windows, known
    version below 61088: the block is published and `DlssNrEnabled.set_volatile_value(false)`. The ini is never
    written (`value_for_config` returns the user's value while volatile) and `Config::Reload` keeps it (it only fills
    unset values). Logged once as a warning; a supported, unknown or Wine version is logged as information.
-2. **Latch.** Any NGX result of `FAIL_OutOfDate` (`0xBAD0000C`) seen on the NR route sets a process-wide latch: the
+2. **Latch.** NGX `FAIL_OutOfDate` (`0xBAD0000C`) at the guarded setup calls sets a process-wide latch: the
    direct runtime's `Init_Ext` and create, the forwarder's results read back after a failed build, and the proxy's
-   `CreateFeature(18)`. While latched, or while version-blocked, the D3D12 build, `DirectRuntime::Create` and
-   `Proxy::Run` refuse before touching the model. A direct-runtime create that answers `FAIL_OutOfDate` with a handle
-   returns `nullptr`; the handle is abandoned, never evaluated or released.
+   `CreateFeature(18)`. The Vulkan before/after-upscale routes and present builder also check failed init and
+   create results. The optional D3D11 probe checks requirements and init; its forwarder stops trying entry points
+   on that result. A direct-runtime create that answers `FAIL_OutOfDate` with a handle returns `nullptr`; the
+   handle is abandoned, never evaluated or released.
 
 ## Not gated
 
@@ -39,12 +42,14 @@ both in `retoque/dlssnr/DlssNr_DriverGate.h`:
   wine loader's Windows-style number tracks the feature support the 610.88 threshold stands for. Not clearly safe, so
   exempt. The latch still applies under Proton.
 - **Unknown version** (NVAPI absent, failing, or fakenvapi): not blocked; the latch still applies.
-- **Other vendors**: not applicable; nothing published, nothing logged.
+- **No NVIDIA adapter detected**: no system driver verdict to publish. A non-NVIDIA renderer is refused
+  separately at NR entry, including on a system with an eligible NVIDIA GPU.
 
 ## Off path, resources, reset
 
-NR off or a non-NVIDIA GPU: one `Publish` of a non-blocking verdict, no allocation, no hook. The gate owns no GPU or
-OS resources. Nothing resets it: a driver update needs a game restart, which is also when the version is read again.
+The worker reads the detected inventory once, independent of the NR toggle. There is no per-frame NR adapter
+check when NR is off. The gate owns no GPU or OS resources. A driver update needs a game restart, which is
+also when the version is read again. A failed adapter match is not a driver latch.
 
 ## Menu and controls (DEVELOPMENT.md section 2.5)
 
@@ -56,16 +61,18 @@ this session: <reason>" and "Retry" is hidden, since a retry would be refused th
 
 ## Known gaps
 
-- Native Vulkan and the native D3D11 probe do not latch their NGX results; on native Windows the version gate covers
-  them because it turns NR off as a whole.
-- The version is published from the GPU worker thread. A model built before that thread finishes would not see the
-  block; in practice the worker finishes long before the first upscaler evaluate, but this is not enforced.
+- An older forwarder without `dlssnr_vk_last_create` cannot report why Vulkan creation failed. The route
+  still refuses the failed build. Use the matching DLL pair.
+- Adapter resolution checks the detected driver before the worker publishes its verdict. A missing version
+  is still unknown. Admission rechecks the process gate even on a cache hit; the Vulkan present worker also
+  checks before starting a queued build. This is not cancellation of an in-flight driver call.
 - `DlssNrEnabled` is written from the worker thread like upstream's other startup `set_volatile_value` calls; the
   create sites read the atomic gate, not the setting.
 
 ## Acceptance evidence
 
-Host: `python3 tests/run_all.py --only nr-driver-gate --strict` (decision header under ASan/UBSan, call-site guards,
-fifteen killed mutations). Still needed: a Release build, then on native Windows (a) a driver at or above 610.88 logs
-"meets Neural Rendering's minimum" and NR runs unchanged, (b) a driver below it (or a debugger-forced 57688) logs the
-block, shows the disabled checkbox with its line, refuses the hotkey and leaves the ini unchanged after a save.
+Host: `python3 tests/run_all.py --only nr-driver-gate,nr-model-loader,nr-dx11-route --jobs 3 --strict`.
+The decision header and adapter resolver use synthetic inventory; the probe uses fake COM and model responses.
+On native Windows, verify a recent driver logs "meets Neural Rendering's minimum", then check actual work.
+Test the refusal UI with a simulated old version: the checkbox is disabled, the hotkey refuses, and a save
+keeps the original setting. Do not attempt to run the model on a known-unsafe driver.

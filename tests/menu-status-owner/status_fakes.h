@@ -21,6 +21,10 @@ inline int reads = 0;
 inline bool vkRunning = false, dxRunning = false;
 inline Dx11Route::Report dxRoute = Dx11Route::Report::None;
 inline const char* sceneStatus = nullptr;
+inline const char* refusal = nullptr;
+inline const char* vkFailure = "";
+inline const char* AdapterRefusal() { return refusal; }
+inline const char* FailureReasonVk() { return vkFailure; }
 inline bool IsRunningVk()
 {
     ++reads;

@@ -1,8 +1,13 @@
 #pragma once
 // Probe control-flow fixture. No Windows loader, COM object or model is executed.
+#include <dlssnr/DlssNr_DriverGate.h>
+#include <gpu/NrHardware.h>
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <format>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <optional>
@@ -12,7 +17,7 @@
 #include <cstdio>
 
 #define LOG_INFO(...) ((void) 0)
-#define LOG_WARN(...) ((void) 0)
+#define LOG_WARN(...) (calls.warning = std::format(__VA_ARGS__))
 #define IID_PPV_ARGS(p) (p)
 #define SUCCEEDED(hr) ((hr) >= 0)
 #define FAILED(hr) ((hr) < 0)
@@ -43,28 +48,33 @@ struct State
 
 struct Counters
 {
+    std::string warning;
     int ensures = 0, symbols = 0, probes = 0, requirements = 0, inits = 0;
-    int queried = 0, dxgiReleased = 0, gameReleased = 0, fallbackReleased = 0, factoryReleased = 0;
+    int queried = 0, dxgiReleased = 0, gameReleased = 0;
     bool direct = false, ensureFails = false, missingExports = false, missingSnippet = false;
     bool queryFails = false, adapterFails = false, incomplete = false;
+    bool descFails = false, unsupportedGpu = false, noRequirements = false, unsupported = false;
+    bool requirementsFail = false, initOutdated = false;
 };
 inline Counters calls;
 struct DXGI_ADAPTER_DESC
 {
-    unsigned VendorId = 0, DeviceId = 0;
+    unsigned VendorId = 0, DeviceId = 0, AdapterLuid = 0;
 };
 struct IDXGIAdapter
 {
-    bool fallback;
     int GetDesc(DXGI_ADAPTER_DESC* d)
     {
+        if (calls.descFails)
+            return -1;
         d->VendorId = 0x10de;
-        d->DeviceId = fallback ? 2 : 1;
+        d->DeviceId = 1;
+        d->AdapterLuid = 1337;
         return 0;
     }
-    void Release() { fallback ? ++calls.fallbackReleased : ++calls.gameReleased; }
+    void Release() { ++calls.gameReleased; }
 };
-inline IDXGIAdapter gameAdapter { false }, fallbackAdapter { true };
+inline IDXGIAdapter gameAdapter;
 struct IDXGIDevice
 {
     int GetAdapter(IDXGIAdapter** out)
@@ -84,22 +94,22 @@ struct IUnknown
         return calls.queryFails ? -1 : 0;
     }
 };
-struct IDXGIFactory1
+using ID3D11Device = IUnknown;
+namespace DlssNr
 {
-    int EnumAdapters(unsigned index, IDXGIAdapter** out)
-    {
-        assert(index == 0);
-        *out = &fallbackAdapter;
-        return 0;
-    }
-    void Release() { ++calls.factoryReleased; }
+struct RenderAdapter
+{
+    float automatic;
+    const char* refusal;
+    const char* Activate() const { return DriverGate::Refuses() ? DriverGate::Reason() : refusal; }
 };
-inline IDXGIFactory1 factory;
-inline int CreateDXGIFactory1(IDXGIFactory1** out)
+inline RenderAdapter ResolveAdapter(unsigned luid)
 {
-    *out = &factory;
-    return 0;
+    assert(luid == 1337);
+    return { 0.5f, calls.unsupportedGpu ? "not RTX" : nullptr };
 }
+bool CanBridgeDx11(ID3D11Device* device);
+} // namespace DlssNr
 namespace Util
 {
 inline std::filesystem::path ExePath() { return "fixture/game.exe"; }

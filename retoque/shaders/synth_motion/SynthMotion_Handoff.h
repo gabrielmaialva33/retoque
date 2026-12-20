@@ -169,7 +169,6 @@ inline constexpr long long kPeerWaitFreshMs = 250;
 // builds its own. A stale gap starts the count over, because it restarted the peer's warm-up too. Over
 // a slow stretch -- a loading screen at a frame every second or two -- every estimator is reset each
 // frame, the consumer's own included, so waiting there costs nothing and building would give nothing.
-// A bound in milliseconds got exactly that wrong (Divinity, 2026-09-28).
 inline constexpr uint32_t kMaxPeerWaitFrames = 16;
 
 // One consumer's wait, its own state. Put back to {} when it takes a field or releases.

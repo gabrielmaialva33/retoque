@@ -8,16 +8,9 @@ set -euo pipefail
 #   tools/deploy-to-game.sh [options] <game-directory> [proxy-dll-name]
 #   tools/deploy-to-game.sh --uninstall [--dry-run] <game-directory>
 #
-# Each refusal below is a failure this fork has already paid for once (CLAUDE.md):
-#   - A proxy DLL overwritten while its game ran killed Cyberpunk two minutes later (2026-09-19).
-#     The guard then was `pgrep -x Cyberpunk2077.exe`, which never matched: comm is cut at 15
-#     characters. This script reads /proc/<pid>/maps for any file under the game directory.
-#   - Two proxy names holding OptiScaler in one directory load two instances whose hooks fight
-#     (Divinity: dxgi.dll and winmm.dll, under GE-Proton).
-#   - A key added to OptiScaler.ini beside the shipped one is silently overridden, because the
-#     parser keeps the last one. Keys are replaced in place, never added next to an existing one.
-# And a game directory may hold someone else's DLL under our name (ReShade as dxgi.dll, a mod).
-# That is never replaced without being asked, and never without a recorded copy.
+# Never overwrite a mapped DLL. Check /proc/<pid>/maps, not the process name: comm truncates
+# at 15 characters. Avoid duplicate proxies (conflicting hooks) and duplicate INI keys (last wins).
+# A proxy name may belong to another mod. Replacing it requires consent and a recorded backup.
 #
 # The receipt, <game>/.retoque/receipt.txt, records everything a deploy wrote, set aside or
 # renamed; --uninstall reads it and touches nothing else. One record per line, tab-separated,

@@ -1136,6 +1136,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PresentCpuTiming.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Submission.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_WorkingScale.h" />
+    <ClInclude Include="..\retoque\gpu\NrHardware.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_SubmissionModel.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PassSettings.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_ConsumerMarkers.h" />

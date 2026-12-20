@@ -863,10 +863,8 @@ bool WriteImage(Sink& sink, const Rows& rows, const Plan& plan, std::string_view
 // data -- the game's own tonemapper and grading run after this surface -- never the picture on screen; the PFM stays
 // the reference.
 //
-// Rejected (2026-12-04, Witcher 3 after RR): Narkowicz's luminance-only fit as published. It is pre-exposed so that
-// 1 maps to ~0.8 (its author: multiply the input by 0.6 for the real ACES curve), so with middle grey at 0.18 every
-// preview came out about 1.7x too bright -- mean grey code 0.52 against 0.38 here -- and the per-channel fit
-// over-saturates highlights, burning sunlit foliage to yellow and skies to white.
+// Narkowicz's pre-exposed fit is too bright at this middle grey; applying it per channel also
+// over-saturates highlights.
 
 inline constexpr const char* kPreviewTonemap =
     "aces-hill-rrt-odt, srgb, exposure puts the original log-average luminance at 0.18";

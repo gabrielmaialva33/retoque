@@ -2,10 +2,7 @@
 
 // The NR panel's "Copy NR diagnostics" text (docs/dlssnr/design/diagnostic-export.md).
 //
-// A user asked what NR is doing has to read half a dozen lines spread over the panel, some of them only in the full
-// view, and then retype them into a report. The button copies them instead, as plain text, assembled when it is
-// pressed and at no other time. The menu fills Inputs from getters the panel already shows and calls Build; this
-// header only arranges and redacts, standard library only, so tests/nr-diagnostic-report compiles it as it is.
+// The menu snapshots existing readings on demand. Build only formats and redacts those values.
 //
 // The text keeps two things apart that the panel's lines run together:
 //
@@ -41,6 +38,7 @@ enum class Pass : uint8_t
     NotRunning,    // failureReason says why, or empty: waiting for the upscaler
     RunningD3D12,  // the D3D12 pass, its bridges and present hosts
     RunningVulkan, // the native Vulkan pass
+    AdapterUnavailable,
 };
 
 // Independent, historical GPU regions. All labels are owned values supplied by the menu snapshot.
@@ -380,6 +378,9 @@ inline std::string Build(const Inputs& in)
         break;
     case Pass::RunningVulkan:
         line("Pass: running natively on Vulkan (" + std::to_string(in.vulkanFrames) + " frames)");
+        break;
+    case Pass::AdapterUnavailable:
+        line("Pass: unavailable on this adapter: " + in.failureReason);
         break;
     default:
         line(in.failureReason.empty() ? "Pass: waiting for the upscaler to run"

@@ -402,8 +402,13 @@ static DlssNr::StatusPage::Inputs CollectStatusInputs(Config* config)
                                        : DlssNr::StatusPage::Backend::None;
     if (DlssNr::DriverGate::Refuses())
         in.failure = DlssNr::DriverGate::Process().Reason();
+    else if (const char* why = DlssNr::AdapterRefusal())
+        in.failure = why;
     else if (in.backend == DlssNr::StatusPage::Backend::None)
-        in.failure = DlssNr::FailureReason();
+    {
+        const char* vkFailure = DlssNr::FailureReasonVk();
+        in.failure = *vkFailure ? vkFailure : DlssNr::FailureReason();
+    }
     in.apply = config->DlssNrApplyModel.value_or_default();
     if (const char* status = DlssNr::HookStatus())
         in.hook = status;
@@ -525,7 +530,14 @@ static std::string CollectDiagnosticReport(Config* config)
     // Used.
     in.applyModel = config->DlssNrApplyModel.value_or_default();
     in.hookMethod = config->DlssNrHookMethod.value_or_default();
-    if (vulkan)
+    if (DlssNr::DriverGate::Refuses())
+        in.failureReason = DlssNr::DriverGate::Reason();
+    else if (const char* why = DlssNr::AdapterRefusal())
+    {
+        in.pass = DR::Pass::AdapterUnavailable;
+        in.failureReason = why;
+    }
+    else if (vulkan)
     {
         in.pass = DR::Pass::RunningVulkan;
         in.vulkanFrames = DlssNr::FramesVk();
@@ -533,7 +545,10 @@ static std::string CollectDiagnosticReport(Config* config)
     else if (DlssNr::IsRunning())
         in.pass = DR::Pass::RunningD3D12;
     else
-        in.failureReason = DlssNr::FailureReason();
+    {
+        const char* vkFailure = DlssNr::FailureReasonVk();
+        in.failureReason = *vkFailure ? vkFailure : DlssNr::FailureReason();
+    }
     if (const char* status = DlssNr::HookStatus(); status != nullptr)
         in.hookStatus = status;
     in.guidesLine = DlssNr::PresentGuidesLine();
@@ -1769,8 +1784,7 @@ void RenderMenu(Config* config, float menuResScale)
         MenuLayout::WrapText wrap;
         ImGui::Spacing();
 
-        // Below NR's minimum NVIDIA driver NR is off for this session (DlssNr_DriverGate.h, DLSS Unlocked #60): the
-        // checkbox stays visible, disabled, under the line that says why.
+        // Keep the disabled checkbox visible under the reason for the session block.
         const bool driverBlocked = DlssNr::DriverGate::Blocked();
         if (driverBlocked)
         {
@@ -1861,10 +1875,7 @@ void RenderMenu(Config* config, float menuResScale)
         if (const char* scene = DlssNr::NativeDx11SceneStatus())
             routeNotice = scene;
 
-        // Turning the pass off does not release the model, so the feature handle stays alive and
-        // IsRunning keeps answering yes. Reporting a cost from that was wrong in the way that matters
-        // most: the toggle is how anyone A/Bs this, so the one moment the number is read is the one
-        // moment it describes the frame before last.
+        // A retained feature is not evidence of work while disabled or on a refused adapter.
         if (!enabled)
         {
             if (!driverBlocked)
@@ -1873,18 +1884,29 @@ void RenderMenu(Config* config, float menuResScale)
                               ? Localization::Tr("Off. The model stays loaded, so turning this back on is immediate.")
                               : Localization::Tr("Off"));
         }
+        else if (DlssNr::DriverGate::Refuses())
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), Localization::Tr("Off for this session: %s."),
+                               Localization::Tr(DlssNr::DriverGate::Reason()));
+        }
+        else if (const char* why = DlssNr::AdapterRefusal())
+        {
+            // No session latch or Retry button: another render device can be admitted immediately.
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Localization::Tr(why));
+        }
         else if (!DlssNr::IsRunning() && !vulkan)
         {
-            const char* reason = DlssNr::FailureReason();
+            const char* vkFailure = DlssNr::FailureReasonVk();
+            const char* reason = *vkFailure ? vkFailure : DlssNr::FailureReason();
 
             if (reason[0] != 0)
             {
                 ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), Localization::Tr("Off for this session: %s."),
                                    Localization::Tr(reason));
-                // Not after the driver gate's refusal: a retry would be refused the same way.
+                // Retry only clears D3D12 state. Neither a driver nor a Vulkan failure can be retried here.
                 if (!DlssNr::DriverGate::Refuses())
                 {
-                    if (ImGui::SmallButton(Localization::Label("Retry")))
+                    if (!*vkFailure && ImGui::SmallButton(Localization::Label("Retry")))
                         DlssNr::RetryAfterFailure();
                 }
             }
@@ -2329,18 +2351,10 @@ void RenderMenu(Config* config, float menuResScale)
                        "\ndownscaler, so the two can differ and run at the same time.");
         }
 
-        HelpMarker("What fraction of the frame the model works at. Cost falls with the square of"
-                   "\nthis, so half resolution is roughly a quarter of the time."
-                   "\n\nThe frame is never reduced. Only the model's contribution is computed small"
-                   "\nand enlarged, so the picture underneath is untouched whatever this says."
-                   "\n\nWhat it trades: the shading the model adds is broad and survives enlargement;"
-                   "\nthe fine structure it synthesises does not, and softens. Worth having when the"
-                   "\npass costs more than you want to pay for the detail it returns."
-                   "\n\nThe frame itself stays at full detail whatever this says -- only the"
-                   "\nmodel's own work is done small."
-                   "\n\nauto is full size on RTX 40 and later and half size on RTX 20 and 30: an RTX 3060"
-                   "\nmeasured 25 times an RTX 4090's per-pixel cost. Moving the slider replaces"
-                   "\nit; Auto puts it back.");
+        HelpMarker("Scales the model input, not the game. Half size processes a quarter"
+                   "\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften."
+                   "\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50."
+                   "\nMoving the slider overrides Auto. It cannot enable unsupported hardware.");
 
         // docs/dlssnr/design/pause-without-frame-gen.md. D3D12 and the bridges only: native Vulkan has no such
         // admission.
@@ -2550,9 +2564,7 @@ void RenderMenu(Config* config, float menuResScale)
 
         HelpMarker("Lets the model find skin itself rather than treating the frame uniformly.");
 
-        // With the mask off the model sets its effective skin strength to -1 whatever it is given
-        // (310.8, read in its own parameter handling), so the slider would edit nothing. Above the
-        // slider now, since the slider depends on it.
+        // With the mask off, model 310.8 forces skin strength to -1 regardless of the slider.
         ImGui::BeginDisabled(!autoMask);
         if (DeferredSlider("Skin structure", &master.SkinStructure, -1.0f, 2.0f, -1.0f))
             config->SetDlssNrMasterSetting(&Config::DlssNrSkinStructure, master.SkinStructure);
@@ -2717,23 +2729,7 @@ void RenderMenu(Config* config, float menuResScale)
                                  "already tone-mapped is passed over untouched and none of this applies."));
 
             {
-                // Logarithmic, because the useful range is not linear. A quarter to 240: the low end because
-                // a frame the game already tone mapped wants roughly 1, the high end because there is no
-                // principled ceiling -- this is a divisor on an open-ended linear buffer, and how far up a
-                // given game needs to go is a property of that game's exposure, not of anything we can bound.
-                // One tester was still improving at 100. A linear slider over that span would spend nine
-                // tenths of its travel on values nobody needs and never reach the ones they do.
-                // One dropdown, because there is one answer.
-                //
-                // This was two checkboxes that could both be on, and every attempt to stop that was a patch
-                // on a shape that should not have existed. Greying deadlocked -- each disabled the other, so
-                // once both were set the only way out was a button the notice never mentioned. Clearing
-                // worked but silently undid a setting somebody had made. Both were ways to stop an illegal
-                // state being REACHED; a single choice cannot reach it, because there is only one value to
-                // be in.
-                //
-                // Each option also says whether it can actually do anything in THIS game, in colour, so the
-                // choice is made on what is available rather than on what sounds best.
+                // White-point sources are mutually exclusive. Show availability separately from the selection.
                 {
                     const auto ex = DlssNr::GameExposureStatus();
                     const bool vk = DlssNr::IsRunningVk();
@@ -2869,44 +2865,9 @@ void RenderMenu(Config* config, float menuResScale)
                     }
                 }
 
-                // A measured suggestion for paper white used to sit here and has been withdrawn.
-                //
-                // It took the 90th percentile of per-tile peak luminance from the untouched frame, which is a
-                // statement about scene content rather than about the buffer's scale. In Nioh 3, where the
-                // right answer is about 240, it offered 8 -- because most tiles are shadow and the percentile
-                // sits wherever most tiles are. The guard meant to catch that compared each tile against the
-                // frame's own brightest, which is scale-free and therefore passes on a black screen: the same
-                // relative-threshold mistake the white point meter was removed for, made a second time.
-                //
-                // A wrong number offered confidently is worse than no number, so nothing is offered. What
-                // replaces it has to be a measurement of the game's own exposure rather than of its scenery:
-                // the exposure texture where a game supplies one, and otherwise the ratio between the
-                // scene-referred buffer and the finished frame, which is that exposure by definition.
-
-                // Two controls, not one control with two meanings.
-                //
-                // These are different quantities. The manual path wants an absolute divisor on an open-ended
-                // linear buffer -- Nioh 3 needs about 240 -- and the exposure path wants a multiplier on a
-                // number the game already supplied, where 1 is correct and anything far from it says the read
-                // is wrong rather than that somebody prefers it.
-                //
-                // They used to share one stored value, narrowed to 0.25..4 when the toggle was on. That kept
-                // a ruinous value unreachable but left two worse problems: moving the slider in one mode
-                // silently destroyed the number found in the other, and there was no way back to "just take
-                // the game's answer" short of knowing that the number for it was 1. Separate values fix both.
-                // Switching modes is now non-destructive in both directions.
-                // The trim belongs to both automatic sources, since both end in "the game's number times a
-                // little". Only the manual source gets the absolute slider.
-                // One slider per source, each remembering its own number.
-                //
-                // A trim on the game's exposure and a trim on a buffer the scan found are trims on different
-                // things, and a value found against one means nothing against the other. Sharing them meant
-                // changing source silently carried a number across, so a picture that had been tuned came
-                // back wrong for a reason nothing on screen explained.
-                //
-                // The scan before it is anchored is the exception, and it has to be: anchoring captures an
-                // absolute white point, so there must be an absolute slider to set. Showing a trim there
-                // asked people to "set paper white below" next to a control that was not paper white.
+                // Manual and unanchored scan need an absolute divisor: an anchor captures paper white.
+                // Game exposure and anchored scan each keep their own multiplier. Scene luminance
+                // percentiles cannot tell us the buffer's exposure scale.
                 const int wpSource = (int) config->DlssNrWhitePointSource.value_or_default();
 
                 // Which anchor row the paper-white slider edits, or -1 for the live unanchored point. Menu-
@@ -3117,32 +3078,9 @@ void RenderMenu(Config* config, float menuResScale)
                                "\nshown a compressed picture.");
                 }
 
-                // Directly under the white point, because that is the number it moves and the number the
-                // anchor captures. It used to sit under Inspect, a whole section away from the slider it
-                // reads, which left "Anchor here" looking like a control for something else entirely.
                 {
-                    // No checkbox here any more.
-                    //
-                    // The dropdown above says whether the scan is the white point's source, and that is
-                    // the only reason anybody using this would want it running. A second control could
-                    // only agree with the dropdown or contradict it, and both were on offer: it began as
-                    // a redundant question and became a way to switch off the thing the chosen source
-                    // depended on.
-                    //
-                    // The ini key survives as a developer override for the one case a user has no reason
-                    // to want -- running the scan in a game that supplies a REAL exposure, so the log can
-                    // compare the two. That is validation, and validation does not need a widget.
-                    //
-                    // Worth keeping written down, since the panel no longer says it: the scan matches
-                    // buffers by SHAPE, and shape is a weak filter. In GTA V -- a game that supplies a
-                    // real exposure, so the right answer sat visible beside it -- the best candidate was
-                    // a 1x1 R32_FLOAT that climbed in a straight line for seventeen minutes while the
-                    // true exposure held still. Their ratio moved 14x. That is an accumulator, not an
-                    // eye adaptation.
-
-                    // Only where it means something. The lamp reads the scan, so offering it beside a
-                    // white point that comes from the game's own exposure is offering a control that
-                    // cannot light up.
+                    // Only the scan drives the meter. The INI can also run the scan for comparison:
+                    // a 1x1 float buffer can be an accumulator rather than eye adaptation.
                     bool meter = config->DlssNrScanMeter.value_or_default();
 
                     if (config->DlssNrWhitePointSource.value_or_default() == 2 &&
@@ -3322,8 +3260,6 @@ void RenderMenu(Config* config, float menuResScale)
                                        "\nfound by shape does not say which. Add a second anchor point in"
                                        "\ndifferent light and this is decided for you, so it disappears.");
                         }
-
-                        // The scan -> white point readout is shown above the sliders now, not here.
 
                         // Everything below is read-out rather than control: what the scan is looking at and
                         // how to tell whether it found the right thing. Folded away because the two decisions

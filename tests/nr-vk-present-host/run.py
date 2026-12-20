@@ -378,7 +378,7 @@ assert 'PresentHdr::kSdrWhiteScRgb * scale' in record_model
 assert re.findall(r'DlssNrConstants (\w+)', record_model) == ['encode', 'down', 'resolve'], record_model
 assert 'DlssNrConstants down = encode;' in record_model and 'DlssNrConstants resolve = encode;' in record_model
 admit = code(function(feature_vk, 'VkPresentAdmission VkPresentModel::Admit(uint32_t width, uint32_t height, '))
-assert 'std::clamp(DlssNr::WorkingScale(), 0.25f, 1.0f)' in admit  # never above native on zero guides
+assert 'std::clamp(DlssNr::WorkingScale(adapter.automatic), 0.25f, 1.0f)' in admit  # never above native on zero guides
 retire = code(function(feature_vk, '    void RetireProduct()'))
 assert 'old.waitFor = pending;' in retire and 'DeviceWaitIdle' not in code(model)
 completed = code(function(feature_vk, 'std::optional<double> VkPresentModel::Completed(uint64_t ticket)'))

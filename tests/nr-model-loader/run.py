@@ -184,16 +184,21 @@ for signature, digest in contract['definitions'].items():
 if model.count('void ProbeD3D11(void* d3d11Device)') != 1:
     fail('the public D3D11 probe must have exactly one out-of-line definition')
 probe_definition = body(model, 'void ProbeD3D11(void* d3d11Device)', model_path)
+adapter_helpers = model[model.index('using Dx11AdapterPtr ='):model.index(probe_definition)]
 clean_probe = strip_comments(probe_definition)
 if not (clean_probe.index('nrLock(g_nrMutex)') < clean_probe.index('DlssNrProbeD3D11.value_or_default()') <
         clean_probe.index('done = true;') < clean_probe.index('EnsureForwarder()')):
     fail('D3D11 probe lock/opt-in/one-shot/loader order changed')
+forwarder_path = dlssnr / 'forwarder/dlssnr_forwarder.cpp'
+attempts = body(strip_comments(forwarder_path.read_text()), 'int dlssnr_d3d11_init(', forwarder_path)
+if not re.search(r'if \(static_cast<unsigned int>\(last\) == 0xBAD0000Cu\)\s*break;', attempts):
+    fail('the D3D11 probe must stop on FAIL_OutOfDate, not try another init variant')
 with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     out = Path(directory)
-    (out / 'probe.cpp').write_text('#include "probe_fakes.h"\n'
+    (out / 'probe.cpp').write_text('#include "pch.h"\n#include "probe_fakes.h"\n'
                                    '#include <dlssnr/DlssNr_DriverInitGate.h>\n'  # as DlssNr_Dx12_Model.cpp
                                    'namespace DlssNr {\n'
-                                   'using namespace Dx12Internal;\n' + probe_definition + '\n}\n')
+                                   'using namespace Dx12Internal;\n' + adapter_helpers + probe_definition + '\n}\n')
     flags = ['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
              '-Wno-unused-variable', '-Wno-unused-but-set-variable', '-I' + str(root), '-I' + str(repo / 'retoque')]
     # Separate compilation retains the probe's real out-of-line/static storage boundaries.
@@ -201,7 +206,8 @@ with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     subprocess.run(flags + [str(root / 'probe_cases.cpp'), str(out / 'probe.o'),
                             '-o', str(out / 'probe')], check=True)
     for case in ('normal', 'direct', 'ensure-fails', 'no-exports', 'no-snippet', 'query-fails',
-                 'adapter-fails', 'incomplete'):
+                 'adapter-fails', 'incomplete', 'desc-fails', 'gtx', 'no-requirements', 'unsupported',
+                 'requirements-fail', 'old-driver', 'blocked'):
         subprocess.run([str(out / 'probe'), case], check=True)
 print('PASS: 12 model definitions verbatim; D3D11 probe null/off, lock, one-shot, direct/failure gates, '
-      'game/fallback adapter identity and releases (8 fresh-process scenarios, no real COM/model)')
+      'render-only adapter, requirements and releases (15 fresh-process scenarios, no real COM/model)')

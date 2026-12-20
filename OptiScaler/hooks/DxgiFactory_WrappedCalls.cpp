@@ -652,11 +652,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
                     if (SUCCEEDED(realScResult) && DxgiFactoryHooks::PrepareDx12InteropDesc1(
                                                        fgDesc, DxgiFactoryHooks::IsTearingSupported(realFactory)))
                     {
-                        // Windowed, whatever the game asked, for frame generation's presenter and the plain one
-                        // alike: the game's exclusive fullscreen is emulated as a borderless window
-                        // (Dx11wDx12SC::SetFullscreenState). A plain presenter created in fullscreen refused Present
-                        // once the emulation took it back to a window; FSR-FG's refused every Present from the start
-                        // (Generation Zero, 2026-09-28, both).
+                        // The bridge emulates fullscreen; its D3D12 presenter always stays windowed.
                         if (pFullscreenDesc != nullptr && !localFullscreenDesc.Windowed)
                             LOG_INFO("Dx11wDx12 game asked for exclusive fullscreen; presenter created windowed, "
                                      "fullscreen emulated");

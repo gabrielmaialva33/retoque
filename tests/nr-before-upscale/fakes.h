@@ -398,6 +398,13 @@ struct State
 };
 namespace DlssNr
 {
+inline const char* adapterRefusal = nullptr;
+struct FakeAdapter
+{
+    const char* Activate() const { return adapterRefusal; }
+};
+inline FakeAdapter ResolveAdapter(LUID) { return {}; }
+
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue = nullptr, bool preUpscaleDeclined = false,
                           bool isRayReconstruction = false);

@@ -38,7 +38,7 @@ require('#include <dlssnr/DlssNr_Dx11Upscaler.h>' in dx11, 'NVNGX_DLSS_Dx11.cpp 
 # hooks, whose behavior is exercised separately by nr-render-geometry.
 
 create = function_body(dx11, 'NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_CreateFeature(')
-call_at = create.find('upscalerChoice = DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS);')
+call_at = create.find('upscalerChoice = DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, D3D11Device);')
 init_at = create.find('!NVNGXProxy::InitDx11(D3D11Device)')
 key_at = create.find('if (Config::Instance()->Dx11Upscaler.has_value())')
 require(0 <= call_at < init_at < key_at,

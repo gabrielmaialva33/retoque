@@ -206,7 +206,7 @@ struct NrState
     // Indexed by pass, so [0] is unused and the first extra pass is [1]. Wasting one pointer keeps
     // every index here equal to the pass number it belongs to.
     //
-    // Sized for the most passes the setting allows (ten since 2026-11-11). These are bookkeeping only: a
+    // Sized for the most passes the setting allows. These are bookkeeping only: a
     // feature, its history and the model's memory exist only for the passes the configured count asks for,
     // created one at a time by Dispatch. passPing is one texture whatever the count.
     static constexpr uint32_t kMaxPasses = DlssNr::PassConfig::MaxPasses;
@@ -371,16 +371,8 @@ struct NrState
     const char* calibWhy = "measuring...";
     bool calibPassthrough = false;
 
-    // Whether the frame that filled each readback slot actually had an exposure texture bound.
-    //
-    // The meter writes tile 0 from whatever sits in the exposure slot, and DispatchPass substitutes
-    // the source picture when nothing is bound -- so without this the "exposure" read back is the red
-    // channel of the frame's top-left pixel. In Cyberpunk, which supplies no exposure texture, that
-    // pixel is scene content: it moved by up to 272x between consecutive frames and drove the white
-    // point from 0.18 to 74. That is the whole frame flashing in luminance.
-    //
-    // The grid is read three frames after it is written, so the flag has to travel with the slot
-    // rather than being asked of the current frame.
+    // Without an exposure texture, tile 0 holds the top-left scene pixel's red channel.
+    // Readback is delayed, so validity belongs to the producing slot, not the current frame.
     bool meterExposureValid[4] = {};
     unsigned int meterSlot = 0;
     unsigned long long meterFrames = 0;

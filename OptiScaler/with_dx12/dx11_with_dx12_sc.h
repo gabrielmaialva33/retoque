@@ -17,13 +17,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-// Why a D3D11 swapchain gets the D3D12 bridge, in one place.
-//
-// The expression used to be written out at all four construction sites -- two in
-// hooks/DxgiFactory_Hooks.cpp, two in hooks/DxgiFactory_WrappedCalls.cpp, across legacy CreateSwapChain
-// and CreateSwapChainForHwnd, through both hooked and wrapped factories. A second reason to build the
-// bridge would have meant a fifth, sixth, seventh and eighth copy of a condition that must agree
-// everywhere or the bridge appears on some routes and not others.
+// Hooked and wrapped factories must make the same bridge decision for both CreateSwapChain variants.
 namespace Dx11wDx12
 {
 // Frame generation: an FG output consumes it, fed either by an upscaler (FGInput::Upscaler) or, in a
@@ -32,13 +26,8 @@ bool WantedForFrameGeneration();
 
 // Neural rendering in a title that never calls an upscaler.
 //
-// The pass has one caller today, an upscaler's evaluate, so a game with no upscaler leaves the module
-// inert. The bridge already lands the game's D3D11 frame on a D3D12 presenter, which is a D3D12
-// command list over that frame -- the thing the pass needs and the only thing it is missing.
-//
-// Deliberately not expressed by setting activeFgInput. Frame generation state means an FG object, an
-// FG backend and an FG queue, and none of that is wanted or created here; borrowing the flag to open
-// a gate would make every later reader of it wrong.
+// The bridge provides a D3D12 command list for the D3D11 frame. Do not set activeFgInput:
+// other readers would expect a frame generation backend and queue that NR does not create.
 //
 // Alongside frame generation only when it is synthesized FG, which has no upscaler either: the pass
 // then runs in the bridge copy, once per base frame, and FG interpolates from its output.

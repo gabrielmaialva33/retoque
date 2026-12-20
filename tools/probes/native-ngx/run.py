@@ -43,8 +43,11 @@ def sha(p):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--cache', type=Path, default=Path.home() / '.cache/retoque-native-ngx')
+    ap.add_argument('--device-index', type=int, help='zero-based Vulkan index; required for multiple RTX devices')
     ap.add_argument('--run', action='store_true', help='required to execute GPU work')
     args = ap.parse_args()
+    if args.device_index is not None and args.device_index < 0:
+        ap.error('--device-index must be nonnegative')
     if not args.run:
         ap.error('pass --run explicitly; this is not a host/CI test')
     no_game()
@@ -91,10 +94,11 @@ def main():
         with (result / filename).open('w') as log:
             subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     no_game()
+    selection = [] if args.device_index is None else [str(args.device_index)]
     with (result / 'probe.log').open('w') as log:
         run = subprocess.run(['timeout', '90s', 'strace', '-f', '-e', 'trace=%file,process,network', '-s', '512',
                               '-o', str(result / 'trace.log'), str(result / 'probe'),
-                              str(sdk / MODEL).rsplit('/', 1)[0], str(result)],
+                              str(sdk / MODEL).rsplit('/', 1)[0], str(result), *selection],
                              env=env, stdout=log, stderr=subprocess.STDOUT, timeout=100)
     trace = (result / 'trace.log').read_text()
     updater_exec = [l for l in trace.splitlines() if 'execve' in l and 'nvidia-ngx-updater' in l
@@ -115,19 +119,22 @@ def main():
             with p.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
                     hashes[str(p.resolve())] = sha(p)
-    for p in [Path('/usr/lib/libnvidia-ngx.so.1').resolve(), Path(__file__), Path(__file__).with_name('probe.cc')]:
+    for p in [Path('/usr/lib/libnvidia-ngx.so.1').resolve(), Path(__file__), Path(__file__).with_name('probe.cc'),
+              root / 'retoque/gpu/NrHardware.h']:
         if p.exists():
             hashes[str(p)] = sha(p)
     for p in result.iterdir():
         if p.is_file():
             hashes[str(p)] = sha(p)
     (result / 'manifest.json').write_text(json.dumps({'sdk_commit': REV, 'exit_code': run.returncode,
+                                                    'requested_vulkan_device_index': args.device_index,
                                                     'successful_updater_execs': updater_exec, 'sha256': hashes}, indent=2) + '\n')
     print(result)
     if updater_exec:
         raise SystemExit('ERROR: updater executed despite guard')
     if run.returncode:
-        raise SystemExit(f'probe exit {run.returncode}: 2 invalid control/setup, 3 NR create needs evaluate follow-up; see logs')
+        raise SystemExit(f'probe exit {run.returncode}: 2 invalid control/setup (check Vulkan indices in probe.log), '
+                         '3 NR create needs evaluate follow-up; see logs')
 
 
 if __name__ == '__main__':

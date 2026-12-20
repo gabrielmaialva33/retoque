@@ -3988,7 +3988,7 @@ VkResult VKAPI_CALL hkCreateDevice(VkPhysicalDevice physical, const VkDeviceCrea
     // Stage 3: on a device the host will carry presents on, the model's device extensions the device offers are
     // appended to a copy of the create info -- exactly the after-upscale route's list, decided before the call and
     // never by retrying one: a device's extensions are fixed at creation. The supported formatless-write feature
-    // is requested on a copy when NR needs it (owner decision 2026-11-26). Internal devices get nothing.
+    // is requested on a copy when NR needs it. Internal devices get nothing.
     ExtensionPlan extensions;
     BdaAction bda = BdaAction::Already;
     VkDeviceCreateInfo withExtensions {};

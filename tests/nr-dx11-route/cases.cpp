@@ -28,9 +28,21 @@ struct CarryCall
 };
 static std::vector<CarryCall> g_carryCalls;
 static bool g_carriedRecently = false;
+static const char* g_refusal = nullptr;
+struct ID3D11Device
+{
+    bool eligible;
+    unsigned queries = 0;
+};
 
 namespace DlssNr
 {
+const char* AdapterRefusal() { return g_refusal; }
+bool CanBridgeDx11(ID3D11Device* device)
+{
+    ++device->queries;
+    return device->eligible;
+}
 void CarryNativeDx11Guides(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* params, bool nativeDlss, bool evaluated)
 {
     g_carryCalls.push_back({ nativeDlss, evaluated, context, params });
@@ -271,6 +283,12 @@ void ProductionReport()
     cfg.DlssNrEnabled = true;
     Require(DlssNr::Dx11RouteReport() == Report::None, "no panel line before any D3D11 evaluate");
 
+    g_refusal = "not RTX";
+    DlssNr::NoteDx11Evaluate(Upscaler::DLSS, nullptr, nullptr, true);
+    Require(DlssNr::Dx11RouteReport() == Report::None && lines() == 0,
+            "do not recommend the D3D12 bridge on an unsupported GPU");
+    g_refusal = nullptr;
+
     for (int frame = 0; frame < 600; ++frame)
         DlssNr::NoteDx11Evaluate(Upscaler::DLSS, nullptr, nullptr, true);
 
@@ -353,29 +371,33 @@ void ProductionChoice()
     const auto lines = [base] { return g_fakeLog.size() - base; };
 
     // --- NR off: the default is handed back, whatever it is, and nothing is said.
+    ID3D11Device device { false };
     for (Upscaler upscaler : { Upscaler::DLSS, Upscaler::FSR22, Upscaler::DLSS_on12, Upscaler::XeSS })
-        Require(DlssNr::Dx11DefaultUpscaler(upscaler) == upscaler, "NR off: the default is handed back unchanged");
-    Require(lines() == 0, "NR off: the choice logs nothing");
+        Require(DlssNr::Dx11DefaultUpscaler(upscaler, &device) == upscaler, "NR off: unchanged default");
+    Require(lines() == 0 && device.queries == 0, "NR off: no logging or GPU queries");
 
-    // --- NR on, key unset: dlss_12 in place of native DLSS, said once.
+    // A refused device must neither redirect the upscaler nor consume the one-time bridge announcement.
     cfg.DlssNrEnabled = true;
+    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, &device) == Upscaler::DLSS && lines() == 0,
+            "no automatic bridge for an unsupported adapter");
+    device.eligible = true;
 
-    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS) == Upscaler::DLSS_on12, "NR on, key unset: dlss_12");
+    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, &device) == Upscaler::DLSS_on12, "eligible: dlss_12");
     Require(lines() == 1 && LastLine() == std::string("INFO DLSS-NR: ") + DlssNr::Dx11Route::kAutoChoiceText,
             "the auto choice is logged, at info");
-    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS) == Upscaler::DLSS_on12 && lines() == 1,
+    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, &device) == Upscaler::DLSS_on12 && lines() == 1,
             "the auto choice is logged once, however many features are created");
-    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::FSR22) == Upscaler::FSR22,
+    Require(DlssNr::Dx11DefaultUpscaler(Upscaler::FSR22, &device) == Upscaler::FSR22,
             "a default that is not native DLSS (no capable GPU, no NGX) stays");
 
     // --- NR on, key set: respected, and the key itself still applies after the call.
     for (Upscaler key : { Upscaler::DLSS, Upscaler::DLSS_on12, Upscaler::FSR22, Upscaler::XeSS })
     {
         cfg.Dx11Upscaler = key;
-        Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS) == Upscaler::DLSS,
+        Require(DlssNr::Dx11DefaultUpscaler(Upscaler::DLSS, &device) == Upscaler::DLSS,
                 "with Dx11Upscaler set, the default is handed back for the key to replace");
     }
-    Require(lines() == 1, "an explicit key logs nothing");
+    Require(lines() == 1 && device.queries == 3, "no GPU queries for explicit keys or other providers");
 
     ResetConfig();
 }

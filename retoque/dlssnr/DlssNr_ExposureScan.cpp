@@ -46,7 +46,7 @@ constexpr size_t kMaxWaiting = 192;
 
 // The copy budget: how many held candidates may still have GPU work the scan recorded -- copied and active, copied and
 // waiting with copies not yet settled, and retiring. A candidate's FIRST copy is admitted only below it, so the
-// retiring set, which is made only of such candidates, can never exceed it (review E-05). It bounds a count of
+// retiring set, which is made only of such candidates, can never exceed it. It bounds a count of
 // references, not bytes: a placed candidate also holds its heap.
 #ifdef DLSSNR_EXPOSURE_SCAN_COPY_BUDGET
 constexpr size_t kCopyBudget = DLSSNR_EXPOSURE_SCAN_COPY_BUDGET; // tests/nr-exposure-scan builds one case with 8
@@ -563,12 +563,11 @@ void ProbeLocked()
     }
 }
 
-// What a feature release may carry: a committed candidate on a live device. A placed one is released there, as the
-// wipe did: holding its heap keeps memory allocated, but nothing tells the scan the resource is still the one active
-// in that memory, or resident (review E-03), so it is not carried past a point where the game reorganises.
+// Keeping a placed resource's heap alive guarantees neither residency nor protection against aliasing.
+// Only a committed candidate on a live device can survive a feature release.
 bool CarriedAcrossRelease(const Tracked& t) { return t.origin == Origin::Committed && !DeviceRemoved(t.resource); }
 
-// Under g_scanMutex. The scan is no longer wanted, or NR is off (review E-02): nothing is copied again and nothing is
+// Under g_scanMutex. The scan is no longer wanted, or NR is off: nothing is copied again and nothing is
 // kept for later. Each candidate goes as soon as nothing on the GPU can still use it (RetireLocked); at a feature
 // release (`boundary`), one that may not be carried across it goes there and then.
 void LetGoLocked(bool boundary)
@@ -991,7 +990,7 @@ const char* SweepLocked(ID3D12GraphicsCommandList* cmdList)
         const unsigned int s = (g_scan.nextSlot + k) % kSlots;
 
         // Read (or discarded) is not enough: the recording that last wrote the slot must also be one that cannot run
-        // again, or a replay of it could overwrite what the next recording writes there (review E-04).
+        // again, or a replay of it could overwrite what the next recording writes there.
         if (!g_scan.slots[s].pending && DlssNr::Submission::Settled(g_scan.slots[s].usage))
         {
             chosen = s;
@@ -1380,18 +1379,8 @@ void NoteUav(ID3D12Resource* resource, const D3D12_UNORDERED_ACCESS_VIEW_DESC* d
     if (ScopedInternalResourceCreation::Active())
         return;
 
-    // Not gated on the scan setting here; Adopt is, since 2026-09-29.
-    //
-    // An engine creates its eye adaptation view once, when it builds its render targets, which is
-    // long before anybody opens a menu and ticks a box. Gating the recording meant every candidate
-    // was thrown away before the scan could want it, and the readout then said "nothing matched
-    // yet -- play for a few seconds", which is advice that could never come true no matter how long
-    // anyone played.
-    //
-    // Recording was taken to be a resource description and a pointer, but the pointer is a reference
-    // held on a resource the game owns, and holding dozens of them for a scan nobody chose is what
-    // Cyberpunk under DLSS-G removed the device over. So the pass-over now happens in Adopt, and the
-    // readout says to restart rather than to keep playing.
+    // Engines may create the exposure view only once at startup. Observe it while NR is on,
+    // but gate ownership in Adopt: retaining unused game resources can cause device removal.
     if (!Config::Instance()->DlssNrEnabled.value_or_default())
         return;
 
@@ -2014,21 +2003,9 @@ std::string SerializeAnchors()
 // A feature is being released: the boundary at the top of NVSDK_NGX_D3D12_ReleaseFeature, before anything the
 // feature owns is freed. docs/dlssnr/design/exposure-scan-capacity.md, section 5.
 //
-// This used to release and forget every candidate, which is what stopped the use-after-free that removed the device
-// in Cyberpunk (70f17250): a Streamline/DLSS-D resource the scan held outlived the placed heap its owner freed at
-// teardown, and the scan went on copying it. It is now that wipe for everything but one kind of candidate:
-//
-// - A committed candidate on a live device owns its memory, so keeping the reference cannot leave it pointing at
-//   freed memory, and it cannot be aliased. It is kept, not copied again until a Tick has probed it, and every Tick
-//   probes before it records: one the teardown let go of is found at the next frame, never copied after it, and
-//   released once its earlier copies settle. One the game still holds stays watched -- a game that keeps its
-//   exposure across a DLSS quality change keeps it in the scan.
-// - Everything else is released here and then, as before: a candidate seen only through a view (its heap is
-//   unknown), a placed one (holding its heap keeps memory, not the resource's claim on it: aliasing and residency are
-//   the game's, review E-03), and any on a removed device.
-// - With the scan off, or NR off, nothing is kept at all (LetGoLocked, review E-02).
-//
-// Our own readback ring is not touched here: it may have GPU copies in flight.
+// A game may retain its exposure across a quality change. Carry only live committed candidates
+// while scanning; Tick probes them before the next copy and retires any the game no longer owns.
+// Drop placed and unknown-heap candidates at this boundary. Our readback ring may still be in flight.
 void ReleaseTrackedResources()
 {
     std::lock_guard<std::mutex> lock(g_scanMutex);

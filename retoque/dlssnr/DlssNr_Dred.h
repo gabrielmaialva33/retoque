@@ -11,12 +11,8 @@ namespace DlssNr::Dred
 // this one recorder: the canonical [DlssNr] Dred, upstream's [Log] D3D12DRED alias (cf60956b) and the
 // OPTISCALER_DRED=1 environment variable.
 //
-// On native Windows a device removal reaches us as one HRESULT. The guide resample that removed Rafael's
-// RTX 3060 at its first frame (13f10d60) said only DXGI_ERROR_DEVICE_REMOVED; finding the 48-byte
-// constant-buffer view behind it took a review. DRED makes the runtime record, per command list, how far
-// the GPU got (auto-breadcrumbs) and, on a page fault, which allocations lived at the faulting address and
-// which had just been freed there. A removal then names the queue, the list and the operation it stopped
-// at, which is what tells our pass apart from the game's.
+// DXGI_ERROR_DEVICE_REMOVED alone cannot distinguish the game's work from ours. DRED records the
+// last operations per command list and live or recently freed allocations at a page fault's address.
 //
 // Both recorders have to be on before the device exists, and both cost a little on every command list,
 // so this is off by default and only for a run that is chasing a removal. Off, every function here returns

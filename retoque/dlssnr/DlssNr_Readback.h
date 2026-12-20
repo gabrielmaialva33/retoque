@@ -1,10 +1,7 @@
 // Copies of a texture into a buffer the CPU can read, shared by the raw burst (DlssNr_Capture.h) and the
 // comparison capture (DlssNr_PairCapture.cpp).
 //
-// They live in one place because each carries a crash already paid for (TypedForCopy below), and a second copy of
-// them is a second place for that fix to be missing (docs/dlssnr/design/comparison-capture.md, section 4.9).
-//
-// What D3D12 asks of a readback, all of it met here and none of it checked by vkd3d-proton: a buffer on a READBACK
+// D3D12 readback requirements (docs/dlssnr/design/comparison-capture.md, section 4.9): a buffer on a READBACK
 // heap, created in COPY_DEST and never moved out of it; a placed footprint from GetCopyableFootprints, so the row
 // pitch is a multiple of 256 bytes and the offset of 512; a fully typed footprint format; the source in COPY_SOURCE
 // for the copy and handed back in the state it came in.
@@ -24,9 +21,7 @@ struct Shot
 };
 
 // A copy needs a fully typed format, and the buffer the upscaler writes is occasionally declared
-// typeless. A placed footprint carrying a typeless format makes CopyTextureRegion invalid, and an
-// invalid copy removes the device -- which is what capturing did: it crashed the game every time
-// the output happened to be one of these.
+// typeless. A typeless placed footprint makes CopyTextureRegion invalid and can remove the device.
 inline DXGI_FORMAT TypedForCopy(DXGI_FORMAT f)
 {
     switch (f)
@@ -56,9 +51,8 @@ inline bool AllocReadback(ID3D12Device* device, const D3D12_RESOURCE_DESC& desc,
     typed.Format = TypedForCopy(desc.Format);
     // The footprint describes the buffer the copy lands in, not the texture's own memory, so neither the source's
     // flags nor its alignment take part. A texture created with D3D12_RESOURCE_FLAG_USE_TIGHT_ALIGNMENT (0x400,
-    // Agility SDK) reports an alignment that is only legal together with that flag, and the device answered
-    // UINT64_MAX for it: Dying Light: The Beast's output on an RTX 3060, 2026-11-19, flags 0x405. The guide clone
-    // in DlssNr_Dx12_Resources.cpp drops both for the same reason.
+    // Agility SDK) can report an alignment invalid without that flag (UINT64_MAX footprint).
+    // The guide clone in DlssNr_Dx12_Resources.cpp drops both for the same reason.
     typed.Flags = D3D12_RESOURCE_FLAG_NONE;
     typed.Alignment = 0;
 

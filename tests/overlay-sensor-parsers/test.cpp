@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // Host test for retoque/menu/overlay_sensor_parsers.h: the HWiNFO64 and MSI Afterburner shared-memory parsers on
 // good, cut short and hostile blocks. Unlike the Windows smoke test this was ported from, there are no guard pages:
 // the parser's own View checks bound every read, and AddressSanitizer catches anything that escapes a std::vector.
@@ -87,6 +89,30 @@ static View ViewOf(const std::vector<uint8_t>& bytes, size_t size = SIZE_MAX)
     return { bytes.data(), size == SIZE_MAX ? bytes.size() : size };
 }
 
+static void TestGpuSelection()
+{
+    struct Adapter
+    {
+        unsigned luid = 0, vendorId = 0, deviceId = 0;
+        bool softwareAdapter = false;
+    };
+    std::vector<Adapter> gpus { { 1, 0x1002, 0x163f }, { 2, 0x1414, 1, true } };
+    auto select = [&](unsigned id)
+    { return detail::SelectSensorTarget(gpus, id != 0, [id](const Adapter& gpu) { return gpu.luid == id; }); };
+    Check(select(0).gpu.luid == 1 && select(0).onlyGpu, "a lone hardware GPU does not need a D3D device");
+    Check(!select(2).gpu.vendorId && !select(9).gpu.vendorId, "no fallback on software or unknown LUID");
+    gpus.push_back({ 3, 0x10de, 0x2504 });
+    Check(!select(0).gpu.vendorId, "multiple GPUs need a render identity");
+    const auto hybrid = select(3);
+    Check(hybrid.gpu.luid == 3 && !hybrid.onlyGpu && hybrid.onlyVendor && hybrid.uniqueModel,
+          "a vendor-specific single-device sensor is not a system-wide GPU zero");
+    gpus.push_back({ 4, 0x1002, 0x744c });
+    Check(!select(4).onlyVendor && select(4).uniqueModel, "AMD dGPU and APU have separate PCI models");
+    gpus.push_back({ 5, 0x10de, 0x2504 });
+    Check(!select(5).uniqueModel && !select(5).onlyVendor && select(5).gpu.luid == 5,
+          "identical cards need an exact adapter match");
+}
+
 static void TestHwInfo()
 {
     HwInfoBuilder b;
@@ -115,6 +141,40 @@ static void TestHwInfo()
         Check(g.tempC == 62.0, "HWiNFO: the named GPU's temperature, not the iGPU's");
         Check(g.hotspotC == 75.0, "HWiNFO: GPU hot spot");
         Check(g.powerW == 250.0, "HWiNFO: GPU power");
+    }
+
+    {
+        const auto bytes = b.Bytes();
+        GpuMetrics g;
+        CpuMetrics c;
+        const auto found = ParseHwInfo(ViewOf(bytes), &g, &c, "Intel Arc A770");
+        Check(!found.gpu && !g.hasAny(), "HWiNFO: a missing GPU must not inherit another adapter's sensors");
+        Check(found.cpu && c.tempC == 71.5, "HWiNFO: an absent GPU does not hide CPU readings");
+        ParseHwInfo(ViewOf(bytes), &g, nullptr, "NVIDIA GeForce RTX 5070");
+        Check(!g.hasAny(), "HWiNFO: a 5070 Ti is not a 5070");
+    }
+
+    for (const char* name : { "GPU [#2]: NVIDIA GeForce RTX 5070 Ti:", "GPU [#2]: NVIDIA GeForce RTX 5070 Ti:  " })
+    {
+        HwInfoBuilder tagged;
+        tagged.Reading(tagged.Sensor(name), 1, "GPU Temperature", 58.0);
+        const auto bytes = tagged.Bytes();
+        GpuMetrics g;
+        ParseHwInfo(ViewOf(bytes), &g, nullptr, "NVIDIA GeForce RTX 5070");
+        Check(!g.hasAny(), "HWiNFO: a final colon must not loosen the SKU match");
+        ParseHwInfo(ViewOf(bytes), &g, nullptr, "NVIDIA GeForce RTX 5070 Ti");
+        Check(g.tempC == 58.0, "HWiNFO: a model field may have a trailing colon and padding");
+    }
+
+    {
+        HwInfoBuilder truncated;
+        truncated.Reading(truncated.Sensor("GPU [#0]: NVIDIA GeForce RTX 5070"), 1, "GPU Temperature", 64.0);
+        auto& field = truncated.sensors.front().nameOrig;
+        const size_t length = std::strlen(field);
+        std::memset(field + length, ' ', sizeof(field) - length);
+        GpuMetrics g;
+        ParseHwInfo(ViewOf(truncated.Bytes()), &g, nullptr, "NVIDIA GeForce RTX 5070");
+        Check(!g.hasAny(), "HWiNFO: do not infer a complete SKU from an unterminated sensor field");
     }
 
     // Cut short: the header claims more readings than the view holds
@@ -315,6 +375,7 @@ static void TestFields()
 
 int main()
 {
+    TestGpuSelection();
     TestFields();
     TestHwInfo();
     TestAfterburner();

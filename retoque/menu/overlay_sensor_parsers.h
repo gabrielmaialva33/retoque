@@ -158,8 +158,7 @@ struct Found
     bool gpu = false;
 };
 
-// HWiNFO64's sensors block. The GPU's readings come from the sensor named as the GPU when there is one, so an iGPU's
-// are not taken.
+// A missing sensor for the requested GPU is not permission to use the desktop GPU's readings.
 inline Found ParseHwInfo(const View& view, GpuMetrics* gpu, CpuMetrics* cpu, const char* gpuName)
 {
     Found found;
@@ -192,17 +191,25 @@ inline Found ParseHwInfo(const View& view, GpuMetrics* gpu, CpuMetrics* cpu, con
     auto sensorIsGpu = [&](uint32_t index)
     {
         const auto* s = sensor(index);
-        return s != nullptr && Contains(s->nameOrig, gpuName);
+        if (!s || !gpuName || !*gpuName)
+            return false;
+
+        // HWiNFO can end "GPU [#n]: <model>" with a colon. Never accept a partial SKU.
+        const auto& name = s->nameOrig;
+        size_t length = strnlen(name, sizeof(name));
+        if (length == sizeof(name))
+            return false;
+        while (length && name[length - 1] == ' ')
+            --length;
+        if (length && name[length - 1] == ':')
+            --length;
+        const size_t model = std::strlen(gpuName);
+        if (model > length)
+            return false;
+        const size_t start = length - model;
+        return (start == 0 || (start >= 2 && name[start - 2] == ':' && name[start - 1] == ' ')) &&
+               FieldEquals(name + start, model, gpuName);
     };
-
-    const bool named = gpu != nullptr && gpuName != nullptr && *gpuName != '\0';
-    bool gpuSensorFound = false;
-
-    if (named)
-    {
-        for (uint32_t i = 0; i < hdr->sensorElementCount && !gpuSensorFound; ++i)
-            gpuSensorFound = sensorIsGpu(i);
-    }
 
     for (uint32_t i = 0; i < hdr->readingElementCount; ++i)
     {
@@ -242,7 +249,7 @@ inline Found ParseHwInfo(const View& view, GpuMetrics* gpu, CpuMetrics* cpu, con
             }
         }
 
-        if (gpu != nullptr && (!gpuSensorFound || sensorIsGpu(r->sensorIndex)))
+        if (gpu != nullptr && sensorIsGpu(r->sensorIndex))
         {
             if (r->readingType == 1 && !gpu->hotspotC.has_value() && Contains(label, "GPU") &&
                 (Contains(label, "Hot Spot") || Contains(label, "Hotspot")) && readingValue < 150.0)

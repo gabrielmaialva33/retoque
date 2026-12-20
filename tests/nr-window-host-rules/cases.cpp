@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // The window host's pure rules (retoque/window_host/{Geometry,Policy,Pacing,Protocol}.h), compiled as they ship.
 #include "Geometry.h"
 #include "Overlay.h"
@@ -318,10 +320,16 @@ void Policy()
     Expect(P::DecideSource(s).action == P::Action::Stop, "a changed identity stops");
 
     // Adapter.
-    Expect(P::AdapterRefusal(true, P::kNvidia) == nullptr, "the NVIDIA adapter driving the monitor processes");
-    Expect(P::AdapterRefusal(true, 0x8086) != nullptr, "an Intel-driven monitor is refused");
-    Expect(P::AdapterRefusal(true, 0x1002) != nullptr, "an AMD-driven monitor is refused");
-    Expect(P::AdapterRefusal(false, P::kNvidia) != nullptr, "an unknown monitor is refused");
+    Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA GeForce RTX 2060"), "RTX monitor adapter admitted");
+    Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA RTX A4000"), "RTX workstation adapter admitted");
+    Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA TITAN RTX"), "RTX at the end is a complete token");
+    Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA NOTRTX"), "embedded RTX suffix is not a model");
+    Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA RTXlike adapter"), "partial RTX prefix is not a model");
+    Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA GeForce GTX 1660 Ti"), "GTX 16 is not RTX");
+    Expect(P::AdapterRefusal(true, P::kNvidia, ""), "vendor alone does not confirm RTX");
+    Expect(P::AdapterRefusal(true, 0x8086, "Intel Arc A770"), "an Intel-driven monitor is refused");
+    Expect(P::AdapterRefusal(true, 0x1002, "AMD Radeon RX 7800 XT"), "an AMD-driven monitor is refused");
+    Expect(P::AdapterRefusal(false, P::kNvidia, "NVIDIA GeForce RTX 5090"), "an unknown monitor is refused");
 }
 
 void Pacing()

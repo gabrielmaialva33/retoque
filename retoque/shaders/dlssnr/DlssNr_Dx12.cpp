@@ -119,9 +119,6 @@ DlssNr::Detail::CoverageTotals g_coverageLogged[4];
 
 struct CoverageScope
 {
-    // After the upscaler and after ray reconstruction are different placements with different
-    // costs, and both used to report stage=after. Anyone comparing the three from these lines
-    // could not separate them.
     int stage; // -1 inactive, 0 after, 1 before, 2 after-fallback, 3 after-rr
     DlssNr::Detail::CoverageSample sample;
 
@@ -257,10 +254,8 @@ uint64_t g_nrTicks = 0;
 
 // Internal type: NrEnlarger (DlssNr_Dx12_Internal.h)
 
-// Retired model features and surfaces are parked and freed a comfortable number of evaluates later.
-// Releasing them immediately was the device hang: with frame generation the GPU runs several frames
-// behind, this work rides the game's own queue that no module fence covers, and an NGX feature or
-// scratch texture freed under in-flight work kills the device.
+// The game's queue can still reference retired features and surfaces, especially with frame generation.
+// Dropping them before completion can hang the device.
 // Internal type: NrRetired (DlssNr_Dx12_Internal.h)
 
 std::vector<NrRetired> g_nrRetired;
@@ -333,24 +328,12 @@ uint64_t BindToken(ID3D12Resource* resource)
 // frame, and each one would otherwise mean a new model.
 constexpr unsigned long long kSettleFrames = 30;
 
-// Guards the module's state. Every caller is now on the game's render thread, so this is no longer
-// holding two threads apart -- but the D3D11-on-D3D12 bridge enters from its own call site, and the
-// cost is a CPU-side lock on a path that already records command lists.
+// The render paths and the D3D11-on-D3D12 bridge share the same model state.
 std::mutex g_nrMutex;
 
-// Runs the pass inside the same state envelope every other OptiScaler compute pass runs in.
-//
-// The upscaler's own evaluate is wrapped like this by TryEvaluateOptiFeature: root-signature tracking
-// off so the hooks do not record the pass's binds as the game's, heap capture skipped, and RestoreRoot
-// afterwards to put the game's compute state back. Neural Rendering ran outside that envelope -- after
-// the upscaler had already restored and re-armed -- so it left its own root signature and descriptor
-// heaps bound and captured. On an ordinary engine the game rebinds and never notices. On a bindless
-// engine (007 First Light, Monster Hunter Wilds, and the rest of the RestoreComputeSig* quirks) the
-// game resumes off the pass's bindings and the device is removed.
-//
-// As RAII so every early return from the pass is covered. RestoreRoot is gated internally on the
-// RestoreComputeSignature / RestoreGraphicSignature config, so this is a no-op on games that do not
-// ask for it and only acts where it is needed.
+// NR runs outside TryEvaluateOptiFeature. Do not capture NR's descriptor heaps and root signature
+// as the game's: a bindless engine can resume with the wrong bindings and lose the device.
+// RestoreRoot honors the game's RestoreComputeSignature / RestoreGraphicSignature settings on every exit.
 struct ScopedNrStateEnvelope
 {
     ID3D12GraphicsCommandList* cmd;
@@ -597,9 +580,7 @@ DlssNr_Dx12::DlssNr_Dx12(std::string InName, ID3D12Device* InDevice) : Shader_Dx
         }
     }
 
-    // Precompiled, with no source fallback. The shader used to be compiled at runtime from a string,
-    // which would have meant no shader at all for anyone leaving UsePrecompiledShaders at its
-    // default.
+    // No runtime compiler fallback: the embedded bytecode must match the shader source.
     if (!CreateComputePipeline(InDevice, &_pipelineState, DlssNr_cso, sizeof(DlssNr_cso), nullptr))
     {
         LOG_ERROR("[{0}] Failed to create the compute pipeline", _name);
@@ -911,6 +892,16 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     g_activePasses = 0;
 
+    // The advisor and the model must see the same device-local scale even if another route runs.
+    const auto adapter = DlssNr::ResolveAdapter(_device->GetAdapterLuid());
+    if (const char* why = adapter.Activate())
+    {
+        reportSkip(why);
+        return false;
+    }
+    const float configuredScale = frame.AfterRayReconstruction ? DlssNr::RRWorkingScale(adapter.automatic)
+                                                               : DlssNr::WorkingScale(adapter.automatic);
+
     // Ours, not the game's, from here to the end of the pass: the meter and the passes it builds (pulse, cadence and
     // the rest), what the model creates inside CreateFeature and EvaluateFeature, and the views all of them make every
     // frame. They go through the game's device, where the creation hooks hand them to the exposure scan: in a session
@@ -935,8 +926,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         context.renderHeight = frame.RenderSubrectHeight;
         context.passes = passSnapshot.Count;
         context.afterRR = frame.AfterRayReconstruction;
-        context.original = { frame.AfterRayReconstruction ? DlssNr::RRWorkingScale() : DlssNr::WorkingScale(),
-                             cfg.DlssNrCadence.value_or_default() };
+        context.original = { configuredScale, cfg.DlssNrCadence.value_or_default() };
         const bool supported = DlssNr::AdvisorPolicy::CheckConfig(cfg, false) == DlssNr::AdvisorPolicy::Gate::Ready &&
                                State::Instance().menuVisible && colour == output && !frame.NativeDx11Scene &&
                                !g_capture.isActive() && !DlssNr::PairCapture::Wanted();
@@ -978,16 +968,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool holdFrame = cfg.DlssNrHoldFrame.value_or_default();
     const uint32_t reversibleMode = cfg.DlssNrReversibleMode.value_or_default();
 
-    // The two comparison controls, said out loud when they move.
-    //
-    // HoldFrame and ApplyModel exist to be toggled against each other on one frame: freeze the input,
-    // turn the model's edit on and off, and the difference is the model's contribution. That makes
-    // them the two settings most likely to be changing while someone is forming an opinion -- and
-    // they were the only ones that left no trace, so a session spent comparing could not be
-    // reconstructed afterwards from its own log. Every other input to the pass is already in the
-    // composition contract; these two were not, because neither changes what is composed.
-    //
-    // On change only. A per-frame line would be sixty a second of something that moves by hand.
+    // The composition contract omits the comparison controls. Log changes to reconstruct a held-frame A/B.
     {
         static int lastHold = -1, lastApply = -1;
         const int hold = holdFrame ? 1 : 0;
@@ -1255,11 +1236,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const unsigned int motionWidth = std::min(wantedMotionWidth, motionAllocWidth - motionBaseX);
     const unsigned int motionHeight = std::min(wantedMotionHeight, motionAllocHeight - motionBaseY);
 
-    // What the model is actually being shown, stated once per shape rather than only when something
-    // looks wrong. The line above reports a surprise -- an allocation bigger than the frame in it --
-    // and stays quiet otherwise; motion vectors now carry dimensions and an origin of their own, and
-    // a wrong one is not a surprise anywhere, it is just a worse picture. The Vulkan path says the
-    // same thing in the same shape, because these two are one behaviour read through two logs.
+    // What the model is actually being shown, once per shape. Motion and depth can have different origins.
     {
         static unsigned int saidGuides[6] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
         const unsigned int now[6] = { depthBaseX, depthBaseY, motionBaseX, motionBaseY, motionWidth, motionHeight };
@@ -1317,10 +1294,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         g_nr.reset = true;
 
-        // Three counters, because only one of them is the game. ZeroGuideReset asks on every zero-guide
-        // frame, and a log saying "the game asked" 69300 times described a game that asked for nothing.
-        // The synthesized-motion estimator's scene cuts are the same mislabel on a game without an upscaler:
-        // Dying Light (2026-11-04) "asked" about 2 200 times in two hours.
+        // Do not count zero-guide policy resets or synthesized scene cuts as requests from the game.
         static unsigned long long resets = 0;
         static unsigned long long policyResets = 0;
         static unsigned long long sceneCutResets = 0;
@@ -1396,11 +1370,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // the model runs reduced and cheaper; above 1 it SUPERSAMPLES -- the proxy is upscaled to a larger
     // working size so the model denoises a super-native input, which the resolve then samples back down.
     // Capped at 2x: cost grows with the area and NGX acceptance above native is what this probe tests.
-    // WorkingScale=auto and RRWorkingScale=auto depend on the GPU this device is on; see DlssNr_WorkingScale.h.
-    DlssNr::NoteAdapter(device->GetAdapterLuid());
-    const float configuredWorkScale =
-        advisor.settings ? advisor.settings->scale
-                         : (frame.AfterRayReconstruction ? DlssNr::RRWorkingScale() : DlssNr::WorkingScale());
+    const float configuredWorkScale = advisor.settings ? advisor.settings->scale : configuredScale;
     // The upper bound is 1.0 for a caller with no real motion: above native the model refuses zero
     // guides (see DlssNrFrameInfo::AllowSupersampling), so clamping here turns a would-be refusal of
     // the user's chosen scale into the nearest size that runs, silently and every frame.
@@ -1479,9 +1449,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // scope declines -- ray reconstruction is the common one -- the after-upscale path serves that
     // evaluate and needs the gate just as much. The driver proxy is a post-upscale path too and is
     // deliberately included; it faces the same rebuild churn.
-    // frame.ExtentIsStable last, so Observe is still called in exactly the cases it used to be and
-    // the tracker's state stays coherent for callers that do alternate. Only the standing down is
-    // skipped, and only for a caller that has said its extent cannot alternate.
+    // Check ExtentIsStable last: skip the wait but keep Observe current for callers that alternate.
     if (sourceIsTarget && !chainEnabled &&
         !g_postExtent.Observe(workWidth, workHeight, now, PostContract(width, (unsigned int) height, watchedFormat)) &&
         !frame.ExtentIsStable)
@@ -2040,17 +2008,6 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             LOG_INFO("DLSS-NR wrote matched before/after frames to {}", written);
     }
 
-    // Paper white, and nothing else. The frame is divided by this and encoded, and the soft knee
-    // above 0.75 takes whatever is left over.
-    //
-    // It used to be divided by a white point measured from the frame -- around 3 in Cyberpunk -- which
-    // was right for the old composition, where the encode had to be inverted and highlights therefore
-    // had to survive it. Under the composition this now uses it is actively wrong twice over: the
-    // model is handed a picture three times darker than it should see, and the highlight branch is
-    // defeated. That branch hands back `originalLuma - proxyLuma`, the headroom the proxy could not
-    // represent -- it exists precisely because the proxy is meant to clip. Normalising the highlights
-    // away first leaves it nothing to give back.
-
     // Model cadence (docs/dlssnr/design/model-cadence.md): whether this frame runs the model or carries its last edit.
     // Decided here, after everything that can ask for a reset except releasing a hold -- which the hold
     // refusal covers, since a hold being released is still a hold this frame -- and before the timing
@@ -2291,20 +2248,11 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
     }
 
-    // Fetch the game's exposure, where the game supplies one and the user asked for it.
-    //
-    // This used to measure the white point off the frame as well, over a 64x64 grid of tile
-    // luminances. That is gone: the pass writes the frame it was measuring, so the divisor chased its
-    // own output -- one Enshrouded session walked it from 0.010 to 97.910, and toggling NR at a fixed
-    // spot read 41.31 off against 0.46 on. What remains dispatches a single thread to copy the game's
-    // 1x1 exposure texture into tile 0. That is a courier, not a measurement, and cannot feed back.
-    // Gated on the source the menu actually writes. This read the retired WhitePointFromExposure
-    // flag while consumption keyed on WhitePointSource == 1, so choosing "the game's own exposure"
-    // never dispatched the meter and the white point silently fell back to the slider.
+    // Copy the game's exposure instead of measuring our own output. A frame-derived divisor would
+    // feed back and normalize away the headroom the highlight branch restores (originalLuma - proxyLuma).
     const bool exposureSettingOn = whitePointSource == 1;
 
-    // Nothing held from before the option was switched off may survive switching it back on. See
-    // InvalidateExposureMeter for what froze and why it read as a colour cast.
+    // A held reading belongs to the source that produced it.
     if (DlssNr::Exposure::InvalidateOnSourceChange(g_nr.exposureSettingWasOn, whitePointSource))
     {
         InvalidateExposureMeter();
@@ -2537,18 +2485,9 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                                                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS };
 
-    // What the model is handed as guides, and the motion-vector scale that goes with them
-    // (reduced-scale-guides.md; both faults and both fixes are jlrouzies-fr's, v0.8.92 of wilsjo2's fork).
-    //
-    // Below the frame's size the colour shrinks to the working size. The guides used to stay at the
-    // frame's, and the model does not resample a guide larger than its input: each pixel's depth and
-    // motion described some other place and the history never lined up. So they are point-resampled to
-    // the working size when either is larger than it, and handed over as a full zero-origin region.
-    //
-    // The scale used to be the game's times working / frame. The model reads it in pixels of the motion
-    // texture it is handed, and the game's scale is in pixels of the size its vectors are measured in --
-    // the render size for low-resolution vectors -- so that shrank every such vector below 100% whether
-    // or not the guides matched. It is now the game's scale re-expressed for the texture handed over.
+    // The model does not resample oversized guides. Point-sample them to a zero-origin working region
+    // and express motion in pixels of the supplied texture, not the frame. Low-resolution vectors
+    // start in render pixels (reduced-scale-guides.md; jlrouzies-fr, v0.8.92 of wilsjo2's fork).
     ID3D12Resource* depthForModel = depthIn;
     ID3D12Resource* motionForModel = motionIn;
     unsigned int modelDepthWidth = guideWidth;
@@ -3020,13 +2959,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
     const bool isLogFrame = g_frames % 120 == 0;
 
-    // On a present source the model is also handed the back buffer -- and it reads it in its own working
-    // space. Handing it the full-size frame while the model worked at 960x540 showed up as the top-left
-    // quarter of the screen, HUD included, magnified 2x and blended over the picture (Generation Zero and
-    // Divinity at WorkingScale 0.5 on a Windows 3060, 2026-09-24). With the matched-residual transfer a
-    // wrong input would cancel out, so the magnified content could only have come in through here. It is
-    // now the model's own input at the working size: the same pixels as before at scale 1 (on a present
-    // source the proxy is the frame), and a match at any other scale.
+    // On present, Backbuffer must be the model input at working size. A full-size buffer at half
+    // scale makes the model sample only the top-left quarter, including the HUD.
     //
     // UI protection (docs/dlssnr/design/hud-protection.md): with the model built with UICorrection on, an alpha of 1
     // makes it return Backbuffer -- its own input -- in that pixel, so the edit there is zero and the
@@ -3947,10 +3881,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // own.
         if (g_capture.isActive() && !originalInTarget)
         {
-            // "Before" is hdrCopy, the encode's keep: the frame value for value, the one the pass read (the held
-            // frame while Hold is on), on every route. The in-place routes used to record colorCopy, which is the
-            // proxy the model was shown -- soft-knee and sRGB-encoded for a linear frame -- so "before" was not the
-            // frame the manifest says it is (docs/dlssnr/design/comparison-capture.md, open question 4).
+            // "Before" is the exact frame read by the pass (the held frame during Hold). colorCopy is
+            // the model proxy and can be soft-knee and sRGB encoded even for a linear source.
             g_capture.record(cmdList, device, g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, target,
                              D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
@@ -4011,18 +3943,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
     else if (result == 0xBAD00005)
     {
-        // FAIL_InvalidParameter is the model rejecting what it was asked for, not the model breaking.
-        //
-        // Measured in Divinity: Original Sin 2 at 3440x1440 by raising the working scale to 200%,
-        // which asks for 6880x2880 -- 19.8 Mpx, four times anything this project has ever measured
-        // (model-cost-vs-working-scale.md stops at 1.0). The model refuses it. Every refusal in that
-        // session arrived within ten lines of a rebuild and never during steady operation, which is
-        // what a size the model will not take looks like.
-        //
-        // Treating that as session-fatal punished the user for moving a slider: the pass went dead
-        // and stayed dead, and putting the slider back did nothing until the next rebuild happened to
-        // clear it. The parameter is theirs to change, so the refusal is theirs to undo. Remember the
-        // size that was refused, keep the pass alive, and decline only that size.
+        // FAIL_InvalidParameter can reject just the requested extent. Remember that size, not
+        // a session failure, so lowering the working scale can recover without a restart.
         if (!g_nr.rejectedWork || g_nr.rejectedWorkWidth != workWidth || g_nr.rejectedWorkHeight != workHeight)
         {
             LOG_WARN("DLSS-NR: the model refused {}x{} (0x{:X} {}). The pass stays available; change the working "
@@ -4302,11 +4224,8 @@ DlssNr::PresentGuides::Ring Dx12Internal::g_presentGuideRing;
 
 std::atomic<bool> Dx12Internal::g_temporalValid { false };
 
-// When the D3D12 present hook last ran, for Auto. Auto hands the pass to the present hook once the
-// upscaler has handed over its guides -- but only a D3D12 swapchain has that hook. The D3D11 bridge
-// (wrapped_swapchain skips it) and every Vulkan route never reach RunPresentPass, so deferring there
-// ran nothing at all: Auto was a silent off switch on the bridges. Auto now resolves to present only
-// while the hook is demonstrably running.
+// Auto may defer to Present only while its hook is live. The D3D11 bridge and Vulkan routes
+// can supply guides without ever reaching RunPresentPass.
 std::atomic<long long> Dx12Internal::g_presentHookAtMs { 0 };
 
 long long Dx12Internal::NowMs()
@@ -4909,15 +4828,7 @@ static PresentColourDecision DecidePresentColour(IDXGISwapChain3* swapchain, DXG
     return hdrPresent ? switchOn : ResolvePresentColour(format, record, false, legacy);
 }
 
-// One line, on a cadence, that answers the questions a session actually asks: is the pass running,
-// how many frames reach the screen for each one rendered, and why not when it is not.
-//
-// Written because those answers were in the log all along -- as a frametime here, a present counter
-// there, an NGX code three hundred lines up -- and reconstructing them by hand cost real time. The
-// present:render ratio is the multiplier that actually left the GPU, which is a different thing from
-// the multiplier that was requested; a request of 4x that pace-fails to 1x looks identical in config
-// and opposite on screen. render frames are counted at CaptureTemporal (g_renderSeq); present frames
-// at the present hook (g_presentFlip).
+// Observed presents per render can differ from the requested FG multiplier when pacing falls behind.
 void ReportRuntimeStatus(bool passRecorded, const char* skipReason)
 {
     static unsigned long long lastPresent = 0;
@@ -5528,6 +5439,16 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
     {
         backbuffer->Release();
         ReportSkipOnce("the present queue belongs to no D3D12 device");
+        return;
+    }
+
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        backbuffer->Release();
+        device->Release();
+        g_resetOnReturn = true;
+        ReportSkipOnce(why);
+        ReportRuntimeStatus(false, why);
         return;
     }
 
@@ -6338,12 +6259,8 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         return;
     }
 
-    // Which of the game's APIs this evaluate arrived through.
-    //
-    // Says out loud what was previously only reasoned about: an FSR or XeSS title reaches this pass
-    // transitively, because those shims call OptiScaler's own NVSDK_NGX_D3D12_EvaluateFeature and
-    // this pass hangs off that. Nothing needed adding to the shims -- a call there would run the
-    // model twice -- but "nothing needed adding" is a claim, and this is the line that checks it.
+    // FSR and XeSS shims already reach this pass via NVSDK_NGX_D3D12_EvaluateFeature.
+    // Calling NR in the shims as well would evaluate the model twice.
     {
         static ApiUpscalerInput saidApi = (ApiUpscalerInput) -1;
         const ApiUpscalerInput api = State::Instance().currentInputApiName;
@@ -6433,6 +6350,16 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         g_upscaleReason = coverage.sample.reason;
         funnel.Declined(Funnel::Decline::NoDevice);
         ReportSkipOnce("the command list belongs to no D3D12 device");
+        return;
+    }
+
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        coverage.sample.reason = why;
+        g_upscaleReason = why;
+        funnel.Declined(Funnel::Decline::PassUnavailable);
+        ReportSkipOnce(why);
         return;
     }
 
@@ -6928,6 +6855,13 @@ bool EvaluateAtPresent(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colou
         return answer(false, "the command list belongs to no D3D12 device");
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        ReportSkipOnce(why);
+        return answer(false, why);
+    }
+
     const bool composeReady = DeviceChildBelongsTo(device, colour) && DeviceChildBelongsTo(device, depth) &&
                               DeviceChildBelongsTo(device, motion) &&
                               (frame.ExposureTexture == nullptr ||
@@ -7214,6 +7148,13 @@ ScopedPreUpscale::ScopedPreUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX
         return;
     }
 
+    if (const char* why = ResolveAdapter(device->GetAdapterLuid()).Activate())
+    {
+        device->Release();
+        report(why);
+        return;
+    }
+
     if (g_preDevice && g_preDevice != device)
     {
         device->Release();
@@ -7430,7 +7371,14 @@ CalibrationReading Calibration()
 
 bool IsRunning() { return g_nr.feature != nullptr && !g_nr.failed; }
 
-const char* FailureReason() { return g_nr.failed ? g_nr.reason : ""; }
+const char* FailureReason()
+{
+    if (DriverGate::Refuses())
+        return DriverGate::Reason();
+    if (const char* why = AdapterRefusal())
+        return why;
+    return g_nr.failed ? g_nr.reason : "";
+}
 
 unsigned long long PassesRecorded() { return g_passesRecorded.load(); }
 

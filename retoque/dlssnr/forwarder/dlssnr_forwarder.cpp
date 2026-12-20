@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // DLSS Neural Rendering calls, isolated in a module the snippet will accept as a caller.
 //
 // The snippet resolves the module owning its return address and requires that module's path to contain
@@ -11,13 +13,9 @@
 // overloads then eight Get overloads, in this order: ULL, float, double, uint, int, ID3D11Resource*,
 // ID3D12Resource*, void*. MSVC lays each overload group out in reverse, so the slots run the other way: setters
 // 0 void*, 1 ID3D12Resource*, 2 ID3D11Resource*, 3 int, 4 unsigned int, 5 double, 6 float, 7 unsigned long long,
-// and each getter eight above its setter (checked 2026-10-31 against every name the model reads,
-// docs/dlssnr/design/parameter-slots.md). The block keeps the type a value was written with: int and unsigned int
+// and each getter eight above its setter (docs/dlssnr/design/parameter-slots.md).
+// The block keeps the type a value was written with: int and unsigned int
 // convert, a pointer and a number do not.
-
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <d3d12.h>
 
 namespace
 {
@@ -123,14 +121,9 @@ int g_hostAbi = 0;
 
 // Fault containment for every call into the model.
 //
-// A fault inside nvngx_dlssnr.dll -- an access violation in D3D12Core under its evaluate has been
-// recorded by the feeder project -- used to take the game down with it. Worse than the crash is what
-// follows one that is caught: the model can be left holding its own lock, and the feeder saw the
-// next call into it throw "resource deadlock would occur". So a fault is caught once, remembered for
-// the life of the process, and from then on nothing enters the model again -- not an evaluate, not a
-// create, not even a release or shutdown. The host reads the state through dlssnr_fault_state and
-// switches Neural Rendering off for the session. What the model had already recorded into the game's
-// command list before faulting cannot be taken back; that is the part this does not fix.
+// A fault can leave the model holding its own lock. Never re-enter it in this process, even to
+// release or shut down. The host reads dlssnr_fault_state to disable NR for the session.
+// Commands already recorded in the game's list cannot be rolled back.
 //
 // The value returned for a faulted or refused call. Outside the NGX result range (0xBAD00000 plus a
 // small index) so it cannot be mistaken for anything the model says itself.
@@ -210,17 +203,8 @@ extern "C"
     // 2: per-resource subrect bases and an independent motion-vector subrect on both evaluates.
     __declspec(dllexport) int dlssnr_abi_version = 2;
 
-    // The other half of the same check, for the direction reading dlssnr_abi_version cannot cover.
-    //
-    // A host that predates this export cannot ask the forwarder anything -- so the forwarder is told
-    // instead, and a host that never says stays at zero and is refused. That is not hypothetical
-    // here: every deployed game folder keeps a dxgi.dll.prev beside the forwarder, so rolling
-    // OptiScaler back without also rolling the forwarder back is one copy away, and an old host
-    // calling this build's evaluate would leave the six subrect arguments reading whatever the stack
-    // happened to hold.
-    //
-    // Refusing costs the picture the model would have edited. Running would cost it the picture the
-    // game rendered, and say nothing.
+    // A host rolled back without its forwarder may not know about dlssnr_abi_version. Refuse a
+    // missing handshake (zero) rather than reading six absent subrect arguments from the stack.
     __declspec(dllexport) void dlssnr_set_host_abi(int version) { g_hostAbi = version; }
 
     // Whether a call into the model has faulted, and where. Sticky for the process: once it returns 1,
@@ -282,17 +266,13 @@ extern "C"
     // parameter setter the D3D12 path uses for ID3D12Resource*.
     // ---------------------------------------------------------------------------------------------
 
-    // nvsdk_ngx_vk.h: NVSDK_NGX_VULKAN_Init_Ext(ApplicationId, ApplicationDataPath, VkInstance, VkPhysicalDevice,
-    // VkDevice, NVSDK_NGX_Version InSDKVersion, const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo): the version comes
-    // before the feature info. It was declared the other way round here once, which handed NGX version 0 and a
-    // feature-info "pointer" of 0x15. The plain NVSDK_NGX_VULKAN_Init is the one that ends feature info, version.
+    // nvsdk_ngx_vk.h: Init_Ext ends in version, feature info. Plain Init reverses them.
+    // Mixing the declarations would pass the SDK version (0x15) as a feature-info pointer.
     using PFN_NrVkInitExt = int(__cdecl*)(unsigned long long, const wchar_t*, void*, void*, void*, int, const void*);
     using PFN_NrVkCreate = int(__cdecl*)(void*, int, const void*, void**);
     using PFN_NrVkEvaluate = int(__cdecl*)(void*, const void*, const void*, void*);
-    // The device-specific shutdown NGX exports takes an out count of what is left after it (the D3D12 one does too:
-    // NVNGXProxy::ShutdownDx12Device). Declared with it: a one-argument call leaves the pointer to whatever is in the
-    // register, and the core was seen writing through it (a null write inside _nvngx.dll, 2026-10-14). If the entry
-    // reads only the device, the extra argument is ignored.
+    // Shutdown1 can write a remaining count like NVNGXProxy::ShutdownDx12Device. Omitting the
+    // pointer leaves a garbage address in the argument register; device-only implementations ignore it.
     using PFN_NrVkShutdown1 = int(__cdecl*)(void*, unsigned int*);
 
     struct VkSnippet
@@ -305,8 +285,7 @@ extern "C"
         PFN_NrVkShutdown1 shutdown1 = nullptr;
         // NVSDK_NGX_VULKAN_PopulateParameters_Impl: publishes the stats and scaling-ratio callbacks into a block.
         int(__cdecl* populate)(void*) = nullptr;
-        // The device NGX was initialised on. NGX binds to a device, so a new one needs its own init: a single
-        // "initialised" flag answered 1 for the replacement device without initialising NGX on it.
+        // NGX initialization belongs to one device, not the module.
         void* initialisedDevice = nullptr;
     };
 
@@ -456,9 +435,8 @@ extern "C"
     // as for every call into the model. dlssnr_last_stats_result is the callback's own answer.
     //
     // Vulkan asks through dlssnr_vk_query_stats, the same query gated on NGX being up on a Vulkan device here. The
-    // model publishes a stats callback per API, each from that API's PopulateParameters_Impl, and no Vulkan block the
-    // host uses carries one (the after-upscale route allocates its own; the present host's capability block was seen
-    // without it, 2026-10-31). So a Vulkan block without the callback is populated first. The Vulkan populate
+    // model publishes a stats callback per API through PopulateParameters_Impl. Both the after-upscale block and
+    // the present host's capability block can lack it, so populate missing callbacks first. The Vulkan populate
     // (310.8.2.0 and 310.9.16.0, read off the binaries) checks its caller's module path, like every snippet entry, and
     // then writes exactly two values, DLSSNRGetStatsCallback and DLSSNRComputeScalingRatioCallback, both through the
     // void* setter: nothing a live feature reads.
@@ -540,24 +518,8 @@ extern "C"
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Native Direct3D 11.
-    //
-    // The claim this tests is one nobody ever tested. "The model refuses to run on DX11, it answers
-    // FeatureNotSupported" has been in the notes and the release text for a long time, and this forwarder
-    // resolves no D3D11 entry point at all -- so whatever returned FeatureNotSupported, it was not the
-    // snippet's own D3D11 path, because that path has never been called.
-    //
-    // The binary says it should exist. nvngx_dlssnr.dll exports ten D3D11 entry points, implemented in
-    // source/features/dlssnr/ngx_d3d11.cpp, and its CreateFeature, EvaluateFeature and ReleaseFeature go
-    // through the same CreateFeatureCommon / EvaluateFeatureCommon / ReleaseFeatureCommon in
-    // ngx_templates.h that the D3D12 path uses. That is a real implementation sharing the same core, not
-    // a stub.
-    //
-    // If it works, a D3D11 game does not need the bridge -- which is what currently forces those games to
-    // give up DLSS as their upscaler, the biggest caveat in the whole feature.
-    //
-    // Probe first, exactly as the Vulkan path did: resolve the entry points and report which answer,
-    // before anything is created.
+    // Native D3D11 probe. Export presence, requirements and init are separate observations.
+    // None of them proves the model can run without the D3D12 bridge.
     // ---------------------------------------------------------------------------------------------
 
     // The _Ext variant puts the version BEFORE the feature info. That is the entire difference between
@@ -587,15 +549,8 @@ extern "C"
             return g_d3d11.create != nullptr;
         }
 
-        // Loading the same path twice does not give two modules -- Windows returns the same HMODULE with
-        // the reference count raised. So this would share one snippet's global NGX core with the D3D12
-        // path: one device pointer, one set of caches, two independent "initialised" flags over the top.
-        // Initialising it for D3D11 could then leave the D3D12 core holding a D3D11 device, which is a
-        // device removal rather than a wrong answer.
-        //
-        // A probe must not be able to break the thing it is probing, so it takes its own copy under a
-        // different name and the two cores never meet. If the copy cannot be made, the probe declines
-        // rather than falling back to the shared module.
+        // Loading the same path twice shares the module's NGX device and caches with D3D12.
+        // Require a separate copy for discovery and the first two init attempts.
         wchar_t probeCopy[MAX_PATH] = {};
         wchar_t probeDir[MAX_PATH] = {};
 
@@ -627,17 +582,8 @@ extern "C"
         return g_d3d11.create != nullptr && g_d3d11.evaluate != nullptr;
     }
 
-    // Ask the feature what it needs, rather than asking the device to start it.
-    //
-    // GetFeatureRequirements is the query NGX provides for exactly this question, and unlike Init it
-    // creates nothing and touches no device. A feature that genuinely does not run on an API answers here,
-    // and it answers without our having to interpret a failure that might have been ours.
-    //
-    // Worth asking because the first attempt proved less than it looked. Init_Ext returned
-    // FAIL_FeatureNotSupported, but the same process shows the driver's own NGX core initialising on
-    // D3D11 successfully -- so D3D11 NGX works here, and it was specifically the snippet's own init,
-    // called directly by us, that declined. The snippet carries the string "Error: Not called from NGX
-    // runtime", which is a check we may simply be failing rather than a statement about the platform.
+    // Query requirements without initializing a device. A direct Init_Ext refusal can reflect
+    // the caller rather than a lack of D3D11 support.
     using PFN_NrD3D11Requirements = int(__cdecl*)(const void*, const void*, void*);
 
     __declspec(dllexport) int dlssnr_d3d11_requirements(const wchar_t* snippetPath, void* adapter,
@@ -681,15 +627,12 @@ extern "C"
         // NVSDK_NGX_FeatureRequirement: the outputs. Generous so a longer struct cannot overrun.
         unsigned char requirement[512] = {};
 
-        // The adapter is not optional. Passing null the first time produced AdapterUnsupported, which
-        // reads like an answer about the hardware and is actually an answer about the question.
+        // A null adapter yields AdapterUnsupported regardless of the actual hardware.
         volatile int result = Guarded(req, adapter, &discovery, requirement);
 
         const unsigned int* out = reinterpret_cast<const unsigned int*>(requirement);
 
-        // NVSDK_NGX_FeatureRequirement: FeatureSupported bit field, then the minimum architecture, then
-        // the minimum OS version. The last two are worth having -- they say what it wanted, not just that
-        // it was unhappy.
+        // NVSDK_NGX_FeatureRequirement: FeatureSupported flags, minimum architecture, minimum OS version.
         if (outFlags != nullptr)
         {
             *outFlags = out[0];
@@ -732,19 +675,13 @@ extern "C"
 
     // Initialises NGX on a D3D11 device, four ways, reporting each.
     //
-    // The feature itself says D3D11 is supported -- GetFeatureRequirements answers 0x0 with a minimum
-    // architecture of Blackwell, which is the card this runs on. So a refusal from Init is about the
-    // call, not the platform, and the candidates are few enough to try in one run:
-    //
     //   1  _Ext on our own private copy of the snippet
     //   2  plain Init on that copy
     //   3  _Ext on the shared module the D3D12 path already initialised
     //   4  plain Init on that shared module
     //
-    // Three and four use the module the D3D12 path owns. That is what the review warned against, because
-    // one snippet keeps one global core and a D3D11 init could leave it holding a D3D11 device. They run
-    // last, after D3D12 has had its turn, and only behind the flag -- but they are also the variants most
-    // likely to work, since the snippet may expect to be reached through a core that is already up.
+    // Try the shared module last, after D3D12 and only in the opt-in probe. Each snippet has one
+    // global core; D3D11 init could leave the D3D12 path holding a D3D11 device.
     //
     // Returns the first result that succeeds, or the last failure. attemptOut says which one answered.
     __declspec(dllexport) int dlssnr_d3d11_init(const wchar_t* snippetPath, const wchar_t* dataPath, void* device,
@@ -822,6 +759,10 @@ extern "C"
 
             if (resultsOut != nullptr)
                 resultsOut[i] = last;
+
+            // FAIL_OutOfDate is a driver refusal, not a reason to try another entry point.
+            if (static_cast<unsigned int>(last) == 0xBAD0000Cu)
+                break;
 
             if (last == 1)
             {

@@ -62,6 +62,11 @@ common = read('OptiScaler/menu/menu_common.cpp')
 direct = read('retoque/dlssnr/DlssNr_DirectRuntime.cpp')
 proxy = read('retoque/dlssnr/DlssNr_Proxy.cpp')
 dx12 = read('retoque/shaders/dlssnr/DlssNr_Dx12.cpp')
+vk = read('retoque/dlssnr/DlssNrFeature_Vk.cpp')
+probe = read('tools/probes/native-ngx/probe.cc')
+setup = read('setup_windows.bat').split('REM --- DLSS 5 Neural Rendering', 1)[-1].split(':end', 1)[0]
+require('RTX 50 series card' not in setup and 'Neural Rendering can run' not in setup and
+        '610.88' in setup and '616.64' in setup, 'Windows setup must name the driver floor, not certify a model file')
 pack = read('retoque/translations/optional/pt-BR.lang')
 vcxproj = read('OptiScaler/OptiScaler.vcxproj')
 filters = read('OptiScaler/OptiScaler.vcxproj.filters')
@@ -83,19 +88,17 @@ require('GET_INTERFACE(NvAPI_SYS_GetDriverAndBranchVersion' in query,
         'queryNvapi does not read NvAPI_SYS_GetDriverAndBranchVersion')
 require('gpuInfo.nvidiaDriverVersion = ' in query, 'queryNvapi does not store the driver version')
 
-# --- 2. Applied once, from the GPU worker, with the Wine flag; decided in the fork-owned layer. ----------------------
+# --- 2. The NVIDIA system driver is not necessarily on adapter zero. ---------------------------------------------
 worker = function_body(dllmain, 'DWORD WINAPI getGpuInfo(')
-require('DlssNr::ApplyDriverGate(' in worker, 'getGpuInfo does not apply the NR driver gate')
-call = worker[worker.find('DlssNr::ApplyDriverGate('):]
-call = call[:call.find(';')]
-require('State::Instance().isRunningOnLinux' in call and 'nvidiaDriverVersion' in call and 'VendorId::Nvidia' in call,
-        'ApplyDriverGate must be given the vendor, the Wine flag and the NVAPI version')
+require('DlssNr::ApplyDriverGate(State::Instance().isRunningOnLinux);' in worker,
+        'getGpuInfo must pass the Wine flag, not the desktop adapter, to the NR driver gate')
 require(before(worker, 'IdentifyGpu::getPrimaryGpu()', 'DlssNr::ApplyDriverGate('),
-        'the gate must run after the primary GPU is known')
-require('void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion);' in session_h,
-        'DlssNr_Session.h does not declare ApplyDriverGate')
-apply = function_body(session, 'void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion)')
-require(before(apply, 'DriverGate::Resolve(nvidia, onWine, driverVersion)', 'DriverGate::Publish('),
+        'the gate must run after GPU detection')
+require('void ApplyDriverGate(bool onWine);' in session_h, 'DlssNr_Session.h does not declare ApplyDriverGate')
+apply = function_body(session, 'void ApplyDriverGate(bool onWine)')
+require('DriverGate::NvidiaDriver(IdentifyGpu::getAllGpus(), VendorId::Nvidia)' in apply,
+        'a secondary NVIDIA renderer must not bypass the Windows minimum')
+require(before(apply, 'DriverGate::Resolve(true, onWine, driverVersion)', 'DriverGate::Publish('),
         'ApplyDriverGate must resolve, then publish')
 require(before(apply, 'DriverGate::Publish(', 'DlssNrEnabled.set_volatile_value(false)'),
         'ApplyDriverGate must publish before turning NR off')
@@ -147,13 +150,14 @@ def retry_guarded(text):
     button = 'ImGui::SmallButton(Localization::Label("Retry"))'
     action = 'DlssNr::RetryAfterFailure();'
     return (text.count(button) == 1 and guard.count(button) == 1 and
-            re.search(r'if \(ImGui::SmallButton\(Localization::Label\("Retry"\)\)\)\s*'
+            re.search(r'if \(!\*vkFailure && ImGui::SmallButton\(Localization::Label\("Retry"\)\)\)\s*'
                       r'DlssNr::RetryAfterFailure\(\);', guard) is not None and action in guard)
 
 
 require(retry_guarded(render),
         '"Retry" must not be offered when the driver gate refuses the model (it would be a dead control)')
 retry_mutants = {
+    'D3D12 retry for Vulkan': render.replace('!*vkFailure && ', '', 1),
     'unconditional retry': render.replace('if (!DlssNr::DriverGate::Refuses())', 'if (true)', 1),
     'inverted refusal': render.replace('if (!DlssNr::DriverGate::Refuses())',
                                        'if (DlssNr::DriverGate::Refuses())', 1),
@@ -203,6 +207,24 @@ if site > 0 and build > 0:
     require('g_nr.reason = DlssNr::DriverGate::kOutOfDateReason;' in tail,
             'a FAIL_OutOfDate build must say the driver is the cause')
 
+for entry in ('void RunPresentPass(', 'bool EvaluateAtPresent(', 'void EvaluateAfterUpscale(',
+              'ScopedPreUpscale::ScopedPreUpscale('):
+    route = function_body(dx12, entry)
+    owner = 'g_nrDeviceOwner.Accept(' if entry.startswith('Scoped') else 'EnsureCompose(device)'
+    require(before(route, 'ResolveAdapter(device->GetAdapterLuid()).Activate()', owner),
+            f'{entry} must check its device before retaining the owner')
+for entry in ('void EvaluateAfterUpscaleVk(', 'static bool RecordPreUpscaleVk('):
+    route = function_body(vk, entry)
+    require(before(route, 'adapter.Activate()', 'g_fwd.init(') and
+            before(route, 'g_fwd.init(', 'DriverGate::NoteNgxResult(') and
+            before(route, 'g_fwd.create(', 'VkCreateFailure()'), f'{entry} must gate and latch rejected builds')
+require(before(function_body(vk, 'VkPresentAdmission VkPresentModel::Admit('), 'adapter.Activate()', 'm.Request('),
+        'Vulkan present must decline unsupported hardware before queuing a build')
+builder = function_body(vk, 'void RunBuild(PresentBuildJob& job)')
+require(before(builder, 'DriverGate::Refuses()', 'LoadForwarderShared()') and
+        before(builder, 'g_fwd.init(', 'DriverGate::NoteNgxResult(') and
+        before(builder, 'g_fwd.create(', 'VkCreateFailure()'), 'queued Vulkan builds must check the gate and latch')
+
 # --- 6. The cases, as shipped. ---------------------------------------------------------------------------------------
 result = 1
 if gate_h.exists():
@@ -215,6 +237,21 @@ if gate_h.exists():
             result = subprocess.run([str(binary)]).returncode
         else:
             failures.append('cases.cpp did not compile')
+        # Keep the production cache, adapter matching, NVAPI correction and config reads.
+        # Only the platform types, hardware inventory and logging are faked.
+        bridge = read('retoque/gpu/NvidiaArchitectureGpu.h')
+        resolver = read('retoque/dlssnr/DlssNr_WorkingScale.cpp')
+        unit = Path(folder) / 'adapters.cpp'
+        unit.write_text('#include "pch.h"\n#include "adapter_fakes.h"\n' + bridge[bridge.index('namespace Retoque::'):] +
+                        '\n' + resolver[resolver.index('namespace DlssNr'):] + '\nnamespace DlssNr {\n' +
+                        function_body(vk, 'struct VkRenderAdapter') + ';\n' +
+                        function_body(vk, 'const char* VkCreateFailure()') + '\n}\n' +
+                        function_body(probe, 'static VkPhysicalDevice SelectDevice(') +
+                        '\n#include "adapter_cases.h"\n')
+        adapter_binary = Path(folder) / 'adapters'
+        subprocess.run(build_cmd[:-3] + ['-I', str(here), str(unit), '-o', str(adapter_binary)], check=True)
+        if subprocess.run([str(adapter_binary)]).returncode:
+            failures.append('render adapter cases failed')
 else:
     failures.append('retoque/dlssnr/DlssNr_DriverGate.h does not exist')
 

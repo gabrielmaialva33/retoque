@@ -10,7 +10,13 @@ static void CheckStatusCollector()
     auto in = CollectStatusInputs(&config);
     assert(in.failure == "test failure" && in.model.empty());
     assert(in.passes == 3 && in.cadence == 2 && in.scale == 0.5f && in.rrScale == 0.75f);
+    vkFailure = "Vulkan model incompatible";
+    assert(CollectStatusInputs(&config).failure == vkFailure);
+    vkFailure = "";
     dxRunning = true;
+    refusal = "not an RTX render adapter";
+    assert(CollectStatusInputs(&config).failure == refusal);
+    refusal = nullptr;
     in = CollectStatusInputs(&config);
     assert(in.failure.empty() && in.backend == StatusPage::Backend::D3D12);
     assert(in.cadenceStatus == "cadence declined");

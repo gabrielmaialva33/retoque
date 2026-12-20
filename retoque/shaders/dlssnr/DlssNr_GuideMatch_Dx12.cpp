@@ -18,9 +18,8 @@ namespace
 {
 // One ordered list with the cbuffer in dlssnr_guides.hlsl; twelve scalars, sixteen-byte rows. alignas(256)
 // because a constant-buffer view must be a multiple of D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, and so
-// must the upload buffer behind it. At 48 bytes, CreateConstantBufferView -- which cannot return an error --
-// made native Windows D3D12 remove the device on the spot; vkd3d-proton accepted it (Rafael's RTX 3060,
-// Divinity at WorkingScale 0.5, 2026-09-28).
+// must the upload buffer behind it. A 48-byte CBV can remove the device on native Windows even
+// if vkd3d-proton accepts it. CreateConstantBufferView returns no error.
 struct alignas(256) GuideMatchConstants
 {
     uint32_t DepthBaseX;

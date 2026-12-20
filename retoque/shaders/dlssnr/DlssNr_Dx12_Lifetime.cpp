@@ -1076,10 +1076,8 @@ bool AltSurfacesFit(DXGI_FORMAT format, unsigned int width, unsigned int height,
 }
 
 // The format-bound surfaces follow the frame's colour format. The model does not: feature 18 is created
-// for an extent and a preset and is never told a format, so a format change alone keeps every feature and
-// pulses a history reset. It used to park them all, and a game that alternates formats (FF7 Rebirth,
-// R11G11B10 in play and RGBA16F on cutscene camera cuts, found by hhkbble) paid a feature creation --
-// 700 ms there -- on every cut, which is also the rebuild storm that exhausts the driver's latches.
+// for an extent and a preset and is never told a format. Recreating it for every camera cut in a
+// game that alternates formats would stall rendering and exhaust the driver's latches.
 //
 // The surfaces of the format being left are kept aside rather than parked, and swapped back in when that
 // format returns at the same extent, so an alternating game allocates both sets once. A swap frees nothing;

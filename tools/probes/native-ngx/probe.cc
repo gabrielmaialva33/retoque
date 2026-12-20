@@ -3,6 +3,8 @@
 
 #include <nvsdk_ngx_helpers_vk.h>
 
+#include "../../../retoque/gpu/NrHardware.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
@@ -155,12 +157,39 @@ static void Inventory(VkPhysicalDevice pd)
         }
 }
 
+// Vulkan indices belong to this enumeration, not to nvidia-smi or the monitor order.
+static VkPhysicalDevice SelectDevice(const std::vector<VkPhysicalDevice>& devices, const char* requested)
+{
+    VkPhysicalDevice selected {};
+    unsigned matches = 0;
+    for (size_t i = 0; i < devices.size(); ++i)
+    {
+        VkPhysicalDeviceProperties props {};
+        vkGetPhysicalDeviceProperties(devices[i], &props);
+        const char* why = Retoque::NrHardware::Refusal(props.vendorID, props.deviceName);
+        std::printf("vulkan_device_index=%zu pci=%04x:%04x name=%s: %s\n", i, props.vendorID, props.deviceID,
+                    props.deviceName, why ? why : "RTX candidate");
+        if (!why && (!requested || std::to_string(i) == requested))
+        {
+            selected = devices[i];
+            ++matches;
+        }
+    }
+    if (matches != 1)
+    {
+        std::puts(matches ? "Multiple RTX candidates; select a Vulkan device with --device-index"
+                          : "No matching NVIDIA RTX device; no feature creation attempted");
+        return {};
+    }
+    return selected;
+}
+
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    if (argc != 3)
+    if (argc != 3 && argc != 4)
     {
-        std::fprintf(stderr, "usage: probe MODEL_DIRECTORY RESULT_DIRECTORY\n");
+        std::fprintf(stderr, "usage: probe MODEL_DIRECTORY RESULT_DIRECTORY [VULKAN_DEVICE_INDEX]\n");
         return 2;
     }
     BlockChildExecution();
@@ -210,20 +239,14 @@ int main(int argc, char** argv)
     uint32_t count = 0;
     VkCheck(vkEnumeratePhysicalDevices(instance, &count, nullptr), "enumerate_devices");
     std::vector<VkPhysicalDevice> devices(count);
-    VkCheck(vkEnumeratePhysicalDevices(instance, &count, devices.data()), "enumerate_devices");
-    VkPhysicalDevice pd {};
-    for (auto candidate : devices)
+    if (count)
     {
-        VkPhysicalDeviceProperties properties {};
-        vkGetPhysicalDeviceProperties(candidate, &properties);
-        if (properties.vendorID == 0x10de && std::string(properties.deviceName).find("RTX 4090") != std::string::npos)
-            pd = candidate;
+        VkCheck(vkEnumeratePhysicalDevices(instance, &count, devices.data()), "enumerate_devices");
+        devices.resize(count);
     }
+    const VkPhysicalDevice pd = SelectDevice(devices, argc == 4 ? argv[3] : nullptr);
     if (!pd)
-    {
-        std::puts("NO RTX 4090; no GPU probe performed");
         return 2;
-    }
     Inventory(pd);
     VkCheck(vkEnumerateDeviceExtensionProperties(pd, nullptr, &count, nullptr), "extension_count");
     std::vector<VkExtensionProperties> offered(count);

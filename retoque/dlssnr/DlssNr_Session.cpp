@@ -6,6 +6,7 @@
 #include <Config.h>
 #include <Logger.h>
 #include <Util.h>
+#include <misc/IdentifyGpu.h>
 
 #include <ctime>
 #include <string>
@@ -271,7 +272,7 @@ SessionGuard::Verdict SessionGuardNotice()
 
 void SessionGuardEnableAnyway()
 {
-    // Turning NR on over the driver gate would start the model on a driver that cannot run it (DLSS Unlocked #60).
+    // "Enable anyway" overrides the session guard, never the driver requirement.
     if (DriverGate::Blocked())
         return;
 
@@ -281,17 +282,20 @@ void SessionGuardEnableAnyway()
     Config::Instance()->DlssNrEnabled = true;
 }
 
-void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion)
+void ApplyDriverGate(bool onWine)
 {
-    const auto verdict = DriverGate::Resolve(nvidia, onWine, driverVersion);
+    const auto driver = DriverGate::NvidiaDriver(IdentifyGpu::getAllGpus(), VendorId::Nvidia);
+    if (!driver)
+        return;
+    const uint32_t driverVersion = *driver;
+    const auto verdict = DriverGate::Resolve(true, onWine, driverVersion);
     DriverGate::Publish(verdict, driverVersion);
 
     if (DriverGate::Blocks(verdict))
     {
         // Volatile: Config::Reload keeps a value that is already set, and saving writes the user's own one.
         Config::Instance()->DlssNrEnabled.set_volatile_value(false);
-        LOG_WARN("DLSS-NR: {} (DLSS Unlocked #60: below 610.88 the model hung the GPU)",
-                 DriverGate::BlockedMessage(driverVersion));
+        LOG_WARN("DLSS-NR: {}", DriverGate::BlockedMessage(driverVersion));
         return;
     }
 
@@ -307,10 +311,9 @@ void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion)
                  "FAIL_OutOfDate still stops it)");
         break;
     default:
-        if (nvidia)
-            LOG_INFO("DLSS-NR: Wine/Proton, where NVAPI reports Linux driver numbers ({}); not gated by version (an "
-                     "NGX FAIL_OutOfDate still stops it)",
-                     DriverGate::FormatVersion(driverVersion));
+        LOG_INFO("DLSS-NR: Wine/Proton, where NVAPI reports Linux driver numbers ({}); not gated by version (an "
+                 "NGX FAIL_OutOfDate still stops it)",
+                 driverVersion ? DriverGate::FormatVersion(driverVersion) : "unknown");
         break;
     }
 }

@@ -11,6 +11,7 @@
 #include <NVNGX_Parameter.h>
 #include <proxies/Nvngx_Proxy.h>
 #include <dlssnr/DlssNr_Consumers.h>
+#include <dlssnr/DlssNr_DriverGate.h>
 #include <dlssnr/DlssNr_DriverInitGate.h>
 #include <dlssnr/DlssNrFeature_Dx12.h>
 #include <dlssnr/DlssNr_VkModelOwner.h>
@@ -64,6 +65,34 @@ namespace
 
 VkActivity::State g_nativeActivity;
 
+// One cache per route owner. The properties advertised to the game may describe a different GPU.
+struct VkRenderAdapter
+{
+    VkDevice device = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+    RenderAdapter adapter;
+
+    RenderAdapter For(VkPhysicalDevice pd, VkDevice logical)
+    {
+        if (!pd || !logical)
+            return { 1.0f, "the Vulkan render device is unavailable" };
+        if (pd != physical || logical != device)
+        {
+            VkPhysicalDeviceProperties props {};
+            {
+                ScopedSkipSpoofingThread realProperties;
+                vkGetPhysicalDeviceProperties(pd, &props);
+            }
+            adapter = ResolveAdapter(props.vendorID, props.deviceID, props.deviceName);
+            device = logical;
+            physical = pd;
+        }
+        return adapter;
+    }
+};
+
+VkRenderAdapter g_nativeAdapter; // under g_vkMutex
+
 // The forwarder's Vulkan surface. The model checks its caller's module path and requires nvngx.dll in
 // it, whichever API is being used, so these calls go through the same shim the D3D12 path does.
 using PFN_VkProbe = int(__cdecl*)(const wchar_t*);
@@ -107,6 +136,7 @@ struct Forwarder
     PFN_VkProbe probe = nullptr;
     PFN_VkInit init = nullptr;
     PFN_VkCreate create = nullptr;
+    const int* lastCreate = nullptr;
     PFN_VkEvaluate evaluate = nullptr;
     PFN_VkRelease release = nullptr;
 
@@ -134,7 +164,8 @@ VkPre::Placement g_nativePlacement;
 struct VkState
 {
     bool failed = false;
-    const char* reason = "";
+    // The menu reads without the route lock. Publish only strings that live for the process.
+    std::atomic<const char*> reason { "" };
 
     // Whether the float slot was found for this owner's parameter block (the forwarder's slot is one, the blocks may
     // differ).
@@ -186,7 +217,7 @@ struct VkState
     OwnedImage motionMatched;
 
     // The pair of the working size before the last resize, kept alive across one resize: an evaluate recorded at that
-    // size and not yet submitted still names it (V-02). The next resize hands it to DeferredRelease.
+    // size and not yet submitted still names it. The next resize hands it to DeferredRelease.
     OwnedImage depthRetired;
     OwnedImage motionRetired;
 
@@ -197,7 +228,7 @@ struct VkState
 
     // A failure that trying again may cure (an allocation, a pass not made for want of memory): its reason, the time
     // it is tried again from (OwnerNowMs), and how many times it has failed in a row, which doubles the wait up to
-    // kGuideRetryMaxMs (V-03). Empty when nothing transient stops the resample.
+    // kGuideRetryMaxMs. Empty when nothing transient stops the resample.
     std::string guideMatchTransient;
     uint64_t guideMatchRetryMs = 0;
     uint32_t guideMatchFailures = 0;
@@ -205,7 +236,7 @@ struct VkState
     // The frames the route last refused its guides for, by what is known before it asks for the model: while frames of
     // that shape keep coming and the refusal stands (a transient one until its retry is due), the route does not ask
     // for the model, so it stops renewing its hold and the Vulkan present host can take the model back after
-    // kAfterUpscaleIdleMs through the ordinary hand-back (V-03). Survives a hand-back: it is the frames' record, not
+    // kAfterUpscaleIdleMs through the ordinary hand-back. Survives a hand-back: it is the frames' record, not
     // the device's objects.
     struct GuideRefusal
     {
@@ -379,6 +410,14 @@ bool ClaimModelForAfterUpscale(VkDevice device)
     everHeld = true;
     waiting = false;
     return true;
+}
+
+// The Vulkan create ABI returns a handle, not the NGX result. Older forwarders may omit the export.
+const char* VkCreateFailure()
+{
+    if (g_fwd.lastCreate && DriverGate::NoteNgxResult(static_cast<unsigned int>(*g_fwd.lastCreate)))
+        return DriverGate::kOutOfDateReason;
+    return "the model would not build a feature on this device";
 }
 
 void Fail(const char* why)
@@ -904,6 +943,7 @@ const char* LoadForwarderShared()
     g_fwd.probe = (PFN_VkProbe) GetProcAddress(g_fwd.module, "dlssnr_vk_probe");
     g_fwd.init = (PFN_VkInit) GetProcAddress(g_fwd.module, "dlssnr_vk_init");
     g_fwd.create = (PFN_VkCreate) GetProcAddress(g_fwd.module, "dlssnr_vk_create");
+    g_fwd.lastCreate = (const int*) GetProcAddress(g_fwd.module, "dlssnr_vk_last_create");
     g_fwd.evaluate = (PFN_VkEvaluate) GetProcAddress(g_fwd.module, "dlssnr_vk_evaluate");
     g_fwd.release = (PFN_VkRelease) GetProcAddress(g_fwd.module, "dlssnr_vk_release");
     g_fwd.faultState = (int (*)(unsigned long*, void**)) GetProcAddress(g_fwd.module, "dlssnr_fault_state");
@@ -1039,7 +1079,7 @@ unsigned int GameCreateFlags(NVSDK_NGX_Parameter* params)
 // otherwise why not. Records nothing: called before the frame's first command, so a refusal leaves the command buffer
 // as the route found it.
 // The first wait after a transient failure, and the longest: one second doubling to a minute, so memory pressure that
-// passes is tried again without a resize, and one that does not costs a try a minute (V-03).
+// passes is tried again without a resize, and one that does not costs a try a minute.
 constexpr uint64_t kGuideRetryFirstMs = 1000;
 constexpr uint64_t kGuideRetryMaxMs = 60000;
 
@@ -1495,7 +1535,7 @@ bool MotionProbePolicyReset(VkDevice device, const MotionProbePlan& plan, bool z
            g_vk.motionProbe.readbacks.PolicyReset((uint64_t) device, plan.seq, zeroGuideReset, gameAskedReset);
 }
 
-// Admission, after the generation pin and before the frame's first command (V-06): a slot pinned to this recording, its
+// Admission, after the generation pin and before the frame's first command: a slot pinned to this recording, its
 // buffer set to the sentinel. Every slot still held skips this probe; never a wait.
 std::optional<VkMeterReadback::Reservation> ReserveMotionProbe(const VkRecording::Ticket& recording,
                                                                const MotionProbePlan& plan)
@@ -1614,7 +1654,7 @@ std::optional<std::filesystem::path> FindSnippet()
 
 bool IsRunningVk() { return g_nativeActivity.Running(OwnerNowMs()); }
 
-const char* FailureReasonVk() { return g_vk.failed ? g_vk.reason : ""; }
+const char* FailureReasonVk() { return g_vk.reason.load(); }
 
 unsigned long long FramesVk() { return g_vk.frames; }
 
@@ -1665,6 +1705,13 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
 
     std::lock_guard<std::mutex> lock(g_vkMutex);
     PairCapture::PollVkLocked();
+
+    const auto adapter = g_nativeAdapter.For(physicalDevice, device);
+    if (adapter.Activate())
+    {
+        g_vkResetOnReturn = true;
+        return;
+    }
 
     const auto recording = VkRecording::Recordings().Current((uint64_t) device, (uint64_t) cmdBuffer);
     if (!recording)
@@ -1755,17 +1802,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     params->Get(NVSDK_NGX_Parameter_Depth, (void**) &depth);
     params->Get(NVSDK_NGX_Parameter_MotionVectors, (void**) &motion);
 
-    // The game's exposure, now read rather than only counted.
-    //
-    // What blocked this was the layout: a descriptor names the layout its image will be in when the
-    // shader runs, NVIDIA's Vulkan header does not use the word "layout" once, and a barrier is no
-    // safer because it needs the layout it is coming from. Three things in this tree answer it, and
-    // they agree. FSR2Feature_Vk hands this same texture to FidelityFX as COMPUTE_READ, which its
-    // Vulkan backend maps to SHADER_READ_ONLY_OPTIMAL, on a path that works in these games. The
-    // D3D12-on-Vulkan bridge transitions the game's exposure image out of SHADER_READ_ONLY_OPTIMAL,
-    // on a path that works. And the header stating nothing means there is no contract to break --
-    // the convention is the contract.
-    //
+    // NGX supplies no exposure layout. FSR2Feature_Vk and the D3D12 bridge assume SHADER_READ_ONLY_OPTIMAL.
     // Bind the conventional layout without transitioning a resource the route does not own.
     // Sample plausibility filters exposure values; it does not establish correctness of that layout.
     NVSDK_NGX_Resource_VK* exposure = nullptr;
@@ -1851,23 +1888,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     if (width == 0 || height == 0)
         return;
 
-    // The model's working size. The slider is a fraction of the frame; at 1 it is the frame, and the
-    // reduced path below never runs, so the default is byte-for-byte what it was.
-    // Above 1 the model supersamples (up to 2x): the proxy is enlarged, the model runs above native,
-    // and superDown averages the answer back. Vulkan matches the D3D12 cap.
-    // WorkingScale=auto depends on the GPU; see DlssNr_WorkingScale.h. Vulkan knows it by PCI id.
-    {
-        static VkPhysicalDevice noted = VK_NULL_HANDLE;
-
-        if (physicalDevice != noted)
-        {
-            VkPhysicalDeviceProperties props {};
-            vkGetPhysicalDeviceProperties(physicalDevice, &props);
-            DlssNr::NoteAdapter(props.vendorID, props.deviceID);
-            noted = physicalDevice;
-        }
-    }
-    const float workScale = std::clamp(DlssNr::WorkingScale(), 0.25f, 2.0f);
+    // Above 1 the model supersamples; superDown averages the result back to the frame size.
+    const float workScale = std::clamp(DlssNr::WorkingScale(adapter.automatic), 0.25f, 2.0f);
     const uint32_t workWidth = (uint32_t) (width * workScale + 0.5f);
     const uint32_t workHeight = (uint32_t) (height * workScale + 0.5f);
     const bool reduced = workWidth != width || workHeight != height;
@@ -1909,7 +1931,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     // One owner of the model in the process (DlssNr_VkModelOwner.h): this route wins, but not on a frame the Vulkan
     // present host may still have in flight; asking is what makes it stand down at its next present. Never refused
     // when the present host is off, so the route is what it was.
-    // A route that keeps refusing its guides does not keep the model (V-03, reduced-scale-guides-vk.md "When it cannot
+    // A route that keeps refusing its guides does not keep the model (reduced-scale-guides-vk.md "When it cannot
     // run"): the frames of a refusal that stands return before asking, so its hold lapses and the present host can take
     // the model back. Nothing is recorded or freed here.
     if (GuideRefusalStandsDown(device, width, height, workWidth, workHeight, *depth, *motion))
@@ -1996,7 +2018,9 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         {
             LOG_ERROR("DLSS-NR Vulkan: NVSDK_NGX_VULKAN_Init_Ext returned {}", result);
             NoteModelFault();
-            Fail("the model would not initialise on this Vulkan device");
+            Fail(DriverGate::NoteNgxResult(static_cast<unsigned int>(result))
+                     ? DriverGate::kOutOfDateReason
+                     : "the model would not initialise on this Vulkan device");
             return;
         }
 
@@ -2069,7 +2093,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         // on RDR2 and Enshrouded by dragging the model-resolution slider). Drain the device first.
         // Only the rare resize path reaches here, so the CPU stall is a one-off hitch, not per-frame.
         //
-        // The recording-generation gate above also covers work never submitted or legally resubmitted (V-02).
+        // The recording-generation gate above also covers work never submitted or legally resubmitted.
         // Keep the existing device drain/failure handling before rebuilding the now-unreferenced objects.
         if (g_vk.device != VK_NULL_HANDLE)
         {
@@ -2521,7 +2545,7 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
         if (g_vk.feature == nullptr)
         {
             NoteModelFault();
-            Fail("the model would not build a feature on this device");
+            Fail(VkCreateFailure());
             return;
         }
 
@@ -2610,13 +2634,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
                     { { &g_vk.proxy, VK_IMAGE_LAYOUT_GENERAL }, { &g_vk.keep, VK_IMAGE_LAYOUT_GENERAL } });
 
-    // Read in GENERAL, which is the layout it is actually in.
-    //
-    // This slot used to take the default and declare SHADER_READ_ONLY_OPTIMAL, which disagreed with
-    // the comment four lines up and with the resolve below -- the resolve writes this same image as a
-    // storage image, which is only legal in GENERAL, and nothing transitions it in between. It is the
-    // upscaler's output, a storage image the upscaler has just written, so GENERAL is what it is.
-    // Inert on the only hardware this model runs on, wrong everywhere it is read.
+    // Override the sampled descriptor's default: the resolve writes this image as storage
+    // without an intervening transition, so both uses must declare GENERAL.
     if (!g_vk.pass->Dispatch(cmdBuffer, *composition, encode, width, height, colour->Resource.ImageViewInfo.ImageView,
                              VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, g_vk.proxy.view, g_vk.keep.view,
                              VK_IMAGE_LAYOUT_GENERAL))
@@ -2960,6 +2979,9 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
     std::unique_lock<std::mutex> lock(g_vkMutex, std::try_to_lock);
     if (!lock.owns_lock())
         return false;
+    const auto adapter = g_nativeAdapter.For(physicalDevice, device);
+    if (adapter.Activate())
+        return false;
     if (!g_nativePlacement.TryPre())
         return false; // Startup opt-in only after any Post caller has claimed this process; restart to switch.
 
@@ -3110,18 +3132,7 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
 
     if (width == 0 || height == 0)
         return false;
-    {
-        static VkPhysicalDevice noted = VK_NULL_HANDLE;
-
-        if (physicalDevice != noted)
-        {
-            VkPhysicalDeviceProperties props {};
-            vkGetPhysicalDeviceProperties(physicalDevice, &props);
-            DlssNr::NoteAdapter(props.vendorID, props.deviceID);
-            noted = physicalDevice;
-        }
-    }
-    const float workScale = std::clamp(DlssNr::WorkingScale(), 0.25f, 2.0f);
+    const float workScale = std::clamp(DlssNr::WorkingScale(adapter.automatic), 0.25f, 2.0f);
     const uint32_t workWidth = (uint32_t) (width * workScale + 0.5f);
     const uint32_t workHeight = (uint32_t) (height * workScale + 0.5f);
     const bool reduced = workWidth != width || workHeight != height;
@@ -3248,7 +3259,9 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
         {
             LOG_ERROR("DLSS-NR Vulkan: NVSDK_NGX_VULKAN_Init_Ext returned {}", result);
             NoteModelFault();
-            Fail("the model would not initialise on this Vulkan device");
+            Fail(DriverGate::NoteNgxResult(static_cast<unsigned int>(result))
+                     ? DriverGate::kOutOfDateReason
+                     : "the model would not initialise on this Vulkan device");
             return false;
         }
 
@@ -3622,7 +3635,7 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
         if (g_vk.feature == nullptr)
         {
             NoteModelFault();
-            Fail("the model would not build a feature on this device");
+            Fail(VkCreateFailure());
             return false;
         }
 
@@ -4203,7 +4216,7 @@ void FreeRouteObjects()
     DestroyMeterReadback();
     DestroyMotionProbe();
     // The guide resample's objects through DeferredRelease, not destroyed here: the drain that proved the submitted
-    // work done says nothing of an evaluate recorded and not yet submitted (V-02). The pass is a plain handle bundle,
+    // work done says nothing of an evaluate recorded and not yet submitted. The pass is a plain handle bundle,
     // copied into its release.
     RetireImage(g_vk.depthMatched);
     RetireImage(g_vk.motionMatched);
@@ -4403,6 +4416,8 @@ void AfterUpscaleDeviceGone(VkDevice device, bool forgetOnly, std::vector<std::s
     // lock, and vkDestroyDevice holds no queue's submit lock.
     {
         std::lock_guard<std::mutex> route(g_vkMutex);
+        if (g_nativeAdapter.device == device)
+            g_nativeAdapter = {};
 
         // Actual device retirement: admissions are stopped by the caller's transport and route locks.
         // The registry owns metadata only; destroy versus abandon below still follows the proven drain result.
@@ -4673,6 +4688,10 @@ void RunBuild(PresentBuildJob& job)
             FreeBuild(job);
     };
 
+    // The worker can pick up the job after another route has latched a driver refusal.
+    if (DriverGate::Refuses())
+        return stop(DriverGate::Reason());
+
     // Admit never asks for one (kDlssNrMinExtent); whatever did, nothing is built below the floor.
     if (DlssNr::BelowMinExtent(job.key.width, job.key.height, job.key.workWidth, job.key.workHeight))
         return stop("a build was asked for " + std::to_string(job.key.width) + "x" + std::to_string(job.key.height) +
@@ -4712,6 +4731,8 @@ void RunBuild(PresentBuildJob& job)
         }
         if (result != 1)
         {
+            if (DriverGate::NoteNgxResult(static_cast<unsigned int>(result)))
+                return stop(DriverGate::kOutOfDateReason);
             std::string fault;
             if (ModelFaulted(&fault))
                 return stop("the model faulted inside its own code (" + fault + "); off for this session");
@@ -4972,11 +4993,12 @@ void RunBuild(PresentBuildJob& job)
     {
         vkEndCommandBuffer(cmd);
         dropPool();
+        const char* why = VkCreateFailure();
         std::string fault;
         if (ModelFaulted(&fault))
             return stop("the model faulted inside its own code (" + fault + "); off for this session");
-        return stop("the model would not build a feature at " + std::to_string(k.workWidth) + "x" +
-                    std::to_string(k.workHeight) + " (NGX " + LastNgxResult("dlssnr_vk_last_create") + ")");
+        return stop(std::string(why) + " at " + std::to_string(k.workWidth) + "x" + std::to_string(k.workHeight) +
+                    " (NGX " + LastNgxResult("dlssnr_vk_last_create") + ")");
     }
 
     if (vkEndCommandBuffer(cmd) != VK_SUCCESS)
@@ -5187,7 +5209,7 @@ struct VkPresentModel::Impl
     uint64_t recordFirst = 0;
     std::vector<std::pair<uint64_t, uint64_t>> firstDispatch; // ticket, the dispatch count at its first
     std::vector<RetiredSet> retired;
-    bool adapterNoted = false;
+    VkRenderAdapter renderAdapter;
 
     void Say(std::string line) { lines.push_back("DLSS-NR Vulkan present host: " + std::move(line)); }
 
@@ -5495,6 +5517,10 @@ VkPresentAdmission VkPresentModel::Admit(uint32_t width, uint32_t height, uint32
 {
     Impl& m = *_impl;
 
+    const auto adapter = m.renderAdapter.For(m.dev.physical, m.dev.device);
+    if (const char* why = adapter.Activate())
+        return { NrSkip::Unavailable, why };
+
     // Format refusals are not model faults: a different transport format may be admitted next frame.
     if (!VkStorage::Allows(m.dev.device, { VK_FORMAT_R16G16B16A16_SFLOAT }) ||
         (hdrProfile != 0 && !VkStorage::Allows(m.dev.device, { PresentHdr::VkConversion::EncodedFormat(
@@ -5526,17 +5552,9 @@ VkPresentAdmission VkPresentModel::Admit(uint32_t width, uint32_t height, uint32
     if (m.FaultLatched())
         return { NrSkip::Unavailable, m.failure };
 
-    if (!m.adapterNoted)
-    {
-        VkPhysicalDeviceProperties props {};
-        vkGetPhysicalDeviceProperties(m.dev.physical, &props);
-        DlssNr::NoteAdapter(props.vendorID, props.deviceID);
-        m.adapterNoted = true;
-    }
-
     // Never above native: on zero guides the model refuses a working size above the frame (FAIL_InvalidParameter),
     // as the D3D12 present hosts found; they clamp it the same way.
-    const float workScale = std::clamp(DlssNr::WorkingScale(), 0.25f, 1.0f);
+    const float workScale = std::clamp(DlssNr::WorkingScale(adapter.automatic), 0.25f, 1.0f);
     const uint32_t workWidth = (uint32_t) (width * workScale + 0.5f);
     const uint32_t workHeight = (uint32_t) (height * workScale + 0.5f);
 

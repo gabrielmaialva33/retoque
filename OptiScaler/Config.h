@@ -622,28 +622,11 @@ class Config
     // (docs/dlssnr/design/dlss-enlargement.md). Only has an effect when Model resolution is under 100%.
     CustomOptional<uint32_t> DlssNrTransfer { 1 };
 
-    // Measure the white point from the frame instead of taking it from the slider. On a frame the
-    // game already tone mapped there is nothing to measure and this has no effect.
-    //
-    // Off by default, because it is not finished. The pass writes its result back into the same buffer
-    // the meter reads, so with the pass running the meter is partly measuring its own output and the
-    // two chase each other: Enshrouded, one session, 1545 samples spanning 0.01 to 97.9 with 57 jumps
-    // beyond 1.5x in a single frame. Measured in the same spot seconds apart, 41.31 with the pass off
-    // against 0.46 with it on. That is visible as the picture pumping and occasionally flickering.
-    //
-    // The slider is the supported control until the loop is broken. This stays as an opt-in so the
-    // behaviour can still be looked at.
-
-    // Take the white point from the game's own exposure texture instead of measuring or guessing.
-    // Off by default until it has been seen to work in more than one game.
+    // Legacy ini key: mapped to the game's exposure (1) or paper white (0) only if WhitePointSource is unset.
     CustomOptional<bool> DlssNrWhitePointFromExposure { true };
 
-    // Ask the model, once, whether it will run on Direct3D 11 without the bridge.
-    //
-    // Off by default and deliberately so. Everything else this pass does reads memory it already owns;
-    // this one initialises an NVIDIA subsystem on the game's live D3D11 device, in a process where the
-    // D3D12 NGX instance is already running. It should return an error code and nothing more, but
-    // "should" is doing work in that sentence and it ships into games nobody can test first.
+    // Opt-in diagnostic: can initialize NGX on the game's live D3D11 device alongside the D3D12 instance.
+    // A successful probe does not replace the bridge or establish that the model can evaluate.
     CustomOptional<bool> DlssNrProbeD3D11 { false };
 
     // 0 off, 1 the picture the model was shown, 2 its raw answer, 3 what it changed, amplified.
@@ -701,61 +684,29 @@ class Config
     //      of the game's buffer. The frame the model works on is then the render size rather than
     //      the display size, so its cost and memory fall with the upscaling ratio squared.
     //
-    // Stage 1 is an experiment. The model is shown a jittered, pre-antialiasing frame it was not
-    // trained on, and whatever it synthesises is then enlarged by the upscaler. Whether that looks
-    // acceptable is exactly the question it exists to answer. Ray reconstruction evaluates are left
-    // on stage 0 regardless: their colour input is undenoised.
-    //
-    // D3D12 and the two bridges only. Native Vulkan stays on stage 0.
+    // Stage 1 is experimental: it sees jittered colour before antialiasing. RR's undenoised
+    // input is ineligible. Native Vulkan requires opt-in at device creation and does not
+    // retry a declined Stage 1 after upscale (DlssNr_VkPreUpscale.h).
     CustomOptional<uint32_t> DlssNrStage { 0 };
 
-    // Where the pass runs used to have two keys: HookMethod above, and a DlssNrDx11BridgeHost that
-    // gated the D3D11-to-D3D12 bridge. They named one quantity and split it by graphics API, so
-    // configuring it correctly meant knowing which D3D version a title uses. HookMethod 2 now means
-    // "at present" for both, and with_dx12/dx11_with_dx12_sc.cpp picks the transport. An ini that
-    // still carries Dx11BridgeHost is inert rather than wrong.
-
-    // The Vulkan present host (docs/dlssnr/design/nr-vulkan-present-host.md), stage 2. With Enabled, at start-up:
-    // install a narrow interception of Vulkan creation, queue calls and present of its own, also under [Vulkan]
-    // SkipHooks or the marker (which keep the rest of the vulkan-1.dll bundle off). At swapchain creation it adds
-    // TRANSFER_SRC/TRANSFER_DST where the surface offers them; at present it copies the image into a work image of
-    // its own and back unchanged, waiting on the application's semaphores and handing the present one of its own.
-    // No NR yet. Not a placement control like HookMethod; it chooses whether this host exists. Read once, when
-    // vulkan-1.dll is hooked. See dlssnr/DlssNr_VkPresentHost.h.
+    // Startup switch for the Vulkan present host, independent of HookMethod and the main
+    // vulkan-1.dll hook bundle. [Vulkan] SkipHooks and the marker do not disable this opt-in
+    // host. See dlssnr/DlssNr_VkPresentHost.h for transfer usage and semaphore ownership.
     CustomOptional<bool> DlssNrVulkanPresentHost { false };
     // Stage 4 (nr-vulkan-present-host.md): the pacer trace, and the pacer experiment's submission-only arm beside frame
     // generation. Read with the host, at start-up.
     CustomOptional<bool> DlssNrVulkanPresentTrace { false };
     CustomOptional<bool> DlssNrVulkanPresentFgTransport { false };
 
-    // Ask the driver's own nvngx.dll whether it will dispatch Neural Rendering, once per session.
-    //
-    // Everything here drives the model's DLL directly through a forwarder, because the model refuses
-    // callers whose module path does not contain "nvngx.dll". But the model ships inside the driver
-    // store, and NVIDIA does not ship a feature DLL that no dispatcher can reach -- so the driver's
-    // nvngx.dll may well know feature 18 already. If it does, the forwarder is unnecessary, the
-    // signature question disappears, and users stop needing a 165 MB copy in every game folder.
-    //
-    // Off by default: it is a diagnostic, not a feature.
+    // One-shot diagnostic of the driver's feature 18 dispatch. Does not select the proxy route.
     CustomOptional<bool> DlssNrProxyProbe { false };
 
-    // Run Neural Rendering through the driver's own nvngx.dll rather than through the forwarder.
-    //
-    // This is how DLSS itself is called. The forwarder exists only because driving the model
-    // directly trips its caller check, and a probe showed the driver dispatches feature 18 already:
-    // asking for 18 answers differently from asking for a feature that does not exist. OptiScaler
-    // also already tells the driver where to look, since NVNGX_FeatureInfo_Paths carries the game
-    // and OptiScaler folders into Init_Ext.
-    //
-    // Off until it is shown to produce the same picture. If it does, the forwarder can go.
+    // Run NR through the driver's nvngx.dll. It chooses the model, so a named ModelFile is incompatible.
     CustomOptional<bool> DlssNrUseProxy { false };
 
-    // Which module makes the calls into the model on the D3D12 route (after-upscale pass, present pass,
-    // D3D11 bridge host). "forwarder" is nvngx.dll_dlssnr.dll, as it has always been. "direct" makes
-    // them from OptiScaler itself and satisfies the model's caller check by answering its own
-    // GetModuleFileName imports (wilsjo2's technique), so the forwarder DLL is not needed for that
-    // route. Native Vulkan and the D3D11 probe keep the forwarder either way. Forwarder by default
-    // until direct has been measured in games. See dlssnr/DlssNr_DirectRuntime.h.
+    // D3D12 and its bridges: "forwarder" calls from nvngx.dll_dlssnr.dll; "direct" calls from OptiScaler
+    // (wilsjo2's technique, dlssnr/DlssNr_DirectRuntime.h). Native Vulkan still uses the forwarder.
+    // The D3D11 probe requires it and skips init when the direct loader is selected.
     CustomOptional<NrModelLoader> DlssNrModelLoader { NrModelLoader::Forwarder };
 
     // Which model file Retoque's loaders use (retoque/dlssnr/DlssNr_ModelFile.h): auto is nvngx_dlssnr.dll found as

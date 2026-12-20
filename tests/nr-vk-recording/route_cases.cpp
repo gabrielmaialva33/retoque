@@ -1,8 +1,8 @@
-#include <dlssnr/DlssNr_VkActivity.h>
-DlssNr::VkActivity::State g_nativeActivity;
 #include "pch.h"
+
 #include <vulkan/vulkan.h>
 #include "SysUtils.h"
+#include <dlssnr/DlssNr_VkActivity.h>
 #include <dlssnr/DlssNr_VkRecording.h>
 #include <dlssnr/DlssNr_ModelStats.h>
 #include <set>
@@ -18,6 +18,14 @@ DlssNr::VkActivity::State g_nativeActivity;
 #include <vector>
 
 namespace VkRecording = DlssNr::VkRecording;
+DlssNr::VkActivity::State g_nativeActivity;
+// Adapter selection is exercised in nr-driver-gate. Retirement must invalidate both handle keys.
+struct
+{
+    VkDevice device = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+} g_nativeAdapter;
+
 namespace VkPresentHost
 {
 void AbandonCreationObserver(VkDevice) {}
@@ -451,6 +459,22 @@ void DrainedDeviceGoneAbandonsProbeReadbacksFirst()
           "a drained device-gone frees the probe's objects once, after the drain, and does not merely forget them");
     registry.ForgetDevice(1);
 }
+void AdapterCacheRetiresWithDevice()
+{
+    const auto device = H<VkDevice>(3);
+    const auto physical = H<VkPhysicalDevice>(7);
+    for (bool forgetOnly : { false, true })
+    {
+        std::vector<std::string> lines;
+        // An adapter can be cached even when no model was created on it.
+        g_nativeAdapter = { device, physical };
+        AfterUpscaleDeviceGone(H<VkDevice>(4), forgetOnly, lines);
+        Check(g_nativeAdapter.device == device && g_nativeAdapter.physical == physical,
+              "retiring an unrelated device must not invalidate this adapter");
+        AfterUpscaleDeviceGone(device, forgetOnly, lines);
+        Check(!g_nativeAdapter.device && !g_nativeAdapter.physical, "reused handles must trigger a fresh GPU lookup");
+    }
+}
 void CaptureNotifiedAfterRouteRelease()
 {
     Seed();
@@ -493,6 +517,7 @@ int main()
 {
     int failed = 0;
     const std::pair<const char*, void (*)()> cases[] = {
+        { "adapter-cache-retires-with-its-device", AdapterCacheRetiresWithDevice },
         { "capture-device-notification-after-route-release", CaptureNotifiedAfterRouteRelease },
         { "v02-route-free-retains-two-recordings", FreeRetainsEveryRecording },
         { "v02-handoff-defers-owner-until-last-recording", HandBackMustNotFinishOwnerEarly },

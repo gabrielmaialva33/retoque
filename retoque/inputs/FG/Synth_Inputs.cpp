@@ -1172,12 +1172,8 @@ void SynthInputs::Feed(IFGFeature_Dx12* fg, ID3D12Device* device)
         fg->Mutex.unlockThis(4);
     }
 
-    // No UI list. Both resources are valid until present and nothing is recorded for them, and opening one
-    // here was not free: Feed runs while FG is active but paused or waiting for new frame data, when
-    // fg->Present() does not execute it, so the list stayed open and was submitted later out of order by the
-    // slot recycling. Its fence then went backwards and WaitForUIAllocator blocked the present thread for its
-    // full 5 s on every launch (`waitResult 102`, Generation Zero and Divinity on Rafael's RTX 3060,
-    // 2026-09-28).
+    // Both resources survive until present; no UI commands are needed. While FG is paused,
+    // an opened list can survive until slot recycling, submit out of order and regress its fence.
     ID3D12GraphicsCommandList* cmdList = nullptr;
 
     // The HUD (Synth_Hud.h): the mask's depth instead of the constant one, and the UI layer, when this base

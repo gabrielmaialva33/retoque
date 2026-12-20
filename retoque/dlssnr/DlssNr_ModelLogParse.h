@@ -16,10 +16,7 @@
 //   "DLSSNR: Created feature %u (output %ux%u, network %ux%u, preset=%d -> %s)"
 //   "DLSSNR: BuildActiveNetwork config=%s N=%d W=%d H=%d"
 //
-// They were seen on Windows on 2026-09-21 (neural-amd's ETS2 trace, with NGX logging switched on), and no
-// Proton run here has shown one. The model reads its log level from the registry
-// (HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore, LogLevel), which nothing here sets: the likely
-// reason, not yet tested. Until a line arrives every reader below has nothing to report.
+// NGX logging is optional. A missing line means no observation, not an empty model configuration.
 namespace DlssNr::ModelLogParse
 {
 // "N config(s) available" -> N.
@@ -169,9 +166,7 @@ inline std::optional<ActiveBuild> ActiveConfig(std::string_view text)
     return ActiveBuild { std::string(name), std::nullopt };
 }
 
-// The weight sets a released model is known to carry, recognised by the part of the name that
-// identifies them. 310.8 has only the first; 310.9.16 adds the second, which NVIDIA announced on
-// 2026-10-13 as its faster model. Anything else is Unknown and shown by its raw name.
+// 310.8 has the first weight set; 310.9.16 adds the second. Show unknown sets by their raw name.
 enum class WeightSet
 {
     Unknown,

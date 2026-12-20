@@ -1,13 +1,9 @@
 #pragma once
 
-// One OptiScaler per process. Two proxy names in one game folder (dxgi.dll and winmm.dll, say) load two copies whose
-// hooks fight over LoadLibraryExW, CreateDXGIFactory and the rest until the game dies before its engine starts
-// (Divinity, 2026-09-19: CLAUDE.md, "One proxy per game directory"). The first copy to attach claims the process with a
-// named mutex. A later one sees the claim and runs in pass-through, upstream's mode for excluded processes: it only
-// forwards its exports to the real system DLL. It cannot log (opening the logger would rename the first copy's live
-// OptiScaler.log to .previous.log), so it leaves its path in a per-process environment variable, and the first copy
-// says so in its own log once the game has made its first DXGI factory (IdentifyGpu's GPU list), after every
-// statically imported copy has attached. Idea from Autopilot 2.0.8 and DLSS5VKLayer 583832e; no code taken.
+// One hook owner per process, even with multiple proxy names. The first copy claims a named mutex;
+// later copies only forward exports. Opening a second logger would rotate the live log, so they leave
+// their paths in the process environment for the owner to report after GPU discovery.
+// Idea from Autopilot 2.0.8 and DLSS5VKLayer 583832e; no code taken.
 
 #include <windows.h>
 

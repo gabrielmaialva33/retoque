@@ -914,12 +914,8 @@ void MfgUnlock::TryApply(HMODULE provider, HMODULE wrapper)
                                   std::memory_order_release);
         }
 
-        // A module NGX unloaded and loaded again can come back at the same address, so the same HMODULE,
-        // as NVIDIA shipped it: Cyberpunk 2077 under Proton (2026-11-22) mapped the game's provider twice
-        // at one base, the second time unpatched, and NGX published one generated frame. The Witcher 3,
-        // same files, got a new base the second time and was patched again. A handle the load hooks hand
-        // over again whose advertise gate still matches NVIDIA's bytes is a fresh image: patched again.
-        // Only on a load (provider given): the scan reads the whole module.
+        // A reloaded provider can reuse the same HMODULE. Check for a fresh image only on a
+        // load notification: the check reads the whole module.
         if (provider != nullptr && ShippedGateMapped(module))
         {
             const auto done = std::find(snippetsDone.begin(), snippetsDone.end(), module);
