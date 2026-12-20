@@ -1,8 +1,8 @@
 # 桌面应用
 
-一个带窗口的安装与管理工具，支持 Linux 和 Windows。它会找到你的游戏（Steam、Heroic、Lutris、Epic、GOG 以及你添加的文件夹），在每个游戏中安装、更新和移除 Retoque，修改游戏的设置，选择它的 NR 模型，并读取它的日志。应用改动前可以先审阅对游戏所做的更改：游戏运行期间，应用会阻止安装、卸载和设置更改。它由本仓库构建，自 `retoque-v0.3.0` 起提供 Windows 和 Linux 版本；要从源码检出直接运行，使用 `cd tools/app && cargo run -p retoque-app`。
+一个带窗口的安装与管理工具，支持 Linux 和 Windows。它会找到你的游戏（Steam、Heroic、Lutris、Epic、GOG 以及你添加的文件夹），在每个游戏中安装、更新和移除 Retoque，修改游戏的设置，选择它的 NR 模型，并读取它的日志。应用改动前可以先审阅对游戏所做的更改：游戏运行期间，应用会阻止安装、卸载和设置更改。要从源码检出直接运行 Windows 或 Linux 应用，使用 `cd tools/app && cargo run -p retoque-app`。
 
-图片均为 Linux 上英文界面的真实应用（`retoque-app` 0.3.5），其中的游戏来自维护者的电脑。
+图片展示了 Linux 上的英文应用界面，其中的游戏来自维护者的游戏库。
 
 ## 游戏库
 

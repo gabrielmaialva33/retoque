@@ -3,10 +3,10 @@
 One installer and manager, in a window, for Linux and Windows. It finds your games (Steam, Heroic, Lutris, Epic, GOG
 and folders you add), installs, updates and removes Retoque in each, changes a game's settings, chooses its NR model
 and reads its logs. Review game changes before applying them: the app blocks installs, uninstalls and settings
-changes while the game is running. It is built from this repository and has shipped for Windows and Linux since
-`retoque-v0.3.0`; to run it from a checkout, use `cd tools/app && cargo run -p retoque-app`.
+changes while the game is running. To run the Windows or Linux app from a checkout, use
+`cd tools/app && cargo run -p retoque-app`.
 
-The pictures are the real app (`retoque-app` 0.3.5) on Linux, in English, with the games on the maintainer's machine.
+The pictures show the app on Linux in English, with games from the maintainer's library.
 
 ## The library
 

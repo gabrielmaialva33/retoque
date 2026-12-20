@@ -16,7 +16,7 @@
   <a href="README.md">English</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.es.md">Español</a> · <b>简体中文</b>
 </p>
 
-<p>本文是<a href="README.md">英文 README</a> 的翻译（2026-12-19）。如两者有出入，以英文版为准。</p>
+<p>本文是<a href="README.md">英文 README</a> 的翻译（2026-12-20）。如两者有出入，以英文版为准。</p>
 
 **免费开源** · 📖 **[Wiki](https://github.com/gabrielmaialva33/retoque/wiki/Home-zh-CN)** · ⬇️ **[下载](https://github.com/gabrielmaialva33/retoque/releases/latest)** · 🧪 **[Nightly](https://github.com/gabrielmaialva33/retoque/releases/tag/nightly)**
 
@@ -140,11 +140,9 @@ RenoDX 风格的合成、取自游戏自身曝光的白点，以及可选的高�
 <img src="docs/images/retoque-app-game.png" width="88%" alt="Retoque 应用中 Cyberpunk 2077 的页面：“Retoque up to date”，以及 Optimize…、Play 和 More 操作；RTX 4090、Retoque（已是最新）、Neural Rendering（已开启，模型 310.9.16.0）、帧生成（DLSS-G，游戏自带）和 DLSS（SR、RR、FG）的信息卡片；Overview 标签页中有可直接粘贴的 Steam 启动选项。">
 </div>
 
-游戏页面在五个标签页上方列出游戏具备的内容（显卡、Retoque、Neural Rendering、帧生成及其 DLSS 文件）。**Overview**（概览）包含启动说明和 ReShade。**Settings**（设置）对部分选项作出说明，并可撤销上一次更改。**Components**（组件）涵盖 NR 模型、DLSS、sm86 和 LSFG。**Before / after**（前后对比）用于对比成对的截图；**Capture now**（立即截图）会在游戏运行时写入一个临时请求文件。**Logs**（日志）显示当前和以往的会话。图片均为 Linux 上英文界面的真实应用截图。
+Windows 和 Linux 应用会查找游戏，并管理安装、启动说明、设置、组件、截图和日志。对游戏的所有更改都会在应用前供你审阅。图片展示了 Linux 上的英文应用界面。
 
-桌面应用由本仓库构建，自 `retoque-v0.3.0` 起提供 Windows 和 Linux 版本。要从源码检出直接运行，使用 `cd tools/app && cargo run -p retoque-app`。
-
-应用的构建方式、它遵守的规则以及它的测试无法证明的内容，见 [`tools/app/README.md`](tools/app/README.md)；各个标签页的完整介绍见[桌面应用](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app-zh-CN)。
+要从源码检出直接运行，使用 `cd tools/app && cargo run -p retoque-app`。构建方式、安全规则和测试限制见[桌面应用指南](https://github.com/gabrielmaialva33/retoque/wiki/The-desktop-app-zh-CN)与 [`tools/app/README.md`](tools/app/README.md)。
 
 ## 系统要求
 
@@ -152,7 +150,7 @@ RenoDX 风格的合成、取自游戏自身曝光的白点，以及可选的高�
 - **`nvngx_dlssnr.dll`**，即 Neural Rendering 模型。**310.9.16：** NVIDIA 原版需要 Blackwell。RTX 20/30/40 需要兼容版本。Preset 2 对应 10 月版权重（见[模型说明](docs/dlssnr/design/model-310-9-16.md)）。
 - 在 **Components → Your models**（组件 → 你的模型）中导入文件，选择 **Use in this game…**（在此游戏中使用）并确认设置更改。应用会把文件保存在它的数据目录中，并为下次启动设置 `[DlssNr] ModelFile`。使用 `ModelFile=auto` 时，也可以直接把 `nvngx_dlssnr.dll` 放在游戏可执行文件或代理 DLL 旁边。兼容性检查并不能证明游戏已加载该模型。
 - 在 Windows 上，或在 Linux 上通过 Proton 运行的 64 位 Windows 游戏，以及较新的 NVIDIA 驱动。Linux 上的运行记录基于 615.78 和 620.73.04；尚未确定最低驱动版本。
-- v0.3.6 的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](tools/app/README.md#build-and-run)。
+- 预编译的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](tools/app/README.md#build-and-run)。
 
 ## 文档
 
