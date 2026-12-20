@@ -701,27 +701,14 @@ class Config
     //      of the game's buffer. The frame the model works on is then the render size rather than
     //      the display size, so its cost and memory fall with the upscaling ratio squared.
     //
-    // Stage 1 is an experiment. The model is shown a jittered, pre-antialiasing frame it was not
-    // trained on, and whatever it synthesises is then enlarged by the upscaler. Whether that looks
-    // acceptable is exactly the question it exists to answer. Ray reconstruction evaluates are left
-    // on stage 0 regardless: their colour input is undenoised.
-    //
-    // D3D12 and the two bridges only. Native Vulkan stays on stage 0.
+    // Stage 1 is experimental: it sees jittered colour before antialiasing. RR's undenoised
+    // input is ineligible. Native Vulkan requires opt-in at device creation and does not
+    // retry a declined Stage 1 after upscale (DlssNr_VkPreUpscale.h).
     CustomOptional<uint32_t> DlssNrStage { 0 };
 
-    // Where the pass runs used to have two keys: HookMethod above, and a DlssNrDx11BridgeHost that
-    // gated the D3D11-to-D3D12 bridge. They named one quantity and split it by graphics API, so
-    // configuring it correctly meant knowing which D3D version a title uses. HookMethod 2 now means
-    // "at present" for both, and with_dx12/dx11_with_dx12_sc.cpp picks the transport. An ini that
-    // still carries Dx11BridgeHost is inert rather than wrong.
-
-    // The Vulkan present host (docs/dlssnr/design/nr-vulkan-present-host.md), stage 2. With Enabled, at start-up:
-    // install a narrow interception of Vulkan creation, queue calls and present of its own, also under [Vulkan]
-    // SkipHooks or the marker (which keep the rest of the vulkan-1.dll bundle off). At swapchain creation it adds
-    // TRANSFER_SRC/TRANSFER_DST where the surface offers them; at present it copies the image into a work image of
-    // its own and back unchanged, waiting on the application's semaphores and handing the present one of its own.
-    // No NR yet. Not a placement control like HookMethod; it chooses whether this host exists. Read once, when
-    // vulkan-1.dll is hooked. See dlssnr/DlssNr_VkPresentHost.h.
+    // Startup switch for the Vulkan present host, independent of HookMethod and the main
+    // vulkan-1.dll hook bundle. [Vulkan] SkipHooks and the marker do not disable this opt-in
+    // host. See dlssnr/DlssNr_VkPresentHost.h for transfer usage and semaphore ownership.
     CustomOptional<bool> DlssNrVulkanPresentHost { false };
     // Stage 4 (nr-vulkan-present-host.md): the pacer trace, and the pacer experiment's submission-only arm beside frame
     // generation. Read with the host, at start-up.

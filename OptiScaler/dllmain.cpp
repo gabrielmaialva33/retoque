@@ -1237,16 +1237,8 @@ static void CheckWorkingMode()
     // NVAPI
     // Doesn't seem to like GetModuleHandle for some reason, so call our load to make sure
     //
-    // Also loaded when it is not present yet and an interface is meant to be withheld. Streamline
-    // resolves its nvapi entry points as it initialises, and a detour installed after that resolve is
-    // never consulted -- the module is hooked, the caller holds addresses from before the hook. Since
-    // Streamline 2.14 that resolve happens first, so DisableFlipMetering stopped taking effect.
-    // Loading it here puts the detour in front of it. Only on Nvidia, and only when something asks,
-    // so no process gains nvapi that would not have had it.
-    //
-    // On native NVIDIA the startup check (isNvidiaViaNvapi) now leaves nvapi64.dll loaded once it has
-    // initialised it, so it is already present here and these hooks go in at startup rather than when
-    // the game loads nvapi (the same hooks most games got anyway).
+    // Streamline 2.14 caches NVAPI entry points at init. DisableFlipMetering must act before
+    // that lookup. Native NVIDIA detection leaves the initialized module loaded.
     if (GetDllNameWModule(&nvapiNamesW) != nullptr ||
         (Config::Instance()->DisableFlipMetering.value_or_default() && IdentifyGpu::hasNvidiaHint()))
     {
