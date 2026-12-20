@@ -79,8 +79,6 @@ Non-favorite card badges appear only on hover or keyboard focus; the controls re
 `retoque-captures` exist in the selected executable folder, according to the latest INI/status job results. Drawing these actions
 performs no filesystem probes. The game-folder action remains in that menu.
 
-The feature idea came from the NeuRotic Hub comparison; implementation and text are independent.
-
 ## Appearance
 
 Preferences offers **Appearance / Aparência** with **System / Sistema**, **Dark / Escuro** and **Light / Claro**.
@@ -96,7 +94,6 @@ read-only, including a synthetic settings review, and save outside the repositor
 `cargo test -p retoque-app --features visual-tests render_light_theme -- --ignored --test-threads=1`
 (or `render_dark_theme` for the matching dark views).
 Native OS theme event delivery still needs platform qualification; unit tests inject egui's system-theme input.
-The idea came from the NeuRotic Hub comparison; no code, palettes or translations were copied.
 
 ## Languages
 
@@ -152,8 +149,7 @@ for those plans. The borrowed-string translation API interns only validated appl
 16 MiB session ceiling; if reached, save drafts and restart. Native file pickers, Windows operation and in-game
 font/layout behavior require platform qualification beyond the synthetic host tests.
 
-The correction workflow idea came from the NeuRotic Hub screenshot; no editor code, data or translations were
-copied. Existing shipped pack attribution remains intact.
+Existing shipped pack attribution remains intact.
 
 To add a language: add a `Lang` variant (never rename one; the saved choice is the variant name) with its native
 name and code, a `pack_source` arm with `include_str!("i18n/<code>.tsv")`, its decimal separator, date order and
@@ -588,8 +584,7 @@ Core plans retain architecture evidence and recheck it at apply boundaries; a ch
 
 A bounded static scan under the game installation names anti-cheat products and their relative file/folder
 indicators. It checks Easy Anti-Cheat, BattlEye, EA AntiCheat/Javelin, nProtect GameGuard, XIGNCODE3, PunkBuster
-and Anti-Cheat Expert, using independently authored exact names, case-insensitively. The idea of surfacing this
-before installation was motivated by the NeuRotic Hub comparison; no detection rules or source were copied.
+and Anti-Cheat Expert, using independently authored exact names, case-insensitively.
 The scan examines at most 4096 entries through four directory levels below the root (entries at depth five),
 resolves the selected root's ancestors (so a linked library mount works), skips links/reparse points at the
 selected root or below it and never searches system folders or loads code. Limits and errors leave coverage
@@ -638,8 +633,6 @@ The screen is built on Linux only in the test harness, for synthetic `egui_kitte
 
 Native Windows capture, child/job lifetime, keyboard/mouse pass-through, GPU/model execution, image quality and
 latency remain **not qualified**. See [phase 4 implementation and Windows checklist](../../docs/dlssnr/design/nr-anything.md#implementation-phase-4).
-The screen idea and requested-versus-applied distinction came from the NeuRotic Hub comparison; no Hub source,
-text or data was copied.
 
 ## Explicit legacy API inspection
 

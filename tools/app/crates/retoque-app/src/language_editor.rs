@@ -1,5 +1,5 @@
-//! Independent correction workflow inspired by the NeuRotic Hub editor screenshot.
-//! Drafts and applied corrections are separate. No editor operation accepts a game directory.
+//! App and menu translation corrections. Drafts and applied corrections are separate.
+//! No editor operation accepts a game directory.
 use crate::i18n::{self, Lang};
 use retoque_core::menu_pack::{self, Entries, Result};
 use serde::{Deserialize, Serialize};

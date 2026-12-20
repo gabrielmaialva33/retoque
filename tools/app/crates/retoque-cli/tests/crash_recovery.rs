@@ -42,8 +42,8 @@ fn abrupt_exit_after_rename_recovers_original_mod() {
     let original = b"MZ ReShade original user mod";
     let mut count = 0;
     let mut faults = Vec::new();
-    // The original review scenario is independently injected at libc's actual rename, without
-    // relying on an engine checkpoint. tempfile uses raw syscalls, so other stages use named exits.
+    // Inject at libc's actual rename, independently of an engine checkpoint. tempfile uses raw syscalls,
+    // so other stages use named exits.
     for phase in ["before", "after"] {
         faults.push((None, Some(phase)));
     }

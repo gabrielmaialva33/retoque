@@ -3,7 +3,6 @@
 `retoque legacy-probe` is an explicitly invoked, read-only CLI diagnostic. There is no application view,
 background discovery job, persisted setting, target injection, GPU call, capture, helper process or game write.
 It implements the metadata step of [the legacy API design](../../docs/dlssnr/design/legacy-apis.md#5-recommendation-and-a-non-visible-slice-0).
-The scope idea originated in the NeuRotic comparison; no foreign source, rules, tables or translations were copied.
 
 ```sh
 retoque legacy-probe --exe '<game executable>' --lang pt-BR

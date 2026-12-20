@@ -287,7 +287,6 @@ fn incomplete_or_changed_backup_is_never_restored() {
     assert!(f.game.join(".retoque/receipt.txt").exists());
 }
 
-// Test adapter keeps existing refusal/staleness probes at the same boundary after typestate migration.
 fn apply(
     plan: &retoque_core::Plan,
     progress: &mut dyn FnMut(retoque_core::StepDone),

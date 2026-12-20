@@ -253,7 +253,6 @@ fn component_operations_do_not_mark_an_unrelated_partial_receipt_complete() {
     );
 }
 
-// Test adapter keeps existing refusal/staleness probes at the same boundary after typestate migration.
 fn apply(
     plan: &retoque_core::Plan,
     progress: &mut dyn FnMut(retoque_core::StepDone),

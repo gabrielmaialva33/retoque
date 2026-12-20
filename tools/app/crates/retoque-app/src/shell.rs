@@ -501,8 +501,7 @@ impl RetoqueApp {
         if self.tab == Tab::Settings {
             self.pending_footer(ui);
         }
-        // Each tab keeps its own scroll state, and its content never grows past the page column: one wide line on
-        // one tab used to widen the shared content and push every later card past the others' right edge.
+        // Each tab keeps its own scroll state, and its content never grows past the page column.
         let column = ui.available_width();
         egui::ScrollArea::vertical()
             .id_salt(("tab_scroll", self.tab))

@@ -506,7 +506,6 @@ mod tests {
         for lang in [Lang::En, Lang::Pt] {
             let mut app = crate::app_tests::shell_tests::app();
             app.lang = lang;
-            // An eligible card with nothing downloaded yet used to get the sm86 modal before choosing a game.
             app.tuning.gpus = Some(retoque_data::gpu::parse_nvidia_smi_csv("RTX 3060,8.6,1,12288"));
             app.tuning.catalog = Some(Ok(vec![]));
             let mut h = Harness::builder().with_size([1000., 800.]).build_ui_state(
