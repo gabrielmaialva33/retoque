@@ -799,6 +799,14 @@ tier = "host"
 timeout = 120
 summary = "The Measure detail CPU tile reduction and statistical aggregation (flicker, detail, saturation, shadows)."
 
+[nr-dred]
+path = "nr-dred"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "The DRED device-removal report logic compiled from the live source: op/type/state tables, hostile-name sanitization and its 96-character cut, the context search, and the bounded breadcrumb and allocation walkers; four mutants must fail a case."
+
 [nr-residual-limit]
 path = "nr-residual-limit"
 domain = "nr"
