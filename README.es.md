@@ -203,6 +203,11 @@ Para ejecutarla desde una copia del repositorio, usa `cd tools/app && cargo run 
   establece `[DlssNr] ModelFile` para el siguiente inicio. Con `ModelFile=auto`, puedes en cambio poner
   `nvngx_dlssnr.dll` junto al ejecutable del juego o al proxy. La comprobación de compatibilidad no demuestra que el
   juego haya cargado el modelo.
+- **RT/RR con sm86 (opcional):** instala **0.4.3-bugfix2** en `version.dll` o `winmm.dll` y Retoque en `dxgi.dll`.
+  Establece `[DlssNr] ApplyAfterRR=true` para NR tras RR; NR puede continuar con FG 2x–4x de sm86.
+  `[DLSSD] Sm86Passthrough=false` restaura la ruta anterior. La única prueba de campo citada es RTX 3060,
+  controlador 621.14, Mortal Shell II, 2026-12-20: sin fallos del controlador, NR en 1 de 4 presentaciones con FG
+  4x; no es evidencia para otros juegos o GPU.
 - Un juego de Windows de 64 bits en Windows, o en Linux con Proton, y un controlador de NVIDIA reciente. Hay pruebas en
   Linux documentadas con 615.78 y 620.73.04; no se ha establecido una versión mínima del controlador.
 - La aplicación precompilada para Linux requiere glibc 2.43 o posterior. En distribuciones más antiguas,

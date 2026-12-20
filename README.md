@@ -189,6 +189,10 @@ Run it from a checkout with `cd tools/app && cargo run -p retoque-app`. See the
   app keeps the file in its data folder and sets `[DlssNr] ModelFile` for the next launch. With `ModelFile=auto`, you
   can instead put `nvngx_dlssnr.dll` beside the game executable or the proxy. The compatibility check does not prove
   the game loaded the model.
+- **Optional RT/RR with sm86:** install **0.4.3-bugfix2** on `version.dll` or `winmm.dll` and Retoque on `dxgi.dll`.
+  Set `[DlssNr] ApplyAfterRR=true` for NR after RR; NR can continue with sm86 FG 2x–4x. To restore the old path,
+  use `[DLSSD] Sm86Passthrough=false`. The only cited field run is RTX 3060, driver 621.14, Mortal Shell II,
+  2026-12-20: no driver faults, NR on 1 of 4 presents at 4x FG—not evidence for other games or GPUs.
 - A 64-bit Windows game on Windows or Linux with Proton, and a recent NVIDIA driver. Linux runs are documented on
   615.78 and 620.73.04; no minimum driver has been established.
 - The prebuilt Linux app requires glibc 2.43 or newer. On older distributions,

@@ -21,6 +21,16 @@
 
 应用和脚本安装器会把改动记录在 `.retoque/receipt.txt`，并把备份保存在 `.retoque/backup/`；卸载时会保留之后的修改。参见[桌面应用](The-desktop-app-zh-CN)。
 
+## 配合 sm86 使用 RT 和光线重建
+
+适用于带 DLSS-G 或光线重建的 RTX 20/30：
+
+1. 安装 **dlssg_for_sm86 0.4.3-bugfix2**，让它使用自己的 `version.dll` 或 `winmm.dll`，Retoque 则使用 `dxgi.dll`。应用不会允许两者选择同一个代理名。
+2. 设置 `[DlssNr] ApplyAfterRR=true`，让 NR 处理 RR 输出的去噪画面；未开启时，NR 不会处理该画面。原生 RR 直通使 RT/RR 能与 sm86 一起工作；sm86 以 2x–4x 生成帧时，NR 仍会继续运行。
+3. 要恢复旧的 wrapper 路径，设置 `[DLSSD] Sm86Passthrough=false`。
+
+以下是现场证据，并非通用兼容性承诺：**RTX 3060、621.14 驱动、Mortal Shell II、2026-12-20**。无驱动故障；4x 帧生成下，**每 4 个 Present 有 1 个运行 NR**。其他游戏和 GPU 仍需单独验证。
+
 ## 使用脚本安装器
 
 <details open>
@@ -56,6 +66,6 @@
 </details>
 
 > [!CAUTION]
-> 每个游戏目录只保留**一个**代理名；参见[已知问题](Known-issues-zh-CN)。
+> 每个游戏目录只保留**一个 OptiScaler 代理**。如果同时使用 sm86，它必须使用另一个代理名；参见[已知问题](Known-issues-zh-CN)。
 
 使用发布版的 ini 时，**Home** 打开菜单。保留下来的 ini 会沿用你现有的菜单键（仓库中的后备值是 Insert）。**只有设置了 `[DlssNr] ToggleKey=0x76`，F7 才会开关 NR**；默认没有绑定任何开关键。

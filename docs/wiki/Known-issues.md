@@ -1,10 +1,14 @@
 # Known issues
 
 > [!CAUTION]
-> Keep **one** proxy name per game folder. Two copies loaded together used to fight over the same hooks
+> Keep **one OptiScaler proxy** per game folder. Two Retoque copies loaded together used to fight over the same hooks
 > until the game died at startup; now the second one only forwards its exports, and the first logs
 > `Another OptiScaler loaded in this process and only forwards its exports` with its path. The log line
 > `CheckWorkingMode OptiScaler working as <name>` says which one runs.
+>
+> sm86 is a different loader, not a second Retoque copy: give it `version.dll` or `winmm.dll` and Retoque `dxgi.dll`.
+> For RT/RR use **0.4.3-bugfix2** and `[DlssNr] ApplyAfterRR=true`; NR can continue with sm86 FG 2x–4x.
+> `[DLSSD] Sm86Passthrough=false` restores the old path. See the [sm86 setup](Installation#rt-and-ray-reconstruction-with-sm86).
 
 - **D3D games under Proton:** if the Vulkan overlay conflicts with Streamline DLSS-G under vkd3d-proton or DXVK,
   try `[Vulkan] SkipHooks=true` to use the D3D overlay. Do not set this in native Vulkan games: they have no D3D

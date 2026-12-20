@@ -38,6 +38,20 @@ Baixe o aplicativo da [versão mais recente](https://github.com/gabrielmaialva33
 O aplicativo e os instaladores por script registram as mudanças em `.retoque/receipt.txt` e guardam backups em
 `.retoque/backup/`; a desinstalação preserva edições feitas depois. Veja [O aplicativo de desktop](The-desktop-app-pt-BR).
 
+## RT e reconstrução de raios com sm86
+
+Para RTX 20/30 com DLSS-G ou reconstrução de raios:
+
+1. Instale o **dlssg_for_sm86 0.4.3-bugfix2** com o `version.dll` ou `winmm.dll` dele, e o Retoque em `dxgi.dll`.
+   O aplicativo não deixa você escolher o mesmo proxy para os dois.
+2. Defina `[DlssNr] ApplyAfterRR=true` para o NR processar a imagem sem ruído da reconstrução; sem isso, o NR a deixa
+   intacta. O passthrough nativo de RR permite RT/RR com sm86, e o NR continua enquanto o sm86 gera quadros em 2x–4x.
+3. Para restaurar o caminho antigo pelo wrapper, defina `[DLSSD] Sm86Passthrough=false`.
+
+Evidência de campo, não uma promessa geral de compatibilidade: **RTX 3060, driver 621.14, Mortal Shell II,
+2026-12-20**. Nenhuma falha de driver; o NR rodou em **1 de 4 presents com FG 4x**. Outros jogos e GPUs ainda
+precisam de validação própria.
+
 ## Com os instaladores por script
 
 <details open>
@@ -91,7 +105,7 @@ Ou à mão:
 </details>
 
 > [!CAUTION]
-> Mantenha **um** nome de proxy por pasta de jogo; veja [Problemas conhecidos](Known-issues-pt-BR).
+> Mantenha **um proxy do OptiScaler** por pasta de jogo. Se houver sm86, ele precisa usar outro nome de proxy; veja [Problemas conhecidos](Known-issues-pt-BR).
 
 **Home** abre o menu com o ini da versão. Um ini preservado mantém a sua tecla de menu de antes (o padrão do
 repositório é Insert). **O F7 só liga e desliga o NR se você definir `[DlssNr] ToggleKey=0x76`**; nenhuma tecla de
