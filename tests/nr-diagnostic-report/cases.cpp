@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // tests/nr-diagnostic-report: the NR panel's "Copy NR diagnostics" text (retoque/dlssnr/DlssNr_DiagnosticReport.h,
 // docs/dlssnr/design/diagnostic-export.md). The header is standard library only and compiled as it is.
 

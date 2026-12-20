@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // The NR minimum-driver gate (retoque/dlssnr/DlssNr_DriverGate.h), compiled as shipped under ASan/UBSan.
 // Design: docs/dlssnr/design/driver-gate.md. Adapted from ShyVortex/OptiScaler-DLSSNR-PreSR-Multipass 97f35314,
 // 521138df and dec66857 (GPL-3.0); the rule is theirs, the shape here is Retoque's.

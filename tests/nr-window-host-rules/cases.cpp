@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // The window host's pure rules (retoque/window_host/{Geometry,Policy,Pacing,Protocol}.h), compiled as they ship.
 #include "Geometry.h"
 #include "Overlay.h"

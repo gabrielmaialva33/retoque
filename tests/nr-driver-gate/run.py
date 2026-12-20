@@ -242,7 +242,7 @@ if gate_h.exists():
         bridge = read('retoque/gpu/NvidiaArchitectureGpu.h')
         resolver = read('retoque/dlssnr/DlssNr_WorkingScale.cpp')
         unit = Path(folder) / 'adapters.cpp'
-        unit.write_text('#include "adapter_fakes.h"\n' + bridge[bridge.index('namespace Retoque::'):] +
+        unit.write_text('#include "pch.h"\n#include "adapter_fakes.h"\n' + bridge[bridge.index('namespace Retoque::'):] +
                         '\n' + resolver[resolver.index('namespace DlssNr'):] + '\nnamespace DlssNr {\n' +
                         function_body(vk, 'struct VkRenderAdapter') + ';\n' +
                         function_body(vk, 'const char* VkCreateFailure()') + '\n}\n' +

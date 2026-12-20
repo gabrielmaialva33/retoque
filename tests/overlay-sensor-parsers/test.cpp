@@ -1,3 +1,5 @@
+#include "pch.h"
+
 // Host test for retoque/menu/overlay_sensor_parsers.h: the HWiNFO64 and MSI Afterburner shared-memory parsers on
 // good, cut short and hostile blocks. Unlike the Windows smoke test this was ported from, there are no guard pages:
 // the parser's own View checks bound every read, and AddressSanitizer catches anything that escapes a std::vector.

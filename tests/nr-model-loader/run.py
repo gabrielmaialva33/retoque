@@ -195,7 +195,7 @@ if not re.search(r'if \(static_cast<unsigned int>\(last\) == 0xBAD0000Cu\)\s*bre
     fail('the D3D11 probe must stop on FAIL_OutOfDate, not try another init variant')
 with tempfile.TemporaryDirectory(prefix='nr-model-probe-') as directory:
     out = Path(directory)
-    (out / 'probe.cpp').write_text('#include "probe_fakes.h"\n'
+    (out / 'probe.cpp').write_text('#include "pch.h"\n#include "probe_fakes.h"\n'
                                    '#include <dlssnr/DlssNr_DriverInitGate.h>\n'  # as DlssNr_Dx12_Model.cpp
                                    'namespace DlssNr {\n'
                                    'using namespace Dx12Internal;\n' + adapter_helpers + probe_definition + '\n}\n')

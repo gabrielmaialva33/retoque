@@ -1,3 +1,5 @@
+#include "pch.h"
+
 #include "probe_fakes.h"
 
 namespace DlssNr::Dx12Internal
