@@ -93,16 +93,16 @@ int main()
 
     Observations r;
     r.Device(1);
-    r.FeatureCreated(1, 7, Feature::SuperSampling);
-    auto f = r.FindFeature(1, 7);
+    r.FeatureCreated(1, 7, Feature::SuperSampling, 107);
+    auto f = r.FindFeature(1, 107);
     assert(f && f->device == 1 && f->kind == Feature::SuperSampling);
-    r.FeatureCreated(1, 7, Feature::RayReconstruction);
-    assert(!r.Current(*f));
-    f = r.FindFeature(1, 7);
+    r.FeatureCreated(1, 7, Feature::RayReconstruction, 207);
+    assert(r.Current(*f));
+    f = r.FindFeature(1, 207);
     assert(f && f->kind == Feature::RayReconstruction);
-    r.ForgetFeature(1, 7);
-    assert(!r.FindFeature(1, 7));
-    r.FeatureCreated(1, 7, Feature::SuperSampling);
+    r.ForgetFeature(1, 107);
+    assert(!r.FindFeature(1, 107));
+    r.FeatureCreated(1, 7, Feature::SuperSampling, 107);
     r.Pool(1, 10, 4);
     r.Allocate(1, 10, 20, true);
     r.Begin(20, true, true, false);
@@ -190,9 +190,9 @@ int main()
     r.View(40, { 1, 30, 37, 1, range });
     assert(r.ImageForView(1, 40));
     r.DestroyDevice(1);
-    assert(!r.FindFeature(1, 7) && !r.Command(20) && !r.ImageForView(1, 40));
+    assert(!r.FindFeature(1, 107) && !r.Command(20) && !r.ImageForView(1, 40));
     r.Device(1);
-    r.FeatureCreated(1, 7, Feature::SuperSampling);
+    r.FeatureCreated(1, 7, Feature::SuperSampling, 207); // the same pointer again: a new feature, new incarnation
     assert(!r.Current(*f));
     assert(!r.Command(999));
     std::cout << "PASS: admission, outcomes, single loan, observation and identity contracts\n";

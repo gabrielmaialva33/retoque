@@ -65,12 +65,15 @@ flags, and the required usage/layout. The initial route requires physical Vulkan
 storage writes without a declared shader format are checked for
 scratch and the floating-point composition format. This is deliberately narrower than all valid DLSS inputs.
 
-Every object map, including per-command image layouts, uses `(device, handle)` keys. Device records use
+Every object map, including per-command image layouts, uses `(device, handle)` keys. The NGX feature map is
+the exception: it is keyed by the game's handle pointer, because NGX hands the same numeric Id to different
+features (native DLSSD and DLSS-G both return Id 1) and a same-Id creation must not displace another live
+feature; a creation without its pointer is not recorded. Device records use
 `(device, device)`. Views have their own creation incarnation as well as the referenced image's incarnation;
 recreating a view of the same image/range cannot authenticate an old view. Device-specific resets and destruction
 cannot erase another device's same-numbered objects. APIs with only a dispatchable command-buffer handle resolve
 its observed device only when unique; ambiguous synthetic collisions refuse observation. NGX release supplies no
-device, so creation also records the game's handle pointer as an opaque source identity; release erases only that
+device, so creation records the game's handle pointer as an opaque source identity; release erases only that
 pointer plus numeric feature ID. The pointer is never dereferenced by the observer. Unknown creations stay unknown.
 
 The observer copies conventional pipeline/descriptor/push bindings, not descriptor contents or a replay program.
