@@ -203,17 +203,8 @@ extern "C"
     // 2: per-resource subrect bases and an independent motion-vector subrect on both evaluates.
     __declspec(dllexport) int dlssnr_abi_version = 2;
 
-    // The other half of the same check, for the direction reading dlssnr_abi_version cannot cover.
-    //
-    // A host that predates this export cannot ask the forwarder anything -- so the forwarder is told
-    // instead, and a host that never says stays at zero and is refused. That is not hypothetical
-    // here: every deployed game folder keeps a dxgi.dll.prev beside the forwarder, so rolling
-    // OptiScaler back without also rolling the forwarder back is one copy away, and an old host
-    // calling this build's evaluate would leave the six subrect arguments reading whatever the stack
-    // happened to hold.
-    //
-    // Refusing costs the picture the model would have edited. Running would cost it the picture the
-    // game rendered, and say nothing.
+    // A host rolled back without its forwarder may not know about dlssnr_abi_version. Refuse a
+    // missing handshake (zero) rather than reading six absent subrect arguments from the stack.
     __declspec(dllexport) void dlssnr_set_host_abi(int version) { g_hostAbi = version; }
 
     // Whether a call into the model has faulted, and where. Sticky for the process: once it returns 1,
@@ -275,10 +266,8 @@ extern "C"
     // parameter setter the D3D12 path uses for ID3D12Resource*.
     // ---------------------------------------------------------------------------------------------
 
-    // nvsdk_ngx_vk.h: NVSDK_NGX_VULKAN_Init_Ext(ApplicationId, ApplicationDataPath, VkInstance, VkPhysicalDevice,
-    // VkDevice, NVSDK_NGX_Version InSDKVersion, const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo): the version comes
-    // before the feature info. It was declared the other way round here once, which handed NGX version 0 and a
-    // feature-info "pointer" of 0x15. The plain NVSDK_NGX_VULKAN_Init is the one that ends feature info, version.
+    // nvsdk_ngx_vk.h: Init_Ext ends in version, feature info. Plain Init reverses them.
+    // Mixing the declarations would pass the SDK version (0x15) as a feature-info pointer.
     using PFN_NrVkInitExt = int(__cdecl*)(unsigned long long, const wchar_t*, void*, void*, void*, int, const void*);
     using PFN_NrVkCreate = int(__cdecl*)(void*, int, const void*, void**);
     using PFN_NrVkEvaluate = int(__cdecl*)(void*, const void*, const void*, void*);
@@ -296,8 +285,7 @@ extern "C"
         PFN_NrVkShutdown1 shutdown1 = nullptr;
         // NVSDK_NGX_VULKAN_PopulateParameters_Impl: publishes the stats and scaling-ratio callbacks into a block.
         int(__cdecl* populate)(void*) = nullptr;
-        // The device NGX was initialised on. NGX binds to a device, so a new one needs its own init: a single
-        // "initialised" flag answered 1 for the replacement device without initialising NGX on it.
+        // NGX initialization belongs to one device, not the module.
         void* initialisedDevice = nullptr;
     };
 
@@ -530,24 +518,8 @@ extern "C"
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Native Direct3D 11.
-    //
-    // The claim this tests is one nobody ever tested. "The model refuses to run on DX11, it answers
-    // FeatureNotSupported" has been in the notes and the release text for a long time, and this forwarder
-    // resolves no D3D11 entry point at all -- so whatever returned FeatureNotSupported, it was not the
-    // snippet's own D3D11 path, because that path has never been called.
-    //
-    // The binary says it should exist. nvngx_dlssnr.dll exports ten D3D11 entry points, implemented in
-    // source/features/dlssnr/ngx_d3d11.cpp, and its CreateFeature, EvaluateFeature and ReleaseFeature go
-    // through the same CreateFeatureCommon / EvaluateFeatureCommon / ReleaseFeatureCommon in
-    // ngx_templates.h that the D3D12 path uses. That is a real implementation sharing the same core, not
-    // a stub.
-    //
-    // If it works, a D3D11 game does not need the bridge -- which is what currently forces those games to
-    // give up DLSS as their upscaler, the biggest caveat in the whole feature.
-    //
-    // Probe first, exactly as the Vulkan path did: resolve the entry points and report which answer,
-    // before anything is created.
+    // Native D3D11 probe. Export presence, requirements and init are separate observations.
+    // None of them proves the model can run without the D3D12 bridge.
     // ---------------------------------------------------------------------------------------------
 
     // The _Ext variant puts the version BEFORE the feature info. That is the entire difference between
@@ -577,15 +549,8 @@ extern "C"
             return g_d3d11.create != nullptr;
         }
 
-        // Loading the same path twice does not give two modules -- Windows returns the same HMODULE with
-        // the reference count raised. So this would share one snippet's global NGX core with the D3D12
-        // path: one device pointer, one set of caches, two independent "initialised" flags over the top.
-        // Initialising it for D3D11 could then leave the D3D12 core holding a D3D11 device, which is a
-        // device removal rather than a wrong answer.
-        //
-        // A probe must not be able to break the thing it is probing, so it takes its own copy under a
-        // different name and the two cores never meet. If the copy cannot be made, the probe declines
-        // rather than falling back to the shared module.
+        // Loading the same path twice shares the module's NGX device and caches with D3D12.
+        // Require a separate copy for discovery and the first two init attempts.
         wchar_t probeCopy[MAX_PATH] = {};
         wchar_t probeDir[MAX_PATH] = {};
 
@@ -617,17 +582,8 @@ extern "C"
         return g_d3d11.create != nullptr && g_d3d11.evaluate != nullptr;
     }
 
-    // Ask the feature what it needs, rather than asking the device to start it.
-    //
-    // GetFeatureRequirements is the query NGX provides for exactly this question, and unlike Init it
-    // creates nothing and touches no device. A feature that genuinely does not run on an API answers here,
-    // and it answers without our having to interpret a failure that might have been ours.
-    //
-    // Worth asking because the first attempt proved less than it looked. Init_Ext returned
-    // FAIL_FeatureNotSupported, but the same process shows the driver's own NGX core initialising on
-    // D3D11 successfully -- so D3D11 NGX works here, and it was specifically the snippet's own init,
-    // called directly by us, that declined. The snippet carries the string "Error: Not called from NGX
-    // runtime", which is a check we may simply be failing rather than a statement about the platform.
+    // Query requirements without initializing a device. A direct Init_Ext refusal can reflect
+    // the caller rather than a lack of D3D11 support.
     using PFN_NrD3D11Requirements = int(__cdecl*)(const void*, const void*, void*);
 
     __declspec(dllexport) int dlssnr_d3d11_requirements(const wchar_t* snippetPath, void* adapter,
@@ -671,15 +627,12 @@ extern "C"
         // NVSDK_NGX_FeatureRequirement: the outputs. Generous so a longer struct cannot overrun.
         unsigned char requirement[512] = {};
 
-        // The adapter is not optional. Passing null the first time produced AdapterUnsupported, which
-        // reads like an answer about the hardware and is actually an answer about the question.
+        // A null adapter yields AdapterUnsupported regardless of the actual hardware.
         volatile int result = Guarded(req, adapter, &discovery, requirement);
 
         const unsigned int* out = reinterpret_cast<const unsigned int*>(requirement);
 
-        // NVSDK_NGX_FeatureRequirement: FeatureSupported bit field, then the minimum architecture, then
-        // the minimum OS version. The last two are worth having -- they say what it wanted, not just that
-        // it was unhappy.
+        // NVSDK_NGX_FeatureRequirement: FeatureSupported flags, minimum architecture, minimum OS version.
         if (outFlags != nullptr)
         {
             *outFlags = out[0];
