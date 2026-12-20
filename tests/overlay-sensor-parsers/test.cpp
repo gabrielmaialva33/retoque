@@ -152,6 +152,29 @@ static void TestHwInfo()
         Check(!g.hasAny(), "HWiNFO: a 5070 Ti is not a 5070");
     }
 
+    for (const char* name : { "GPU [#2]: NVIDIA GeForce RTX 5070 Ti:", "GPU [#2]: NVIDIA GeForce RTX 5070 Ti:  " })
+    {
+        HwInfoBuilder tagged;
+        tagged.Reading(tagged.Sensor(name), 1, "GPU Temperature", 58.0);
+        const auto bytes = tagged.Bytes();
+        GpuMetrics g;
+        ParseHwInfo(ViewOf(bytes), &g, nullptr, "NVIDIA GeForce RTX 5070");
+        Check(!g.hasAny(), "HWiNFO: a final colon must not loosen the SKU match");
+        ParseHwInfo(ViewOf(bytes), &g, nullptr, "NVIDIA GeForce RTX 5070 Ti");
+        Check(g.tempC == 58.0, "HWiNFO: a model field may have a trailing colon and padding");
+    }
+
+    {
+        HwInfoBuilder truncated;
+        truncated.Reading(truncated.Sensor("GPU [#0]: NVIDIA GeForce RTX 5070"), 1, "GPU Temperature", 64.0);
+        auto& field = truncated.sensors.front().nameOrig;
+        const size_t length = std::strlen(field);
+        std::memset(field + length, ' ', sizeof(field) - length);
+        GpuMetrics g;
+        ParseHwInfo(ViewOf(truncated.Bytes()), &g, nullptr, "NVIDIA GeForce RTX 5070");
+        Check(!g.hasAny(), "HWiNFO: do not infer a complete SKU from an unterminated sensor field");
+    }
+
     // Cut short: the header claims more readings than the view holds
     {
         auto bytes = b.Bytes();

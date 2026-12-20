@@ -194,9 +194,15 @@ inline Found ParseHwInfo(const View& view, GpuMetrics* gpu, CpuMetrics* cpu, con
         if (!s || !gpuName || !*gpuName)
             return false;
 
-        // Match the model field in "GPU [#n]: <model>", not a prefix of a different SKU.
+        // HWiNFO can end "GPU [#n]: <model>" with a colon. Never accept a partial SKU.
         const auto& name = s->nameOrig;
-        const size_t length = strnlen(name, sizeof(name));
+        size_t length = strnlen(name, sizeof(name));
+        if (length == sizeof(name))
+            return false;
+        while (length && name[length - 1] == ' ')
+            --length;
+        if (length && name[length - 1] == ':')
+            --length;
         const size_t model = std::strlen(gpuName);
         if (model > length)
             return false;
