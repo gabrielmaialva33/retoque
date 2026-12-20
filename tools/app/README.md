@@ -299,6 +299,9 @@ folder applies nothing. App-data prerequisites finish before the game
 review. Changing the selected game or opening another review invalidates the pending continuation.
 The core's reviewed legacy transition backs up/removes a monolithic proxy and INI before new payload copies;
 a second sm86 proxy is refused for manual reconciliation. Receipt v1 and running-game refusals still apply.
+The frame-generation tile names `dlssg_for_sm86` and its detected proxy. Install reviews omit colliding Retoque
+proxy names and choose a safe alternative before planning, including one-click optimization. With sm86 and a DLSSD
+file, an absent/automatic `[DlssNr] ApplyAfterRR` gets a `true` proposal; an explicit user choice is preserved.
 
 The game page's one primary button is this optimization, named for what it does there: “Install and optimize…”
 for a game without Retoque, “Register and optimize…” for an install an old script made (registered under the proxy

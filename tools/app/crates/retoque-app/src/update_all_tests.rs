@@ -301,6 +301,7 @@ fn update_all_home_review_cancel_confirm_and_result_in_both_languages() {
                     dlss: vec![],
                     has_receipt: true,
                     proxies_present: vec![],
+                    sm86_proxies: vec![],
                     loaders: vec![],
                 }],
             });

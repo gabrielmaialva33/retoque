@@ -873,6 +873,7 @@ fn winfix2_third_party_loaders_sm86_modern_legacy_reshade_specialk() {
     fs::write(mod_dir.join("version.dll"), b"MZ-DlssgProxy_Role-0.4").unwrap();
     let t_mod = targets(&mod_dir);
     assert_eq!(t_mod[0].loaders, vec!["dlssg_for_sm86"]);
+    assert_eq!(t_mod[0].sm86_proxies, vec!["version.dll"]);
 
     // 2. Legacy dlssg_for_sm86 0.3.x (monolithic version.dll + dlssg_sm86.ini without dlssg_sm86/runtime).
     let leg_dir = tmp.path().join("sm86-03");
@@ -882,6 +883,27 @@ fn winfix2_third_party_loaders_sm86_modern_legacy_reshade_specialk() {
     fs::write(leg_dir.join("version.dll"), b"MZ-DlssgMod_GetInfo-0.3").unwrap();
     let t_leg = targets(&leg_dir);
     assert_eq!(t_leg[0].loaders, vec!["dlssg_for_sm86-legacy"]);
+    assert_eq!(t_leg[0].sm86_proxies, vec!["version.dll"]);
+
+    for (proxy, marker) in [("dxgi.dll", "DlssgProxy_Role"), ("winmm.dll", "DlssgMod_GetInfo")] {
+        let alternative = tmp.path().join(format!("sm86-alternative-{proxy}"));
+        fs::create_dir_all(&alternative).unwrap();
+        fs::write(alternative.join("Game.exe"), b"MZ").unwrap();
+        fs::write(alternative.join(proxy), format!("MZ-{marker}")).unwrap();
+        let found = targets(&alternative);
+        assert_eq!(found[0].sm86_proxies, vec![proxy]);
+    }
+
+    // A large Retoque version proxy is not a monolithic sm86 loader.
+    let opti_dir = tmp.path().join("optiscaler-version");
+    fs::create_dir_all(&opti_dir).unwrap();
+    fs::write(opti_dir.join("Game.exe"), b"MZ").unwrap();
+    let mut opti = b"MZ OptiScaler working as version".to_vec();
+    opti.resize(16 * 1024 * 1024, 0);
+    fs::write(opti_dir.join("version.dll"), opti).unwrap();
+    let opti_target = targets(&opti_dir);
+    assert!(opti_target[0].loaders.is_empty());
+    assert!(opti_target[0].sm86_proxies.is_empty());
 
     // 3. ReShade + Special K, while OptiScaler proxy carrying "OptiScaler working as ... ReShade" is not ReShade.
     let rs_dir = tmp.path().join("reshade-sk");

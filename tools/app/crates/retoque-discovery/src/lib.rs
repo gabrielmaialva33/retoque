@@ -79,6 +79,8 @@ pub struct TargetDir {
     pub has_receipt: bool,
     /// A proxy name here holds something (OptiScaler or not); the core decides what.
     pub proxies_present: Vec<String>,
+    /// sm86 proxy filenames identified by marker strings or its standard `version.dll` layout.
+    pub sm86_proxies: Vec<String>,
     /// Third-party loaders present here (`"dlssg_for_sm86"`, `"dlssg_for_sm86-legacy"`, `"reshade"`, `"special_k"`).
     pub loaders: Vec<String>,
 }

@@ -964,6 +964,11 @@ pub const TEXT: &[(&str, &str, &str)] = &[
     ("evidence.runtime", "Runtime", "Ambiente de execução"),
     ("evidence.dlss", "DLSS DLL present", "DLL DLSS presente"),
     ("evidence.dlssg", "DLSSG DLL present", "DLL DLSSG presente"),
+    (
+        "evidence.dlssd",
+        "DLSSD (Ray Reconstruction) DLL present",
+        "DLL DLSSD (reconstrução de raios) presente",
+    ),
     ("evidence.sm86", "sm86 installed", "sm86 instalado"),
     ("evidence.sm86_legacy", "Legacy sm86", "sm86 legado"),
     ("evidence.sm86_docs", "sm86 documentation", "Documentação sm86"),
