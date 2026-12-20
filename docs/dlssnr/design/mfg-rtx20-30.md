@@ -7,7 +7,8 @@ is off. The constructor snapshots the key; false or removing the line and restar
 Use the game's D3D12 Streamline 2 route, no replacement or other loader, real HAGS on.
 Never use online or with anti-cheat. No NVIDIA file is included or modified on disk.
 Owner action before shipping: read the applicable NVIDIA RTX SDK and GeForce software licences and
-review the relevant clauses. No legal determination is made here.
+review the relevant clauses. No legal determination is made here. On 2026-12-20 the owner confirmed
+having read them and approved shipping the option, off by default, in v0.3.6.
 
 Read-only PE census and planning against the two files, not a driver or game test:
 

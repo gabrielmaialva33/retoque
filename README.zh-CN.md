@@ -152,7 +152,7 @@ RenoDX 风格的合成、取自游戏自身曝光的白点，以及可选的高�
 - **`nvngx_dlssnr.dll`**，即 Neural Rendering 模型。**310.9.16：** NVIDIA 原版需要 Blackwell。RTX 20/30/40 需要兼容版本。Preset 2 对应 10 月版权重（见[模型说明](docs/dlssnr/design/model-310-9-16.md)）。
 - 在 **Components → Your models**（组件 → 你的模型）中导入文件，选择 **Use in this game…**（在此游戏中使用）并确认设置更改。应用会把文件保存在它的数据目录中，并为下次启动设置 `[DlssNr] ModelFile`。使用 `ModelFile=auto` 时，也可以直接把 `nvngx_dlssnr.dll` 放在游戏可执行文件或代理 DLL 旁边。兼容性检查并不能证明游戏已加载该模型。
 - 在 Windows 上，或在 Linux 上通过 Proton 运行的 64 位 Windows 游戏，以及较新的 NVIDIA 驱动。Linux 上的运行记录基于 615.78 和 620.73.04；尚未确定最低驱动版本。
-- v0.3.5 的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](tools/app/README.md#build-and-run)。
+- v0.3.6 的 Linux 应用需要 glibc 2.43 或更新版本。在较旧的发行版上，请[从源码构建应用](tools/app/README.md#build-and-run)。
 
 ## 文档
 

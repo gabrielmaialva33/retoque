@@ -202,7 +202,7 @@ A build do aplicativo, as regras que ele segue e o que os testes dele não prova
   jogo ou do proxy. A verificação de compatibilidade não prova que o jogo carregou o modelo.
 - Um jogo de Windows de 64 bits, no Windows ou no Linux com Proton, e um driver NVIDIA recente. As execuções no Linux
   estão documentadas nos drivers 615.78 e 620.73.04; nenhuma versão mínima de driver foi estabelecida.
-- O aplicativo para Linux v0.3.5 exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
+- O aplicativo para Linux v0.3.6 exige glibc 2.43 ou mais recente. Em distribuições mais antigas,
   [compile o aplicativo a partir do código-fonte](tools/app/README.md#build-and-run).
 
 ## Documentação

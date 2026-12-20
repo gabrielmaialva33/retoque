@@ -18,7 +18,7 @@
 - **`nvngx.dll_dlssnr.dll`**, el reenviador (forwarder), compilado por este proyecto.
 - Un juego de Windows de 64 bits, en Windows o en Linux con Proton, y un controlador de NVIDIA reciente. Hay pruebas
   en Linux documentadas con 615.78 y 620.73.04; no se ha establecido una versión mínima del controlador.
-- La aplicación v0.3.5 para Linux requiere glibc 2.43 o posterior. En distribuciones más antiguas,
+- La aplicación v0.3.6 para Linux requiere glibc 2.43 o posterior. En distribuciones más antiguas,
   [compila la aplicación desde el código fuente](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run).
 
 Haz una copia de seguridad de la carpeta del juego antes de instalar y conserva las DLL originales que reemplaces.

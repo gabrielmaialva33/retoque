@@ -16,7 +16,7 @@
 - **`nvngx.dll_dlssnr.dll`**, the forwarder, built by this project.
 - A 64-bit Windows game, on Windows or on Linux with Proton, and a recent NVIDIA driver. Linux runs are documented
   on 615.78 and 620.73.04; no minimum driver has been established.
-- The v0.3.5 Linux app requires glibc 2.43 or newer. On older distributions,
+- The v0.3.6 Linux app requires glibc 2.43 or newer. On older distributions,
   [build the app from source](https://github.com/gabrielmaialva33/retoque/blob/dlss-neural-rendering/tools/app/README.md#build-and-run).
 
 Back up the game folder before installing and keep the original DLLs you replace.

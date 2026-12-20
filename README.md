@@ -196,7 +196,7 @@ a tour of every tab is in [The desktop app](https://github.com/gabrielmaialva33/
   the game loaded the model.
 - A 64-bit Windows game on Windows or Linux with Proton, and a recent NVIDIA driver. Linux runs are documented on
   615.78 and 620.73.04; no minimum driver has been established.
-- The v0.3.5 Linux app requires glibc 2.43 or newer. On older distributions,
+- The v0.3.6 Linux app requires glibc 2.43 or newer. On older distributions,
   [build the app from source](tools/app/README.md#build-and-run).
 
 ## Documentation
