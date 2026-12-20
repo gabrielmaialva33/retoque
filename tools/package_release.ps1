@@ -1,13 +1,7 @@
 # Assemble a release zip. Run: pwsh tools/package_release.ps1 [-Version <tag>] [-SkipBuild]
 #
-# The build output directory is not the release: it also holds import libraries, export files, debug
-# symbols, and whatever earlier experiments left behind. Shipping that folder wholesale is how a
-# release ends up containing a DLL nobody meant to publish, so this copies an explicit list and
-# refuses anything not on it.
-#
-# What is deliberately NOT here: nvngx_dlssnr.dll. That is NVIDIA's, it is not ours to redistribute,
-# and the user supplies their own copy per game folder. Only the ~115 KB forwarder ships, with
-# install-windows.ps1/.cmd from tools/ to put it, OptiScaler.dll and the OptiScaler/ folder in place.
+# Stage only the listed files and directories. Build output can include stale DLLs and debug artifacts.
+# Ship Retoque's forwarder, never NVIDIA's nvngx_dlssnr.dll. The user supplies the model per game.
 
 param(
     [string]$Version = "retoque-v0.3.6",
@@ -37,12 +31,8 @@ if (-not $SkipBuild) {
 
 $src = "$root/x64/Release/a"
 
-# The forwarder is taken from its own build output, not from the shared folder. The solution build
-# does not reliably rebuild it, and a stale one here would ship silently.
-#
-# A fresh checkout has no per-project output directory until that project has been built on its own,
-# so fall back to the shared folder rather than failing. The export check below is what actually
-# guards against a stale one, and it runs either way.
+# Prefer the standalone forwarder build; a solution-only build may have only the shared output.
+# Check exports in either location.
 $forwarder = "$root/retoque/dlssnr/forwarder/x64/Release/a/nvngx.dll_dlssnr.dll"
 
 if (-not (Test-Path $forwarder)) {
@@ -50,12 +40,8 @@ if (-not (Test-Path $forwarder)) {
     Write-Host "forwarder: using the shared build output ($forwarder)"
 }
 
-# dlssnr_abi_version is here for the case the other three cannot see: a forwarder whose exports are
-# all present but whose argument lists are from an older build. The name alone is a weak check --
-# it says the forwarder knows about versioning, not that it agrees with this one -- but the number
-# itself lives in the DLL's data rather than its export names, so it is the loader that compares it
-# against kDlssNrForwarderAbi and refuses. This only has to catch a forwarder built before the export
-# existed at all.
+# Export names do not encode argument lists. Require the ABI marker here; the loader checks its
+# value against kDlssNrForwarderAbi before calling into the forwarder.
 $exports = @("dlssnr_call_create", "dlssnr_call_evaluate", "dlssnr_call_set_extras", "dlssnr_abi_version")
 $bytes = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($forwarder))
 $missing = @($exports | Where-Object { $bytes.IndexOf($_) -lt 0 })
@@ -87,8 +73,7 @@ foreach ($d in @("Licenses", "OptiScaler")) {
 
 Copy-Item $forwarder "$stage/nvngx.dll_dlssnr.dll" -Force
 
-# The "NR on any window" helper, from its own output folder (window_host.vcxproj OutDir). The app takes it from
-# here; the script installers never copy it into a game. v0.3.0 shipped without it, so its absence is refused.
+# The app needs the standalone capture host; the script installers never copy it into a game.
 $windowHost = "$root/x64/Release/window_host/RetoqueWindowHost.exe"
 if (-not (Test-Path $windowHost)) {
     Write-Host "REFUSING: $windowHost is missing; NR on any window would ship broken"
@@ -122,7 +107,7 @@ Copy-Item "$root/README.md" "$stage/README.md" -Force
 if (-not (Test-Path "$stage/Licenses/RenoDX_ATTRIBUTION.txt")) {
     throw 'REFUSING: RenoDX attribution is missing'
 }
-# With the copies [DlssNr] ModelFile is documented to name: nvngx_dlssnr*.dll and DlssNrModels.
+# Check the documented ModelFile patterns (nvngx_dlssnr*.dll and DlssNrModels) inside support folders too.
 if (Get-ChildItem $stage -Recurse -File | Where-Object {
         $_.Name -ilike 'nvngx_dlssnr*.dll' -or ($_.FullName.Replace('\', '/').Split('/') -icontains 'DlssNrModels') }) {
     throw 'REFUSING: NVIDIA model must never ship'
@@ -142,16 +127,8 @@ if (Test-Path "$stage/OptiScaler.lang") {
 }
 
 
-# Logging on, in the release only.
-#
-# Upstream ships LogToFile=auto, which resolves to false, and the source ini is theirs -- changing it
-# in the repo would put a log-behaviour change into a PR that is about neural rendering. But this is
-# an experimental build whose notes ask people to attach OptiScaler.log, and the first release shipped
-# asking for a file that was never written.
-#
-# Info rather than Trace: every line explaining why the pass did not start is Info or worse, so it
-# answers the common report at almost no cost. Crash reports need Trace and synchronous writes, and
-# the notes say so rather than everyone paying for it.
+# Enable file logging only in the staged ini. Info captures startup refusals without the cost of
+# synchronous Trace logging used for crash reports.
 $iniPath = "$stage/OptiScaler.ini"
 $ini = Get-Content $iniPath -Raw
 $ini = $ini -replace '(?m)^LogToFile=auto', 'LogToFile=true'
@@ -163,16 +140,10 @@ Set-Content $iniPath $ini -Encoding utf8 -NoNewline
 $check = Select-String -Path $iniPath -Pattern '^LogToFile=|^LogLevel=' | ForEach-Object { $_.Line }
 Write-Host "log settings: $($check -join ', ')"
 
-# Belt and braces: nothing that is a build artifact, and nothing from the abandoned warp work, may
-# survive into the zip regardless of how it got into the staging folder.
+# Support directories can contain linker output, symbols or obsolete latewarp files.
 Get-ChildItem $stage -Recurse -Include *.exp, *.lib, *.pdb, *.ilk, *latewarp* | Remove-Item -Force
 
-# No feature may ship switched on by accident.
-#
-# A global regex on "^Enabled=auto" once turned on five sections at once -- output scaling,
-# sharpening, the magnifier and two more -- while trying to enable one, because the ini has six keys
-# called Enabled in six different sections. That was in a test install rather than a release, and
-# only because nothing was checking. This checks.
+# Multiple sections use Enabled. Check the whole staged ini so a broad edit cannot activate unrelated features.
 $on = Select-String -Path "$stage/OptiScaler.ini" -Pattern '^\s*Enabled\s*=\s*true\s*(?:[;#].*)?$'
 
 if ($on) {
