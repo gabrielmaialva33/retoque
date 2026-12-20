@@ -597,14 +597,8 @@ void ProbeD3D11(void* d3d11Device)
 
     if (requirements != nullptr)
     {
-        // The adapter the game is actually running on. Without it the query answers
-        // AdapterUnsupported, which looks like a verdict on the hardware and is really a verdict on
-        // the question -- that is what the first attempt got, on a 5080.
-        //
-        // Read it from the game's own device. Adapter 0 is whichever card drives the primary
-        // display, and on a two-GPU machine (a second card for Lossless Scaling, the monitor on
-        // it) that is not the card the game renders on: the question was then asked about a GPU
-        // nothing here would ever use, and its AdapterUnsupported answer disabled the route.
+        // Query the game's render adapter. A null adapter or a different GPU driving the primary
+        // display can give a misleading AdapterUnsupported.
         IDXGIAdapter* adapter = nullptr;
         IDXGIDevice* dxgiDevice = nullptr;
         IDXGIFactory1* factory = nullptr;

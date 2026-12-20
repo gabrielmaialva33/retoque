@@ -206,7 +206,7 @@ struct NrState
     // Indexed by pass, so [0] is unused and the first extra pass is [1]. Wasting one pointer keeps
     // every index here equal to the pass number it belongs to.
     //
-    // Sized for the most passes the setting allows (ten since 2026-11-11). These are bookkeeping only: a
+    // Sized for the most passes the setting allows. These are bookkeeping only: a
     // feature, its history and the model's memory exist only for the passes the configured count asks for,
     // created one at a time by Dispatch. passPing is one texture whatever the count.
     static constexpr uint32_t kMaxPasses = DlssNr::PassConfig::MaxPasses;

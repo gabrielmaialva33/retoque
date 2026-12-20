@@ -119,9 +119,6 @@ DlssNr::Detail::CoverageTotals g_coverageLogged[4];
 
 struct CoverageScope
 {
-    // After the upscaler and after ray reconstruction are different placements with different
-    // costs, and both used to report stage=after. Anyone comparing the three from these lines
-    // could not separate them.
     int stage; // -1 inactive, 0 after, 1 before, 2 after-fallback, 3 after-rr
     DlssNr::Detail::CoverageSample sample;
 
@@ -257,10 +254,8 @@ uint64_t g_nrTicks = 0;
 
 // Internal type: NrEnlarger (DlssNr_Dx12_Internal.h)
 
-// Retired model features and surfaces are parked and freed a comfortable number of evaluates later.
-// Releasing them immediately was the device hang: with frame generation the GPU runs several frames
-// behind, this work rides the game's own queue that no module fence covers, and an NGX feature or
-// scratch texture freed under in-flight work kills the device.
+// The game's queue can still reference retired features and surfaces, especially with frame generation.
+// Dropping them before completion can hang the device.
 // Internal type: NrRetired (DlssNr_Dx12_Internal.h)
 
 std::vector<NrRetired> g_nrRetired;
@@ -597,9 +592,7 @@ DlssNr_Dx12::DlssNr_Dx12(std::string InName, ID3D12Device* InDevice) : Shader_Dx
         }
     }
 
-    // Precompiled, with no source fallback. The shader used to be compiled at runtime from a string,
-    // which would have meant no shader at all for anyone leaving UsePrecompiledShaders at its
-    // default.
+    // No runtime compiler fallback: the embedded bytecode must match the shader source.
     if (!CreateComputePipeline(InDevice, &_pipelineState, DlssNr_cso, sizeof(DlssNr_cso), nullptr))
     {
         LOG_ERROR("[{0}] Failed to create the compute pipeline", _name);
@@ -1317,10 +1310,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         g_nr.reset = true;
 
-        // Three counters, because only one of them is the game. ZeroGuideReset asks on every zero-guide
-        // frame, and a log saying "the game asked" 69300 times described a game that asked for nothing.
-        // The synthesized-motion estimator's scene cuts are the same mislabel on a game without an upscaler:
-        // Dying Light (2026-11-04) "asked" about 2 200 times in two hours.
+        // Do not count zero-guide policy resets or synthesized scene cuts as requests from the game.
         static unsigned long long resets = 0;
         static unsigned long long policyResets = 0;
         static unsigned long long sceneCutResets = 0;
@@ -1479,9 +1469,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // scope declines -- ray reconstruction is the common one -- the after-upscale path serves that
     // evaluate and needs the gate just as much. The driver proxy is a post-upscale path too and is
     // deliberately included; it faces the same rebuild churn.
-    // frame.ExtentIsStable last, so Observe is still called in exactly the cases it used to be and
-    // the tracker's state stays coherent for callers that do alternate. Only the standing down is
-    // skipped, and only for a caller that has said its extent cannot alternate.
+    // Check ExtentIsStable last: skip the wait but keep Observe current for callers that alternate.
     if (sourceIsTarget && !chainEnabled &&
         !g_postExtent.Observe(workWidth, workHeight, now, PostContract(width, (unsigned int) height, watchedFormat)) &&
         !frame.ExtentIsStable)
@@ -2040,17 +2028,6 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             LOG_INFO("DLSS-NR wrote matched before/after frames to {}", written);
     }
 
-    // Paper white, and nothing else. The frame is divided by this and encoded, and the soft knee
-    // above 0.75 takes whatever is left over.
-    //
-    // It used to be divided by a white point measured from the frame -- around 3 in Cyberpunk -- which
-    // was right for the old composition, where the encode had to be inverted and highlights therefore
-    // had to survive it. Under the composition this now uses it is actively wrong twice over: the
-    // model is handed a picture three times darker than it should see, and the highlight branch is
-    // defeated. That branch hands back `originalLuma - proxyLuma`, the headroom the proxy could not
-    // represent -- it exists precisely because the proxy is meant to clip. Normalising the highlights
-    // away first leaves it nothing to give back.
-
     // Model cadence (docs/dlssnr/design/model-cadence.md): whether this frame runs the model or carries its last edit.
     // Decided here, after everything that can ask for a reset except releasing a hold -- which the hold
     // refusal covers, since a hold being released is still a hold this frame -- and before the timing
@@ -2291,20 +2268,11 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
     }
 
-    // Fetch the game's exposure, where the game supplies one and the user asked for it.
-    //
-    // This used to measure the white point off the frame as well, over a 64x64 grid of tile
-    // luminances. That is gone: the pass writes the frame it was measuring, so the divisor chased its
-    // own output -- one Enshrouded session walked it from 0.010 to 97.910, and toggling NR at a fixed
-    // spot read 41.31 off against 0.46 on. What remains dispatches a single thread to copy the game's
-    // 1x1 exposure texture into tile 0. That is a courier, not a measurement, and cannot feed back.
-    // Gated on the source the menu actually writes. This read the retired WhitePointFromExposure
-    // flag while consumption keyed on WhitePointSource == 1, so choosing "the game's own exposure"
-    // never dispatched the meter and the white point silently fell back to the slider.
+    // Copy the game's exposure instead of measuring our own output. A frame-derived divisor would
+    // feed back and normalize away the headroom the highlight branch restores (originalLuma - proxyLuma).
     const bool exposureSettingOn = whitePointSource == 1;
 
-    // Nothing held from before the option was switched off may survive switching it back on. See
-    // InvalidateExposureMeter for what froze and why it read as a colour cast.
+    // A held reading belongs to the source that produced it.
     if (DlssNr::Exposure::InvalidateOnSourceChange(g_nr.exposureSettingWasOn, whitePointSource))
     {
         InvalidateExposureMeter();

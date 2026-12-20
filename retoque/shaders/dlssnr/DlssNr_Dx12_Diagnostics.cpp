@@ -1023,16 +1023,8 @@ void ConsumeMeterReadback()
     }
 }
 
-// Forget everything the meter knows, so nothing read before this moment can be believed after it.
-//
-// The exposure is written only inside the block that dispatches the meter, and that block does not
-// run while the option is off. Nothing used to clear any of this when it stopped, so the reading
-// simply froze: switching the option back on returned the value from whenever it was switched off,
-// and ResolveWhitePoint took it as current because a held value is exactly what it expects to see.
-// GTA V's exposure spans 0.127 to 0.511 in one session, so re-enabling in different light handed the
-// encode a white point up to 4x wrong -- which trips the soft knee, scales the model's answer away
-// and leaves its hue behind. That is the colour cast, and it looked random because it depends on the
-// light at the moment of the PREVIOUS switch-off, which nothing on screen shows.
+// The meter stops while disabled. ResolveWhitePoint accepts held readings, so invalidate them
+// before re-enabling in different light or the first frames can have a colour cast.
 //
 // In-flight readback slots keep their `pending` state until their GPU fences complete or cancel so a
 // post-switch copy never overwrites a readback buffer the GPU is still writing; clearing `usable`
