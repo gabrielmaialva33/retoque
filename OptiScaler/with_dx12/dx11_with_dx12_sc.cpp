@@ -46,19 +46,8 @@ bool WantedForNeuralRendering()
 {
     const auto& cfg = *Config::Instance();
 
-    // One control for where the model runs, not two.
-    //
-    // This used to have a key of its own, DlssNrDx11BridgeHost, alongside HookMethod. They named the
-    // same quantity -- where the pass runs -- and asked the user to know which D3D version the game
-    // uses in order to pick the right one, which is not something anyone knows. DEVELOPMENT.md's
-    // "one quantity, one control" says that is the wrong shape, and it showed: a title configured
-    // with the wrong one of the two loads OptiScaler, captures the device and builds nothing, with
-    // no line in the log to say why.
-    //
-    // HookMethod 2 is "present". Which transport carries it is this module's business: a D3D12
-    // swapchain goes through RunPresentPass, a D3D11 one through this bridge. Auto (0) is not enough
-    // to build on, because it resolves on whether an upscaler ever hands over temporal inputs, and
-    // this decision is made at swapchain creation, before any upscaler has been called.
+    // Only explicit Present builds the bridge. Auto depends on temporal inputs that are not known
+    // at swapchain creation, before the first upscaler call.
     if (!cfg.DlssNrEnabled.value_or_default() || cfg.DlssNrHookMethod.value_or_default() != 2)
         return false;
 
@@ -166,12 +155,7 @@ UINT PresenterResizeBufferCount(UINT gameCount)
 
 DXGI_FORMAT PresenterResizeFormat(DXGI_FORMAT gameFormat)
 {
-    // Metal: Hellsinger names R8G8B8A8_UNORM_SRGB in its resizes. Flip model has no sRGB buffer, so the presenter was
-    // created with the UNORM sibling and is resized with it too. That was not what the presenter refused, though: with
-    // this in place (b1ab84bc) it still answered the game's first resize with 80070057 (Rafael's RTX 3060, 2026-10-14,
-    // second run). The likeliest argument left is the buffer count: an sRGB swapchain can only be blt model, whose
-    // count may be one (PresenterResizeBufferCount). That run logged at level 2, so the arguments were not in it; the
-    // refusal line in _ResizePresenter now names every one the presenter was given.
+    // Flip-model buffers cannot be sRGB. Resize with the same UNORM sibling used at creation.
     switch (gameFormat)
     {
     case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
@@ -621,17 +605,9 @@ bool Dx11wDx12SC::_PresenterDrawsOverlay() const
            !FGHooks::IsDx12InteropPresentSC(_fgSwapChain);
 }
 
-// Whether this wrapper's Present draws the overlay onto the plain presenter it owns, with no other presenter current
-// for frame generation and no frame generation object but its own (or none): the overlay's render targets are then
-// this presenter's buffers, and the frame generation object CleanupRenderTarget pauses is this wrapper's.
-//
-// _OwnsOverlay is false on an NR-only bridge: _OwnsFgPresenter needs a frame generation object, and currentFGSwapchain
-// names the plain presenter rather than nothing. So the overlay kept its references through every resize there, and
-// a flip-model presenter refuses ResizeBuffers while one is out. Metal: Hellsinger on native Windows (Rafael's RTX
-// 3060, build b1ab84bc, 2026-10-14): the presenter took one resize at its own size before the overlay had drawn; once
-// it had, the resizes at its own size were refused, the last with 887A0001. vkd3d-proton refuses the same, but there
-// the game's resizes at an unchanged size are skipped (IsSame) unless one is owed, so only a real size change would
-// have shown it.
+// _OwnsOverlay is false on an NR-only bridge: currentFGSwapchain names the plain presenter
+// but there is no FG object. Its overlay targets still reference buffers that must be released
+// before ResizeBuffers. Only clean up if this wrapper owns the current presenter and FG state.
 bool Dx11wDx12SC::_DrawsOwnOverlay() const
 {
     const auto& state = State::Instance();
@@ -639,19 +615,9 @@ bool Dx11wDx12SC::_DrawsOwnOverlay() const
            _OwnsPresenter();
 }
 
-// What a resize owes the overlay and frame generation before the presenter's buffers change.
-//
-// On the plain presenter the overlay's render targets are the presenter's own buffers and only this thread draws
-// them, so they are let go here (_DrawsOwnOverlay, which an NR-only bridge needs: _OwnsOverlay is false there). On a
-// frame generation presenter they belong to the real swapchain inside the backend, and the backend draws them from
-// its own present path -- DLSS-G from a present thread of its own, while interpolating. Letting them go from here
-// raced that thread: Generation Zero with DLSS-G on this bridge (2026-09-29) re-created them on Streamline's present
-// thread in the middle of this cleanup, the cleanup then cleared the overlay's init state over them, and the cleanup
-// inside the real swapchain's resize, which checks that state, kept them. vkd3d-proton refuses a ResizeBuffers while
-// any buffer is referenced, so the backend's resize failed and DLSS-G was left with no buffers. That cleanup in
-// WrappedIDXGISwapChain4::ResizeBuffers runs inside the backend's resize, after the backend has stopped presenting
-// (Streamline flushes first), which is where upstream's native D3D12 path lets them go too. Frame generation is still
-// paused here, as the overlay cleanup did.
+// Release the plain presenter's targets here. An FG backend can recreate its own targets on
+// another present thread during cleanup. Pause FG here but leave those targets to
+// WrappedIDXGISwapChain4::ResizeBuffers, after the backend has stopped presenting.
 void Dx11wDx12SC::_ReleaseOverlayForResize()
 {
     if (_DrawsOwnOverlay() || (_OwnsOverlay() && !_PresenterDrawsOverlay()))
@@ -694,16 +660,10 @@ void Dx11wDx12SC::_DetachWrapperGlobals()
     if (State::Instance().currentRealSwapchain == _real)
         State::Instance().currentRealSwapchain = nullptr;
 
-    // Pointer equality is not ownership here, and this is the one guard above where that
-    // distinction bites: the swapchain, wrapper and presenter comparisons each match an object
-    // created for this instance alone, while the D3D11 device is shared by every wrapper on it.
-    // Two wrappers on one device, the second current, releasing the first: the equality holds
-    // and clears the device the live one is still using. wasCurrent is the missing half.
+    // Several wrappers can share the D3D11 device. Only the current wrapper owns the global state.
     if (wasCurrent && State::Instance().currentD3D11Device == _dx11Device)
         State::Instance().currentD3D11Device = nullptr;
 
-    // Guarded like every other global above it. This line used to run unconditionally, so
-    // releasing any instance cleared the interop mode for all of them.
     if (wasCurrent)
         State::Instance().swapchainInteropApi = SwapchainInteropApi::None;
 }
@@ -961,23 +921,8 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::GetDevice(REFIID riid, void** ppDevice)
     return _real != nullptr ? _real->GetDevice(riid, ppDevice) : DXGI_ERROR_DEVICE_REMOVED;
 }
 
-// The queue the visible presentation is submitted on.
-//
-// Frame generation owns one, and when it is running its queue is the only correct answer. With no FG
-// object there is nobody to ask, and every present in a no-FG bridge used to fail here: measured in
-// Divinity: Original Sin 2, 51338 E_UNEXPECTED returns in two minutes, one per frame, before the
-// interop copy was ever reached. Nothing downstream needed FG -- the presenter, the overlay and the
-// copy all use objects this wrapper owns -- so the whole no-FG path died on the one line that asked
-// an object that was never going to exist.
-//
-// The wrapper already owns a DIRECT queue for exactly this work. It is the one the interop copy
-// executes on and the one the overlay presents through, so a bridge hosting the neural pass presents
-// on it too, which makes the ordering claim literal rather than approximate: the neural work and the
-// flip are the same queue in submission order, with no fence between them.
-//
-// Only offered when this bridge hosts the neural pass. A bridge built for frame generation whose FG
-// object has no queue is a bridge in trouble, and quietly presenting on a different queue would hide
-// it.
+// FG must supply its own queue. An NR-only bridge uses the wrapper's DIRECT queue so the
+// interop copy, neural work and flip are ordered by submission without an extra fence.
 ID3D12CommandQueue* Dx11wDx12SC::_PresentQueueForFrame()
 {
     auto* queue = _fg != nullptr ? _fg->GetCommandQueue() : nullptr;
@@ -1146,9 +1091,7 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
                       (UINT) result, SyncInterval, Flags, presenterFullscreen != FALSE, _emulatedFullscreen,
                       FGHooks::IsDx12InteropPresentSC(_fgSwapChain));
 
-            // The removed device is the bridge's own D3D12 one, not the game's: the game only learns of it
-            // through this Present, asks its D3D11 device why, and gets S_OK (Divinity's dialog on Rafael's
-            // PC, 2026-09-28). The real reason is only here.
+            // The game's D3D11 device can still report S_OK when the bridge's D3D12 device is lost.
             if ((result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET) && _dx12Device != nullptr)
                 Util::GetDeviceRemovedReason(_dx12Device);
         }
@@ -1158,32 +1101,12 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
     return result;
 }
 
-// Exclusive fullscreen is not something the plain D3D12 presenter can give a D3D11 game.
+// Emulate exclusive fullscreen with a borderless window for both plain and FG presenters. Flip
+// model needs ResizeBuffers after a transition, but a blt-model game can resize before it.
+// The render adapter may not even own the output on a multi-GPU machine.
 //
-// It is a flip-model swapchain in the game's window, and a flip-model swapchain in exclusive
-// fullscreen refuses every Present (DXGI_ERROR_INVALID_CALL) until ResizeBuffers is called after
-// the transition. A D3D11 game written for the blt model resizes before it goes fullscreen instead,
-// which is right for its own swapchain and wrong for this one. Measured on a Windows box rendering
-// on an RTX 3060 with the display on an RX 570 (Generation Zero, 2026-09-24): every Present failed
-// from the game's SetFullscreenState(TRUE) and succeeded again in the second it spent windowed, so
-// the neural pass ran and nothing reached the screen. On that machine exclusive fullscreen is not
-// available to the render adapter at all (887A0022 from the game's own swapchain in Divinity).
-//
-// So fullscreen is emulated the way FGXeFGForceBorderless does it for XeFG: the presenter stays
-// windowed, the window becomes a borderless popup over the target output, and the game is told it is
-// fullscreen. That holds for a frame-generation presenter too. It used to keep its own path
-// (FGHooks::hkSetFullscreenState) and be created from the game's fullscreen description; FSR-FG's
-// swapchain then refused every Present from the first frame on the same machine (Generation Zero with
-// synthesized FG, 2026-09-28).
-// Style and placement for the emulated fullscreen, applied without ever blocking the caller.
-//
-// SetWindowLongPtr and SetWindowPos send messages synchronously to the thread that owns the window.
-// A game calls SetFullscreenState from its render thread, and if its window thread is waiting on
-// that render thread at that moment, the two wait on each other for good: Generation Zero hung that
-// way before its first frame (Windows AppHangB1, 2026-09-24), on the run where it asked for
-// fullscreen before presenting, and not on the one where it presented first. When another thread
-// owns the window, the change is made from a detached helper, which may wait for the window thread
-// as long as it likes; the caller returns at once.
+// SetWindowLongPtr and SetWindowPos send synchronous messages. If the window owner is waiting
+// for this render thread, only a separate helper can wait for the owner without deadlocking.
 static void ApplyWindowPlacement(HWND hwnd, LONG_PTR style, LONG_PTR exStyle, HWND insertAfter, RECT rect, UINT flags)
 {
     const auto apply = [=]()
@@ -1199,13 +1122,7 @@ static void ApplyWindowPlacement(HWND hwnd, LONG_PTR style, LONG_PTR exStyle, HW
         std::thread(apply).detach();
 }
 
-// Every presenter this bridge owns, frame generation's as well as the plain one, is created windowed and
-// has the game's exclusive fullscreen emulated. Limiting this to the plain presenter left FSR-FG's swapchain
-// created in exclusive fullscreen and handed the game's SetFullscreenState, and it refused every Present
-// with 887A0001 (Generation Zero with synthesized FG on Rafael's RTX 3060, 2026-09-28).
-//
-// A wrapper that gave its window up (_SurrenderPresenter) has no presenter and still answers GetFullscreenState with
-// the fullscreen the game set on it.
+// After _SurrenderPresenter the wrapper still owes GetFullscreenState the game's last requested state.
 bool Dx11wDx12SC::_EmulatesFullscreen() const { return _fgSwapChain != nullptr || _presenterGate.Closed(); }
 
 void Dx11wDx12SC::_EnterBorderless(IDXGIOutput* target)
@@ -1253,22 +1170,9 @@ void Dx11wDx12SC::_LeaveBorderless()
     _emulatedFullscreen = false;
 }
 
-// What a refused Present gets, once per transition.
-//
-// Generation Zero on 2026-09-28 (Rafael's RTX 3060, build 4fa5912b): the game created its swapchain in
-// exclusive fullscreen, and the presenter was created from that description with Windowed=FALSE -- the
-// merge of upstream's 5ee53e38 (7de75fc1) had dropped the `Windowed = TRUE` PrepareDx12InteropDesc used
-// to force. The game then called SetFullscreenState(TRUE), the wrapper emulated it, and every Present
-// after it failed with 887A0001 while reporting "presenter fullscreen false". Taking a fullscreen
-// presenter back to a window owes it a ResizeBuffers, and nothing made one: SetFullscreenState did not,
-// the recovery this replaced asked only whether the presenter was still fullscreen, and a resize at the
-// current size is exactly what upstream's skip-resize (IsSame) drops. His log is at LogLevel=2, so it
-// cannot show the presenter's state at the call; this is the one path through this code that fits it.
-//
-// So: a presenter DXGI put into fullscreen behind the wrapper is taken back to a window first (that is a
-// transition of its own). Then, when a fullscreen or resize transition armed it, the presenter alone is
-// resized at the size it has. One attempt, disarmed before it is made, so a presenter that still refuses
-// costs a failed frame per frame as before and never a resize per frame; logged once.
+// Returning to windowed mode can require ResizeBuffers even at the current size. Bring the
+// presenter back to a window first and disarm recovery before retrying: one attempt per
+// transition, not a resize on every failed Present.
 HRESULT Dx11wDx12SC::_RecoverPresenter()
 {
     BOOL presenterFullscreen = FALSE;
@@ -1346,10 +1250,8 @@ HRESULT Dx11wDx12SC::_ResizePresenterToMatch()
 // the overlay go -- so a holder that only lost a race is gone once the first attempt returns, and the second
 // finds the buffers free. Anything else, or a second refusal, is not retried here.
 //
-// A refusal is expensive with a backend behind the presenter: DLSS-G has already released its proxy buffers and
-// shows nothing until a resize succeeds (Generation Zero, 2026-09-29: the picture froze for good after one
-// refused resize). So a failure leaves the resize owed, which lets the game's next resize through even at the
-// size the presenter already has, and arms a few attempts at its own size from Present.
+// DLSS-G can release its proxy buffers before a failed resize. Keep the resize owed so the
+// same-size fast path cannot suppress recovery, and arm bounded retries from Present.
 HRESULT Dx11wDx12SC::_ResizePresenter(UINT bufferCount, UINT width, UINT height, DXGI_FORMAT format, UINT flags)
 {
     auto result = _fgSwapChain->ResizeBuffers(bufferCount, width, height, format, flags);
