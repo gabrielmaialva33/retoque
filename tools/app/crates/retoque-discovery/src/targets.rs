@@ -250,7 +250,12 @@ pub fn find_targets_with_hint(install_dir: &Path, hinted_exe: Option<&Path>) -> 
 
     walk_dir(install_dir, install_dir, 0, &mut entries_budget, &mut dirs);
 
-    let resolved_hint = hinted_exe.map(|exe| resolve_hint_path(install_dir, None, exe));
+    let resolved_hint = hinted_exe
+        .filter(|exe| {
+            !exe.components().any(|part| part == std::path::Component::ParentDir)
+                && !exe.to_string_lossy().split(['/', '\\']).any(|part| part == "..")
+        })
+        .map(|exe| resolve_hint_path(install_dir, None, exe));
 
     // If a store manifest named a specific executable outside the default walk or deeper inside
     // a prefix, inspect its parent directory as well if it exists inside or alongside install_dir.

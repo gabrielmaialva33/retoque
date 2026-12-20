@@ -720,6 +720,36 @@ fn finding5_windows_separator_hints_on_linux_and_heroic() {
 }
 
 #[test]
+fn relative_executable_hints_cannot_escape_the_game_folder() {
+    let tmp = TempDir::new("hint-escape");
+    let game = tmp.path().join("game");
+    let outside = tmp.path().join("outside");
+    fs::create_dir_all(game.join("bin")).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(game.join("bin/game.exe"), vec![0u8; 2 * 1024 * 1024]).unwrap();
+    fs::write(outside.join("other.exe"), vec![0u8; 20 * 1024 * 1024]).unwrap();
+
+    for hint in ["../outside/other.exe", r"..\outside\other.exe"] {
+        let found = retoque_discovery::targets::find_targets_with_hint(&game, Some(Path::new(hint)));
+        assert!(
+            found.iter().all(|target| {
+                target
+                    .path
+                    .canonicalize()
+                    .unwrap()
+                    .starts_with(game.canonicalize().unwrap())
+            }),
+            "hint {hint} escaped the game: {found:?}"
+        );
+        assert_eq!(found[0].path, game.join("bin"));
+    }
+
+    let absolute = outside.join("other.exe");
+    let found = retoque_discovery::targets::find_targets_with_hint(&game, Some(&absolute));
+    assert_eq!(found[0].path, outside, "explicit absolute hints remain supported");
+}
+
+#[test]
 fn finding6_fifo_and_deep_vdf_do_not_hang_or_crash() {
     let deep_vdf = "node { ".repeat(20_000) + &"}".repeat(20_000);
     // Run in a thread with a 2 MiB stack to prove parse_vdf does not recurse deeply on the stack.
