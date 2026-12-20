@@ -45,7 +45,9 @@ jobs:
         working-directory: tools/app
         env:
           CARGO_BUILD_JOBS: '4'
-        run: cargo build --locked -p retoque-cli
+        run: |
+          cargo build --locked -p retoque-cli
+          cargo build --locked -p retoque-core --example dlss_fixture
       - name: Documentation and registry
         run: |
           python3 tools/check_docs.py
@@ -71,6 +73,14 @@ jobs:
           name: ${{ steps.evidence.outputs.artifact_name }}
           path: ${{ runner.temp }}/release-host/summary.json
           if-no-files-found: error
+          retention-days: 7
+      - name: Retain host logs when the tier fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-host-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-host
+          if-no-files-found: warn
           retention-days: 7
 
   draft:
