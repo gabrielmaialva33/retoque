@@ -64,6 +64,28 @@ class Result:
         return self.status in ("FAIL", "TIMEOUT", "ABORTED", "INCONCLUSIVE")
 
 
+# How much of a failed suite's log the summary reprints, so a CI run that drops the
+# log artifacts still shows the failure. Bounded bytes, then lines, then characters.
+LOG_TAIL_BYTES = 64 * 1024
+LOG_TAIL_LINES = 40
+LOG_TAIL_WIDTH = 400
+
+
+def log_tail(path: pathlib.Path) -> list[str]:
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - LOG_TAIL_BYTES))
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    if size > LOG_TAIL_BYTES:
+        text = text.split("\n", 1)[-1]
+    return [line[:LOG_TAIL_WIDTH] + ("..." if len(line) > LOG_TAIL_WIDTH else "") for line in
+            text.splitlines()[-LOG_TAIL_LINES:]]
+
+
 def load_manifest() -> dict[str, dict]:
     with MANIFEST.open("rb") as handle:
         manifest = tomllib.load(handle)
@@ -605,6 +627,16 @@ def main() -> int:
         print(" ".join(f"{state.lower()}={count}" for state, count in counts.items() if count))
 
         failed = [result for result in results if result.failed]
+        for result in failed:
+            if result.log is None:
+                continue
+            tail = log_tail(result.log)
+            if not tail:
+                continue
+            print(f"\n--- last {len(tail)} lines of {result.log.name} ({result.name}) ---")
+            for line in tail:
+                print(f"  | {line}")
+
         skipped = any(result.status == "SKIP" for result in results)
         status = "FAIL" if failed else "INCONCLUSIVE" if skipped else "PASS"
         exit_code = finish(status, 1 if failed or (args.strict and skipped) else 0)
