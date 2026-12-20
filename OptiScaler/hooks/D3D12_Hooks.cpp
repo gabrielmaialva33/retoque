@@ -2438,13 +2438,8 @@ static void HookToDevice(ID3D12Device* InDevice)
         if (o_SetResidencyPriority != nullptr)
             DetourAttach(&(PVOID&) o_SetResidencyPriority, hkSetResidencyPriority);
 
-        // The resource creation hooks were installed only for the Unreal atomics spoof, which meant
-        // that in every other game they were absent -- and the exposure scan, which needs to see the
-        // game's resources, silently saw nothing at all. Neural Rendering now asks for them too.
-        //
-        // The two conditions are kept apart on purpose: the spoof also needs CheckFeatureSupport and
-        // GetResourceAllocationInfo, which the scan has no use for, and attaching a detour nobody
-        // asked for is how a hook becomes a bug report in a game nobody was thinking about.
+        // NR exposure scanning needs resource creation hooks independently of Unreal's atomics
+        // spoof. Only the spoof needs CheckFeatureSupport and GetResourceAllocationInfo.
         const bool wantSpoof = Config::Instance()->UESpoofIntelAtomics64.value_or_default();
         const bool wantScan = Config::Instance()->DlssNrEnabled.value_or_default();
 

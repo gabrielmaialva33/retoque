@@ -1020,17 +1020,8 @@ HMODULE LibraryLoadHooks::LoadNvApi(LPCWSTR requestedName)
             LOG_WARN("nvapi64.dll is loaded when Nvidia is not the primary GPU");
     }
 
-    // An explicit path, when the user gave one. Same shape as NvngxDlssPath at :757.
-    //
-    // [Libraries] NvapiPath has been in the shipped ini and read into Config for as long as its
-    // siblings have, and nothing ever read it back -- the key was documented and dead. It matters
-    // more than it looks: the search below is deliberately system32-only, and under Proton that
-    // directory belongs to Proton. A prefix where Proton did not install nvapi64.dll cannot be fixed
-    // by putting one there, because the next launch removes it. Measured in Divinity: Original Sin 2,
-    // where the absence sends this function to fakenvapi, and NGX then fails to build its model's
-    // kernels -- "NGXCubinD3D12::CreateKernel failed - nvapi status -3" -- and refuses feature 18
-    // with FAIL_PlatformError. A path the user controls is the way out that does not fight the
-    // runtime.
+    // Honor NvapiPath before the normal search. Proton manages system32 and may remove manual
+    // copies on launch; falling back to fakenvapi can prevent NGX from creating the model's kernels.
     if (nvapi == nullptr && Config::Instance()->NvapiDllPath.has_value())
     {
         nvapi = NtdllProxy::LoadLibraryExW_Ldr(Config::Instance()->NvapiDllPath.value().c_str(), NULL, 0);

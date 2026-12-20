@@ -1817,12 +1817,8 @@ sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewpo
 
     lastDlssgViewport = viewport;
 
-    // After the size-limited copy above, not before it. `lastDlssgOptions` is a full DLSSGOptions,
-    // so `lastDlssgOptions = options` read sizeof(v5) bytes out of whatever the game handed us --
-    // and Cyberpunk 2077 hands us v3, 112 bytes, which the probe above logged. That is a read off
-    // the end of the caller's struct, on the exact path the comment two lines up exists to protect.
-    // newOptions is the same content, correctly sized, and still pre-policy: this records what the
-    // game asked for, which is what the menu's replay needs.
+    // Cache the bounded copy before policy changes it. Copying options as v5 directly can
+    // overread an older caller's smaller structure (v3 is 112 bytes).
     lastDlssgOptions = newOptions;
 
     // The game's chain can point to its stack
@@ -1963,11 +1959,7 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
                              cfgOverride.has_value(), cfgOverride.value_or(-1),      newOptions.numFramesToGenerate,
                              newOptions.mode };
 
-        // Decide under the lock, log outside it. LogAsync defaults false and the logger is
-        // configured flush_on(trace), so a LOG_INFO here is a write plus a flush; holding
-        // decisionMutex across that would block every other thread entering this hook behind file
-        // I/O. Even the async logger's queue policy is block. The lock now covers one comparison and
-        // one assignment.
+        // Log outside decisionMutex: both synchronous flushes and the async queue can block.
         bool changed = false;
         {
             std::lock_guard<std::mutex> lock(decisionMutex);
@@ -2741,10 +2733,8 @@ void StreamlineHooks::applyMenuDlssgInterlock(sl::DLSSGOptions& options, bool dl
     // DLSS-G off while our menu is open, whichever overlay draws it.
     //  - Vulkan (d8275824): the overlay's submit competes with DLSS-G's pacer under vkd3d-proton (fence
     //    timeouts, device loss).
-    //  - D3D11/D3D12: the overlay draws the menu into the real frame at its present, after the game
-    //    handed that frame over, and DLSS-G reads the same buffer again to make the next generated frames,
-    //    so the menu came back blended into them: at 4x three frames in four showed it translucent
-    //    (Crimson Desert, 2026-10-14). The menu's own code re-sends the options when it opens and closes.
+    //  - D3D11/D3D12: DLSS-G rereads the real buffer after the overlay draws and blends the
+    //    menu into generated frames. The menu re-sends options on open and close.
     if (!MenuOverlayBase::IsVisible())
         return;
 
@@ -2776,7 +2766,7 @@ bool StreamlineHooks::unhookInterposer()
     DetourUpdateThread(GetCurrentThread());
 
     // Exactly the detours hookInterposer attached, newest first (retoque/hooks/DetourRecord.h). Detaching one that
-    // was never attached fails the whole transaction, which used to leave every hook in place.
+    // was never attached fails the whole transaction.
     s_interposerHooks.DetachAll([](void** target, void* detour) { return DetourDetach(target, detour); });
 
     // if (o_logCallback)
