@@ -83,19 +83,17 @@ require('GET_INTERFACE(NvAPI_SYS_GetDriverAndBranchVersion' in query,
         'queryNvapi does not read NvAPI_SYS_GetDriverAndBranchVersion')
 require('gpuInfo.nvidiaDriverVersion = ' in query, 'queryNvapi does not store the driver version')
 
-# --- 2. Applied once, from the GPU worker, with the Wine flag; decided in the fork-owned layer. ----------------------
+# --- 2. The NVIDIA system driver is not necessarily on adapter zero. ---------------------------------------------
 worker = function_body(dllmain, 'DWORD WINAPI getGpuInfo(')
-require('DlssNr::ApplyDriverGate(' in worker, 'getGpuInfo does not apply the NR driver gate')
-call = worker[worker.find('DlssNr::ApplyDriverGate('):]
-call = call[:call.find(';')]
-require('State::Instance().isRunningOnLinux' in call and 'nvidiaDriverVersion' in call and 'VendorId::Nvidia' in call,
-        'ApplyDriverGate must be given the vendor, the Wine flag and the NVAPI version')
+require('DlssNr::ApplyDriverGate(State::Instance().isRunningOnLinux);' in worker,
+        'getGpuInfo must pass the Wine flag, not the desktop adapter, to the NR driver gate')
 require(before(worker, 'IdentifyGpu::getPrimaryGpu()', 'DlssNr::ApplyDriverGate('),
-        'the gate must run after the primary GPU is known')
-require('void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion);' in session_h,
-        'DlssNr_Session.h does not declare ApplyDriverGate')
-apply = function_body(session, 'void ApplyDriverGate(bool nvidia, bool onWine, uint32_t driverVersion)')
-require(before(apply, 'DriverGate::Resolve(nvidia, onWine, driverVersion)', 'DriverGate::Publish('),
+        'the gate must run after GPU detection')
+require('void ApplyDriverGate(bool onWine);' in session_h, 'DlssNr_Session.h does not declare ApplyDriverGate')
+apply = function_body(session, 'void ApplyDriverGate(bool onWine)')
+require('DriverGate::NvidiaDriver(IdentifyGpu::getAllGpus(), VendorId::Nvidia)' in apply,
+        'a secondary NVIDIA renderer must not bypass the Windows minimum')
+require(before(apply, 'DriverGate::Resolve(true, onWine, driverVersion)', 'DriverGate::Publish('),
         'ApplyDriverGate must resolve, then publish')
 require(before(apply, 'DriverGate::Publish(', 'DlssNrEnabled.set_volatile_value(false)'),
         'ApplyDriverGate must publish before turning NR off')

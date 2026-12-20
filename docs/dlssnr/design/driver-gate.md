@@ -20,8 +20,9 @@ falls back automatically"), and its two loaders, the forwarder and `ModelLoader=
 user switching route (UseProxy off, ModelLoader, Retry) after any NGX call said `FAIL_OutOfDate`. Hence two refusals,
 both in `retoque/dlssnr/DlssNr_DriverGate.h`:
 
-1. **Version.** `ApplyDriverGate` (`DlssNr_Session.cpp`), called once from the GPU worker (`getGpuInfo`, dllmain) after
-   `IdentifyGpu` has read `NvAPI_SYS_GetDriverAndBranchVersion` for the primary GPU. NVIDIA, native Windows, known
+1. **Version.** `ApplyDriverGate` (`DlssNr_Session.cpp`), called from the GPU worker (`getGpuInfo`, dllmain) after
+   detection. `NvAPI_SYS_GetDriverAndBranchVersion` reports the system driver. Take a successful NVIDIA read
+   from the adapter list even when another vendor drives the display. NVIDIA, native Windows, known
    version below 61088: the block is published and `DlssNrEnabled.set_volatile_value(false)`. The ini is never
    written (`value_for_config` returns the user's value while volatile) and `Config::Reload` keeps it (it only fills
    unset values). Logged once as a warning; a supported, unknown or Wine version is logged as information.

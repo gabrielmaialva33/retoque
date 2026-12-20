@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 // The NVIDIA driver Neural Rendering needs (docs/dlssnr/design/driver-gate.md).
@@ -37,6 +38,22 @@ enum class Verdict
     Unknown,      // NVAPI gave no version: not blocked; the FAIL_OutOfDate latch still applies
     NotApplicable // not NVIDIA, or Wine/Proton (dxvk-nvapi's numbers are Linux driver numbers)
 };
+
+// NvAPI_SYS_GetDriverAndBranchVersion is system-wide, not a property of adapter zero.
+// Distinguish no NVIDIA adapter from NVIDIA with an unreadable version (0).
+template <typename Gpus, typename Vendor> std::optional<uint32_t> NvidiaDriver(const Gpus& gpus, Vendor nvidia)
+{
+    std::optional<uint32_t> version;
+    for (const auto& gpu : gpus)
+    {
+        if (gpu.vendorId != nvidia)
+            continue;
+        version = gpu.nvidiaDriverVersion;
+        if (*version != 0)
+            break;
+    }
+    return version;
+}
 
 constexpr Verdict Resolve(bool nvidia, bool onWine, uint32_t driverVersion)
 {

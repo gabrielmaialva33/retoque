@@ -1833,9 +1833,8 @@ DWORD WINAPI getGpuInfo(LPVOID hModuleVoid)
 
     auto primaryGpu = IdentifyGpu::getPrimaryGpu();
 
-    // NR's minimum driver (retoque/dlssnr/DlssNr_DriverGate.h): below it NR is off for this session, the ini untouched
-    DlssNr::ApplyDriverGate(primaryGpu.vendorId == VendorId::Nvidia, State::Instance().isRunningOnLinux,
-                            primaryGpu.nvidiaDriverVersion);
+    // NR can run on a different GPU from the desktop.
+    DlssNr::ApplyDriverGate(State::Instance().isRunningOnLinux);
 
     // We don't yet know if the GPU supports FSR 4 so hook any AMD
     if (primaryGpu.vendorId == VendorId::AMD)

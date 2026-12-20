@@ -58,6 +58,18 @@ static_assert(!IsOutOfDate(static_cast<unsigned int>(-1)));
 
 int main()
 {
+    // The system call can fail for one adapter and succeed for another.
+    struct Gpu
+    {
+        unsigned vendorId, nvidiaDriverVersion;
+    };
+    constexpr unsigned nv = 0x10de;
+    Check(!NvidiaDriver(std::vector<Gpu> { { 0x1002, 57688 }, { 0x8086, 0 } }, nv), "no NVIDIA adapter");
+    Check(NvidiaDriver(std::vector<Gpu> { { nv, 0 } }, nv) == 0, "NVIDIA, version unknown");
+    Check(NvidiaDriver(std::vector<Gpu> { { 0x8086, 0 }, { nv, 0 }, { nv, 57688 } }, nv) == 57688,
+          "old system driver on a non-primary NVIDIA GPU");
+    Check(NvidiaDriver(std::vector<Gpu> { { nv, 61664 }, { 0x1002, 0 } }, nv) == 61664, "NVIDIA desktop");
+
     // 4. Version text.
     Check(FormatVersion(61664) == "616.64", "616.64");
     Check(FormatVersion(57688) == "576.88", "576.88");
