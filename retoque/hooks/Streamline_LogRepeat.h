@@ -7,9 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 
-// Streamline repeats some of its own complaints every frame, from more than one thread. The one that
-// prompted this, "rsync.cpp:660[setDynamicMFGParams] RSYNC: setDynamicMFGParams failed with status 1",
-// was 4,893 of the 5,955 lines of a Witcher 3 log (2026-09-29), each a formatted write and a flush.
+// Streamline can repeat diagnostics every frame from several threads. Each write can flush the log.
 //
 // Nothing is dropped silently. The first line from a site is written as it is; a repeat of the same
 // text is written at most once per interval, carrying the count of the repeats folded into it. A new
@@ -82,11 +80,7 @@ class Filter
 
         if (found == _sites.end())
         {
-            // A full table lets go of the sites that are not repeating: quiet for an interval with nothing
-            // folded. Forgetting one changes nothing, since it would be written as it is next time either way,
-            // and start-up's burst of one-off lines no longer leaves a later repeater without a place. In
-            // Crimson Desert (2026-10-04) the repeater arrived 20 s in, found 256 one-offs, and was written
-            // 44 times a second.
+            // Evict quiet sites so startup messages cannot crowd out later repeats. Never lose a pending count.
             if (_sites.size() >= MaxSites)
                 std::erase_if(_sites, [&](const auto& entry)
                               { return entry.second.pending == 0 && now - entry.second.lastWrite >= _interval; });

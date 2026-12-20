@@ -6,14 +6,11 @@
 // Which detours a hook set really attached, so its unhook detaches exactly those (docs/linux-proton/sl-interposer-
 // unhook.md, tested by tests/sl-interposer-unhook).
 //
-// Detours fails a whole transaction when one DetourDetach names a pointer that was never attached: its trampoline
-// check rejects the block, the commit aborts, and nothing is detached. StreamlineHooks::unhookInterposer used to
-// detach every export it had looked up, attached or not, so on a second sl.interposer it could leave the first one's
-// hooks in place and then overwrite their originals. This records each successful DetourAttach of a committed
-// transaction, and detaches newest first only what is recorded.
+// Detaching even one unattached export aborts the whole transaction, leaving the previous
+// interposer's hooks live. Record only committed attachments and detach them newest first.
 //
 // Standard library only: the Detours calls are passed in, so the host test drives the bookkeeping. Not thread-safe
-// on its own; the callers hold g_detoursTransactionMutex around every transaction, as before.
+// on its own; the callers hold g_detoursTransactionMutex around every transaction.
 namespace Retoque::Hooks
 {
 class DetourRecord

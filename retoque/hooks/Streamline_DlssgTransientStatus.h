@@ -4,8 +4,8 @@
 
 // docs/dlssnr/design/dlssg-transient-reflex-status.md. Streamline's DLSS-G checks, every frame, that the Reflex marker
 // frame ID matches the present's; for a few frames after the game toggles DLSS-G off and on (leaving a menu) they can
-// disagree, and slDLSSGGetState reports eFailReflexNotDetectedAtRuntime. Witcher 3 reads that status and turns frame
-// generation off for the rest of the session (2026-12-05: "50470 != 50473", then only eOff requests). With
+// disagree, and slDLSSGGetState reports eFailReflexNotDetectedAtRuntime. A transient mismatch can make
+// a game turn off frame generation for the rest of the session. With
 // [DLSSG] HideTransientReflexStatus on, that one bit is hidden from the game while the game asks for DLSS-G, for at
 // most GraceMs from the first report of an episode. A report that outlasts the window is passed on unchanged until it
 // clears: then Reflex really is missing, and the game should know. Every other status bit is passed on as is.
