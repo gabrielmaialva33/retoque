@@ -21,7 +21,7 @@ jobs:
   host-checks:
     name: Same-commit source checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       report_run_id: ${{ steps.evidence.outputs.run_id }}
       report_artifact: ${{ steps.evidence.outputs.artifact_name }}
@@ -38,11 +38,21 @@ jobs:
         run: |
           git submodule update --init --depth 1 external/simpleini external/spdlog external/vulkan external/nvapi
           sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: tools/app
+      - name: Build the installer CLI for app-install-parity
+        working-directory: tools/app
+        env:
+          CARGO_BUILD_JOBS: '4'
+        run: cargo build --locked -p retoque-cli
       - name: Documentation and registry
         run: |
           python3 tools/check_docs.py
           python3 tests/run_all.py --list
       - name: Complete strict host tier
+        env:
+          RETOQUE_TEST_APP_BIN_DIR: ${{ github.workspace }}/tools/app/target/debug
         run: python3 tests/run_all.py --tier host --jobs 4 --strict --log-dir "$RUNNER_TEMP/release-host"
       - name: Bind report invocation
         id: evidence
