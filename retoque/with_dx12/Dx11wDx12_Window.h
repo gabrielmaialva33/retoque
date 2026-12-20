@@ -2,13 +2,9 @@
 
 // A second swapchain on a window the D3D11-to-D3D12 bridge already presents to.
 //
-// The bridge puts the game's D3D11 swapchain on a hidden window and shows its frames through a D3D12
-// flip-model swapchain of its own, the presenter, in the game's window. DXGI allows one flip-model
-// swapchain per window. A game that created a second swapchain on its window before releasing the first,
-// which the blt model it was written for allows, had the second presenter refused with E_ACCESSDENIED while
-// the first one lived, and fell back to a plain D3D11 swapchain with no bridge, and so no neural pass, for the
-// rest of the session (Metal: Hellsinger on Rafael's RTX 3060 under Windows, 2026-10-13). Proton does not
-// refuse it, so none of the D3D11 titles run here ever showed it.
+// The game's D3D11 swapchain uses a hidden window; the bridge's D3D12 presenter owns the visible one.
+// A blt-model game can create a second swapchain before releasing the first. Native DXGI permits only
+// one flip-model presenter per window and can return E_ACCESSDENIED even when Proton allows both.
 //
 // So the new swapchain takes the window over: the bridge still presenting to it gives its presenter up, behind
 // the same drain a release makes first, and the creation is made once more. The old wrapper stays a valid COM
