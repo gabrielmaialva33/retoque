@@ -3931,7 +3931,7 @@ ScopedPreUpscaleVk::ScopedPreUpscaleVk(VkCommandBuffer command, NVSDK_NGX_Parame
                                         : "the device lacks formatless storage writes or VK_KHR_format_feature_flags2";
             return;
         }
-        const auto identity = facts->FindFeature((uint64_t) device, feature->Id);
+        const auto identity = facts->FindFeature((uint64_t) device, (uintptr_t) feature);
         const auto ticket = VkPre::Runtime::CurrentTicket(device, command);
         const auto recording = facts->Command((uint64_t) device, (uint64_t) command);
         VkPre::Admission admission;

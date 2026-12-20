@@ -49,7 +49,7 @@ def mutants(folder):
     }
     observations = {
         'feature incarnation ignored': ('return current && *current == identity;',
-                                        'return current && current->handle == identity.handle;'),
+                                        'return current && current->source == identity.source;'),
         'failed begin retires': ('if (!success) return; std::lock_guard lock(_mutex); auto it = Unique(_commands, buffer);',
                                  'if (!success) {} std::lock_guard lock(_mutex); auto it = Unique(_commands, buffer);'),
         'image handle reuse': ('i->second.incarnation != v->second.imageIncarnation', 'false'),
@@ -66,8 +66,10 @@ def mutants(folder):
                                  'fact.imageIncarnation = i->second.incarnation; fact.incarnation = fact.imageIncarnation;'),
         'view epoch ignored': ('current->incarnation == identity.incarnation', 'identity.incarnation != 0'),
         'pool reset crosses devices': ('if (h.device == device && c.pool == pool)', 'if (c.pool == pool && device != 0)'),
-        'feature release ignores source': ('p.second.source == source && p.first.handle == handle',
-                                           'source != 0 && p.first.handle == handle'),
+        'feature release ignores source': ('p.second.source == source && p.second.handle == handle',
+                                           'p.second.source != 0 && p.second.handle == handle'),
+        'numeric id displaces the pointer key': ('_features[{ device, source }] =',
+                                                 '_features[{ device, handle }] ='),
         'unchanged ticket accepted': ('(!before || !SameTicket(*before, *after))', '(before.has_value() || true)'),
         'ticket device unchecked': ('after->device == c.device', 'c.device != 0'),
         'ticket buffer unchecked': ('after->buffer == buffer', 'buffer != 0'),
