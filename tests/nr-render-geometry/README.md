@@ -30,3 +30,12 @@ guards were replaced by these executed lifetime controls. No new suite/registry 
 
 The separate accepted-handle/deferred-backend-success branch in D3D11 executes its own
 Remember statement too. A mutation omitting only that second call must fail the control.
+
+## Native D3D12 lifetimes
+
+The D3D12 control runs the production handle registry, registration, evaluate binding and
+release completion around a fake provider. Two RR handles both have ID 1 but different
+render/display sizes. All four creation/first-release orders interleave their evaluations
+without size metadata and check `GatherGuideFrame`, main/aside judgements and picture epochs.
+A failed release keeps the original binding. A successful release permits address reuse with
+new dimensions. This simulates an ID collision; it does not show that a driver issued one.

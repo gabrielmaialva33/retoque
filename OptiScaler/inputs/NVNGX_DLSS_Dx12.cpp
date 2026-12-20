@@ -39,26 +39,31 @@ static ankerl::unordered_dense::map<unsigned int, ContextData<IFeature_Dx12>> Dx
 
 // Native DLSSD and DLSS-G can both issue Id 1 at the same time. NGX passes the actual handle back on
 // evaluate/release. Keep the tag by that identity and never hold the lock across a provider call.
-static std::unordered_map<const NVSDK_NGX_Handle*, NVSDK_NGX_Feature> HandleToFeature;
+struct Dx12FeatureTag
+{
+    NVSDK_NGX_Feature feature = NVSDK_NGX_Feature_Reserved_Unknown;
+    uint64_t geometryKey = 0;
+};
+static std::unordered_map<const NVSDK_NGX_Handle*, Dx12FeatureTag> HandleToFeature;
 static std::mutex featureTagsMutex;
 
-static void RememberFeature(const NVSDK_NGX_Handle* handle, NVSDK_NGX_Feature feature)
+static void RememberFeature(const NVSDK_NGX_Handle* handle, NVSDK_NGX_Feature feature, uint64_t geometryKey = 0)
 {
     std::lock_guard lock(featureTagsMutex);
-    HandleToFeature[handle] = feature;
+    HandleToFeature[handle] = { feature, geometryKey };
 }
 
-static NVSDK_NGX_Feature LookupFeature(const NVSDK_NGX_Handle* handle, bool remove = false)
+static Dx12FeatureTag LookupFeature(const NVSDK_NGX_Handle* handle, bool remove = false)
 {
     std::lock_guard lock(featureTagsMutex);
     const auto it = HandleToFeature.find(handle);
     if (it == HandleToFeature.end())
-        return NVSDK_NGX_Feature_Reserved_Unknown;
+        return {};
 
-    const auto feature = it->second;
+    const auto tag = it->second;
     if (remove)
         HandleToFeature.erase(it);
-    return feature;
+    return tag;
 }
 
 static ID3D12Device* D3D12Device = nullptr;
@@ -893,9 +898,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
 
     if (tryResult == NVSDK_NGX_Result_Success)
     {
-        RememberFeature(*OutHandle, InFeatureID);
-        DlssNr::RenderGeometry::Remember(
-            DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, (*OutHandle)->Id), creation);
+        const auto id = (*OutHandle)->Id;
+        const auto geometryKey = DlssNr::RenderGeometry::Remember(
+            DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, id), creation, id < DLSS_MOD_ID_OFFSET);
+        RememberFeature(*OutHandle, InFeatureID, geometryKey);
     }
 
     return tryResult;
@@ -916,17 +922,17 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
 
     auto handleId = InHandle->Id;
     // Detach before the provider frees the handle. Only an upscaler owns geometry, never a same-ID FG feature.
-    const auto feature = LookupFeature(InHandle, true);
+    const auto [feature, geometryKey] = LookupFeature(InHandle, true);
     const auto finishRelease = [&](NVSDK_NGX_Result result)
     {
         if (result != NVSDK_NGX_Result_Success)
         {
             if (feature != NVSDK_NGX_Feature_Reserved_Unknown)
-                RememberFeature(InHandle, feature);
+                RememberFeature(InHandle, feature, geometryKey);
         }
-        else if (feature == NVSDK_NGX_Feature_SuperSampling || feature == NVSDK_NGX_Feature_RayReconstruction)
+        else if (geometryKey != 0)
         {
-            DlssNr::RenderGeometry::Forget(DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, handleId));
+            DlssNr::RenderGeometry::Forget(geometryKey);
         }
         return result;
     };
@@ -1314,11 +1320,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     const State& state = State::Instance();
     const Config& cfg = *Config::Instance();
 
-    auto feature = LookupFeature(InFeatureHandle);
-    DlssNr::RenderGeometry::Scope geometry(
-        cfg.DlssNrEnabled.value_or_default() &&
-            (feature == NVSDK_NGX_Feature_SuperSampling || feature == NVSDK_NGX_Feature_RayReconstruction),
-        DlssNr::RenderGeometry::Key(DlssNr::RenderGeometry::Api::D3D12, handleId), InParameters);
+    const auto [feature, geometryKey] = LookupFeature(InFeatureHandle);
+    DlssNr::RenderGeometry::Scope geometry(cfg.DlssNrEnabled.value_or_default() && geometryKey != 0, geometryKey,
+                                           InParameters);
     // Keep the six-evaluate timeout even when the last FG handle was released in the meantime.
     static std::atomic<int> evalsUntilFgOff { 0 };
 

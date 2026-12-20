@@ -49,6 +49,69 @@ static void Check(DlssNrFrameInfo frame, unsigned width, unsigned height)
     assert(frame.RenderSubrectWidth == width && frame.RenderSubrectHeight == height);
     assert(CanDispatch(frame) == (width != 0 && height != 0));
 }
+static void NativeViews(bool previewFirst, bool releaseWorld)
+{
+    using namespace DlssNr::Pictures;
+    const auto initialRecords = DlssNr::RenderGeometry::records.size();
+    NVSDK_NGX_Handle world { 1 }, preview { 1 };
+    FakeParams empty;
+    auto create = [](NVSDK_NGX_Handle* handle, unsigned width)
+    {
+        FakeParams params;
+        Dimensions(params, width, width / 2, 2 * width, width);
+        CreateD3D12(&params, handle);
+    };
+    auto evaluate = [&](NVSDK_NGX_Handle* handle, unsigned width)
+    {
+        Judgement picture;
+        auto frame = EvaluateD3D12(&empty, handle, &picture);
+        if (frame.RenderSubrectWidth != width)
+            std::fprintf(stderr, "RR %s (Id 1): expected width %u, got %u\n",
+                         handle == &world ? "world" : "preview", width, frame.RenderSubrectWidth);
+        Check(frame, width, width / 2);
+        assert(frame.DisplayWidth == 2 * width && frame.DisplayHeight == width);
+        assert(frame.PictureEpoch == picture.epoch);
+        return picture;
+    };
+    if (previewFirst)
+        create(&preview, 40);
+    create(&world, 160);
+    if (!previewFirst)
+        create(&preview, 40);
+
+    const auto main = evaluate(&world, 160);
+    assert(main.role == Role::Main && main.epoch);
+    const auto aside = evaluate(&preview, 40);
+    assert(aside.role == Role::Aside && aside.firstAside);
+    ReleaseD3D12(&world, NVSDK_NGX_Result_FAIL_PlatformError);
+    assert(evaluate(&world, 160).epoch == main.epoch);
+    assert(!evaluate(&preview, 40).firstAside);
+
+    auto* released = releaseWorld ? &world : &preview;
+    ReleaseD3D12(released);
+    if (releaseWorld)
+    {
+        // The known preview waits for the world's successor; it is not a new main picture.
+        const auto waiting = evaluate(&preview, 40);
+        assert(!Instance().Main() && waiting.role == Role::Aside && !waiting.firstAside);
+    }
+    else
+    {
+        const auto stillMain = evaluate(&world, 160);
+        assert(stillMain.took == Took::No && stillMain.epoch == main.epoch);
+    }
+    create(released, 64); // same address and number, new creation
+    const auto replacement = evaluate(released, 64);
+    if (releaseWorld)
+        assert(replacement.took == Took::Vacant && replacement.epoch == main.epoch);
+    else
+        assert(replacement.role == Role::Aside && replacement.firstAside);
+    assert(evaluate(releaseWorld ? &preview : &world, releaseWorld ? 40 : 160).epoch ==
+           (releaseWorld ? 0 : main.epoch));
+    ReleaseD3D12(&preview);
+    ReleaseD3D12(&world);
+    assert(!Instance().Main() && DlssNr::RenderGeometry::records.size() == initialRecords);
+}
 int main(int argc, char** argv)
 {
     FakeParams creation, empty;
@@ -75,25 +138,27 @@ int main(int argc, char** argv)
     }
     // Identical numeric handles from three inputs describe different valid areas.
     FakeParams dx11, vk;
-    CreateD3D12(&creation, 77);
+    NVSDK_NGX_Handle base { 77 }, other { 88 };
+    CreateD3D12(&creation, &base);
     Dimensions(dx11, 40, 20, 80, 40);
     CreateD3D11(&dx11, 77);
     Dimensions(vk, 48, 24, 96, 48);
     CreateVulkan(&vk, 77);
-    Check(EvaluateD3D12(&empty, 77), 32, 18);
+    Check(EvaluateD3D12(&empty, &base), 32, 18);
     Check(EvaluateD3D11(&empty, 77), 40, 20);
     Check(EvaluateVulkan(&empty, 77), 48, 24);
 
     // A creation in one API is not a fallback for an unknown feature in either other API.
     Dimensions(creation, 32, 18, 64, 36);
-    CreateD3D12(&creation, 88);
+    CreateD3D12(&creation, &other);
     Check(EvaluateD3D11(&empty, 88), 0, 0);
     Check(EvaluateVulkan(&empty, 88), 0, 0);
-    Check(EvaluateD3D12(&empty, 88), 32, 18);
+    Check(EvaluateD3D12(&empty, &other), 32, 18);
+    ReleaseD3D12(&other);
 
     ReleaseD3D11(77);
     Check(EvaluateD3D11(&empty, 77), 0, 0);
-    Check(EvaluateD3D12(&empty, 77), 32, 18);
+    Check(EvaluateD3D12(&empty, &base), 32, 18);
     Check(EvaluateVulkan(&empty, 77), 48, 24);
     Dimensions(dx11, 40, 20, 80, 40);
     CreateD3D11(&dx11, 77);
@@ -112,11 +177,11 @@ int main(int argc, char** argv)
     Check(EvaluateD3D11(&drs, 77), 36, 18);
     Check(EvaluateD3D11(&empty, 77), 0, 0);
     Check(EvaluateVulkan(&empty, 77), 48, 24);
-    Check(EvaluateD3D12(&empty, 77), 32, 18);
+    Check(EvaluateD3D12(&empty, &base), 32, 18);
 
     ReleaseVulkan(77);
     Check(EvaluateVulkan(&empty, 77), 0, 0);
-    Check(EvaluateD3D12(&empty, 77), 32, 18);
+    Check(EvaluateD3D12(&empty, &base), 32, 18);
     Dimensions(vk, 48, 24, 96, 48);
     CreateVulkan(&vk, 77);
 
@@ -129,11 +194,15 @@ int main(int argc, char** argv)
     // Disabled creation never reads a null parameter block; release still removes an old epoch.
     Config::Instance()->DlssNrEnabled.value = false;
     CreateVulkan(nullptr, 77);
-    Check(EvaluateD3D12(&empty, 77), 0, 0);
-    ReleaseD3D12(77);
+    Check(EvaluateD3D12(&empty, &base), 0, 0);
+    ReleaseD3D12(&base);
     Config::Instance()->DlssNrEnabled.value = true;
     Check(EvaluateVulkan(&empty, 77), 0, 0);
-    Check(EvaluateD3D12(&empty, 77), 0, 0);
+    Check(EvaluateD3D12(&empty, &base), 0, 0);
     Check(EvaluateD3D11(&empty, 0xffffffffu), 32, 18);
     std::puts("PASS: input API isolation (same handle, snapshot, release, DRS, recreation, off, full uint32, deferred Init)");
+    for (bool previewFirst : { false, true })
+        for (bool releaseWorld : { false, true })
+            NativeViews(previewFirst, releaseWorld);
+    std::puts("PASS: two native RR views with Id 1, interleaved pictures, both orders, failed release and address reuse");
 }

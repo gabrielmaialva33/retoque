@@ -47,9 +47,9 @@ remain governed by their existing non-game-guide contract.
 The D3D11/Vulkan NGX inputs must register creation and bind evaluate too: their
 IFeature_Dx11wDx12/IFeature_VkwDx12 bridges call the D3D12 NR path with that same parameter
 block. A D3D12-input-only registry would now refuse valid bridge frames without dimensions.
-Pack an explicit input API tag in the high 32 bits of a uint64_t key and the complete
-32-bit NGX handle in the low bits. A single synchronized map then preserves the existing
-record/scope lifecycle without cross-API collisions, erasure or DRS invalidation.
+Pack an explicit input API tag above the complete 32-bit NGX ID in a uint64_t key.
+A single synchronized map then preserves the existing record/scope lifecycle without
+cross-API collisions, erasure or DRS invalidation.
 
 Snapshot before GetFeature/Init can normalize the parameters. Register only when the input
 returns success with a published handle; D3D11's accepted handle with deferred backend
@@ -67,6 +67,18 @@ Do not modify retoque/dlssnr/DlssNrFeature_Vk.cpp in this follow-up: another age
 The input scope reaches native Vulkan's existing GetRenderSize call with the same parameter
 block as well. Any native caller bypassing these NGX input hooks still requires explicit
 metadata or a future binding at its own lifetime boundary; it cannot borrow a global feature.
+
+### Native D3D12 upscalers
+
+The sm86 RR passthrough can publish more than one native handle. The numeric ID alone
+need not distinguish their lifetimes. Give each native creation with valid geometry
+its own key, retained with the feature tag for evaluate and release. Bits 32-33 tag the
+API; the remaining high bits identify native lifetimes. A failed release
+keeps that key. A successful one retires only that record and its picture; the address
+can then be reused. Synthetic handles and the bridge APIs retain their numeric keys.
+NR-off creates and FG need no record. No GPU resources or picture selection rules change.
+Host acceptance: interleave two same-ID views in either creation order, release either
+one first and check the surviving dimensions and main/aside state before address reuse.
 
 
 ## Bounds and pre-upscale motion
