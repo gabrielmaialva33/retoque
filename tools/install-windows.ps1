@@ -10,13 +10,12 @@ support folder (FSR, XeSS and Agility SDK DLLs), and OptiScaler.ini only when th
 
 Every change is planned before the first write, and nothing is written when:
   - the game is running (exit 3): a process has a module loaded from the game folder, or a file this would
-    touch cannot be opened exclusively. A DLL overwritten while its game ran is how Cyberpunk died two
-    minutes later (2026-09-19).
+    touch cannot be opened exclusively. Replacing a loaded DLL can crash the game.
   - a file at one of our names is not ours (exit 4). Ours means the receipt's hash matches, or the file is
     an OptiScaler build or forwarder (it carries their marker string); those are backed up and replaced
     without a flag. ReShade at the proxy name takes -KeepReShade, anything else -ReplaceForeign.
-  - another proxy name in the folder already holds OptiScaler (exit 5). Both load and their hooks fight
-    (Divinity, 2026-09-19). -AllowSecondProxy overrides.
+  - another proxy name in the folder already holds OptiScaler (exit 5). Loading both can cause
+    conflicting hooks. -AllowSecondProxy overrides.
 
 -KeepReShade renames ReShade (dxgi.dll to ReShade64.dll, d3d12.dll to d3d12-ReShade64.dll) and sets
 [Plugins] LoadReshade=true in OptiScaler.ini by replacing the line that is there. A second copy of a key is

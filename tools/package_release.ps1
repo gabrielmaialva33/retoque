@@ -16,9 +16,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Derived rather than hardcoded, so this packages whichever checkout it is sitting in. There is more
-# than one now -- the experiment runs in a git worktree beside the main tree, and a hardcoded root
-# silently packages the other one's build output while reporting success.
+# Package this checkout's build output even when several worktrees exist.
 $root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)   # this script lives in tools/
 $msb = "C:/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe"
 if ($Version -notmatch '^retoque-v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?$') {
