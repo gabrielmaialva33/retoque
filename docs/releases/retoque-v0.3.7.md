@@ -82,6 +82,10 @@ choose **More info**, then **Run anyway**.
 
 ## Known issues
 
+- **Lossless Scaling's update of 2026-12-20 is not supported yet.** Its `lsfg-vk.dll` 3.3.0.0 carries a new set of
+  162 shaders instead of the 99 of LSFG 3.1 that Retoque's frame generation reads. With that version installed,
+  Retoque's Lossless Scaling frame generation does not start (the log says the shader cache is missing for the new
+  `lsfg-vk.dll`); games run without it. Support for the new version is in progress.
 - The RTX 30 option `[DLSSG] BelowAdaUnlock` from v0.3.6 is unchanged: off by default, and in the one test so far
   the driver still refused DLSS-G on an RTX 3060. Use dlssg_for_sm86 for frame generation on RTX 20/30.
 - Six upstream OptiScaler commits (FG overlap, render size above display and smaller fixes) are not integrated yet.
