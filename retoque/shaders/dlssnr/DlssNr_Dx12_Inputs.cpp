@@ -1,8 +1,6 @@
 #include "pch.h"
 
-// What the game's parameter block says about a frame, read the same way by every route that has one: after the
-// upscaler, before it, and the present-time hosts given a guide frame. Moved whole from DlssNr_Dx12.cpp (split step 3,
-// docs/dlssnr/design/dx12-internal.md); the bodies and their function-local reporters are unchanged.
+// The pre-upscale, post-upscale and present routes share the same interpretation of the game's guides.
 
 #include "DlssNr_Dx12_Internal.h"
 
@@ -261,13 +259,7 @@ DlssNrFrameInfo GatherFrame(NVSDK_NGX_Parameter* params)
                      g_nr.gameExposure, g_nr.gamePreExposure, g_nr.gamePreExposure / g_nr.gameExposure);
         }
 
-        // The scan's number, on the same cadence, so one log carries both.
-        //
-        // This is the whole validation. In a game that hands over an exposure texture there is a
-        // known-correct value; if the scan's candidate tracks it, the scan found the right buffer
-        // rather than merely a moving one, and can be trusted where a game hands over nothing.
-        // Comparing two numbers after the fact needs both written down, and until now the scan's
-        // value existed only in a menu nobody can read while playing.
+        // Log both values on the same cadence to compare the candidate against the game's exposure texture.
         {
             int which = 0;
             float low = 0.0f, high = 0.0f;
