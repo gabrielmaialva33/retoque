@@ -320,6 +320,9 @@ void Policy()
     // Adapter.
     Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA GeForce RTX 2060"), "RTX monitor adapter admitted");
     Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA RTX A4000"), "RTX workstation adapter admitted");
+    Expect(!P::AdapterRefusal(true, P::kNvidia, "NVIDIA TITAN RTX"), "RTX at the end is a complete token");
+    Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA NOTRTX"), "embedded RTX suffix is not a model");
+    Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA RTXlike adapter"), "partial RTX prefix is not a model");
     Expect(P::AdapterRefusal(true, P::kNvidia, "NVIDIA GeForce GTX 1660 Ti"), "GTX 16 is not RTX");
     Expect(P::AdapterRefusal(true, P::kNvidia, ""), "vendor alone does not confirm RTX");
     Expect(P::AdapterRefusal(true, 0x8086, "Intel Arc A770"), "an Intel-driven monitor is refused");

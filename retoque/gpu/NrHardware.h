@@ -24,9 +24,14 @@ constexpr const char* Refusal(uint32_t vendor, std::string_view name, uint32_t a
         return "Neural Rendering needs RTX hardware; GTX adapters cannot run the model";
     if (arch != 0 && arch < kTuring)
         return "this NVIDIA architecture predates RTX and cannot run Neural Rendering";
-    if ((arch == 0 || (arch == kTuring && implementation == 0)) && name.substr(0, 4) != "RTX " &&
-        name.find(" RTX ") == std::string_view::npos)
-        return kUnverified;
+    if (arch == 0 || (arch == kTuring && implementation == 0))
+    {
+        // RTX can end the name (TITAN RTX), but must be a complete token.
+        const auto pos = name.find("RTX");
+        if (pos == std::string_view::npos || (pos && name[pos - 1] != ' ') ||
+            (pos + 3 < name.size() && name[pos + 3] != ' '))
+            return kUnverified;
+    }
     return nullptr;
 }
 } // namespace Retoque::NrHardware
