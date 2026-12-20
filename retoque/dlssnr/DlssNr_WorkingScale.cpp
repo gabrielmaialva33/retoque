@@ -87,19 +87,45 @@ RenderAdapter ResolveAdapter(const LUID& luid)
     std::lock_guard lock(mutex);
     if (last && IsEqualLUID(*last, luid))
         return adapter;
-    last = luid;
+    const bool haveLuid = !IsEqualLUID(luid, {});
+    const GpuInformation* match = nullptr;
     for (const auto& gpu : gpus)
     {
-        if (!IsEqualLUID(luid, {}) && IsEqualLUID(gpu.luid, luid))
+        if (haveLuid && IsEqualLUID(gpu.luid, luid))
         {
-            adapter = Resolve(gpu.vendorId, gpu.deviceId, gpu.name, &gpu,
-                              DriverGate::NvidiaDriver(gpus, VendorId::Nvidia).value_or(0));
-            return adapter;
+            match = &gpu;
+            break;
         }
     }
-    adapter = { 1.0f, "the render adapter LUID was not found; cannot verify NVIDIA RTX hardware" };
-    LOG_WARN("DLSS-NR: render adapter {:X}:{:X} declined: {}", static_cast<uint32_t>(luid.HighPart), luid.LowPart,
-             adapter.refusal);
+
+    // DXVK and vkd3d-proton may disagree on the LUID. One NVIDIA among several GPUs is still ambiguous.
+    if (!match && haveLuid && State::Instance().isRunningOnLinux)
+    {
+        for (const auto& gpu : gpus)
+        {
+            if (gpu.softwareAdapter)
+                continue;
+            if (match || gpu.vendorId != VendorId::Nvidia)
+            {
+                match = nullptr;
+                break;
+            }
+            match = &gpu;
+        }
+        if (match)
+            LOG_INFO("DLSS-NR: Wine/Proton LUID {:X}:{:X} not found; checking the only hardware adapter: {}",
+                     static_cast<uint32_t>(luid.HighPart), luid.LowPart, match->name);
+    }
+    if (match)
+        adapter = Resolve(match->vendorId, match->deviceId, match->name, match,
+                          DriverGate::NvidiaDriver(gpus, VendorId::Nvidia).value_or(0));
+    else
+    {
+        adapter = { 1.0f, "the render adapter LUID was not found; cannot verify NVIDIA RTX hardware" };
+        LOG_WARN("DLSS-NR: render adapter {:X}:{:X} declined: {}", static_cast<uint32_t>(luid.HighPart), luid.LowPart,
+                 adapter.refusal);
+    }
+    last = luid;
     return adapter;
 }
 

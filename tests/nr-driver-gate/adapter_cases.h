@@ -15,6 +15,31 @@ int main()
     assert(ResolveAdapter(LUID {}).Activate());
     assert(!DriverGate::Refuses());
 
+    // DXVK and vkd3d-proton can assign different LUIDs to the same hardware.
+    State::Instance().isRunningOnLinux = true;
+    assert(ResolveAdapter(LUID { 8, 2 }).Activate() && "one NVIDIA among two GPUs is ambiguous even on Proton");
+    assert(ResolveAdapter(LUID { 7, 0 }).Activate() && "an exact non-NVIDIA match wins");
+    const auto hybrid = IdentifyGpu::gpus;
+    IdentifyGpu::gpus = {
+        { { 12, 0 }, 0x10de, 0x2684, "NVIDIA GeForce RTX 4090", { 0x190, 0 }, 57688 },
+        { { 13, 0 }, 0x1414, 0x8c, "Software adapter", {}, 0, true },
+    };
+    const auto translated = ResolveAdapter(LUID { 12, 1 });
+    assert(!translated.Activate() && translated.automatic == 1.0f);
+    assert(ResolveAdapter(LUID { 13, 0 }).Activate() && "never replace a matched software adapter");
+    assert(ResolveAdapter(LUID {}).Activate() && "a null LUID is not a translated identity");
+    IdentifyGpu::gpus.push_back(hybrid[1]);
+    assert(ResolveAdapter(LUID { 14, 0 }).Activate() && "two hardware NVIDIA adapters are ambiguous");
+    IdentifyGpu::gpus = { hybrid[1] };
+    assert(!ResolveAdapter(LUID { 15, 0 }).Activate() && AutoWorkingScale() == 0.5f);
+    State::Instance().isRunningOnLinux = false;
+    assert(ResolveAdapter(LUID { 16, 0 }).Activate() && "native Windows requires the exact LUID");
+    State::Instance().isRunningOnLinux = true;
+    IdentifyGpu::gpus = { { { 17, 0 }, 0x10de, 0x2184, "NVIDIA GeForce GTX 1660", { 0x160, 8 } } };
+    assert(ResolveAdapter(LUID { 17, 1 }).Activate() && "inference must not bypass the hardware check");
+    IdentifyGpu::gpus = hybrid;
+    State::Instance().isRunningOnLinux = false;
+
     const int reads = IdentifyGpu::reads;
     for (const auto name : { "AMD Radeon RX 6800", "AMD Radeon RX 7800 XT", "AMD Radeon RX 9070 XT", "Steam Deck" })
         assert(ResolveAdapter(0x1002, 0x2504, name).Activate());
