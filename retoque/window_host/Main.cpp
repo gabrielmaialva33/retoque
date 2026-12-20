@@ -548,8 +548,7 @@ int RunCapture(const Pr::Options& options)
             }
         }
         const HRESULT presented = output.Present(options.vsync);
-        // From the dequeue, not SystemRelativeTime: on the RTX 3060 run (2026-12-19) the compositor's stamp was ahead
-        // of Present's return for all but 3 of 638 frames, so a source-relative age was negative and discarded.
+        // Use dequeue time: the compositor's SystemRelativeTime can be ahead of Present's return.
         const int64_t ageTicks = test ? NowTicks() - frame.dequeued : 0;
         if (test && FAILED(presented))
             test->stats.presentError = presented;
