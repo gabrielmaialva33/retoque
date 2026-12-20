@@ -10,7 +10,10 @@ python3 tools/probes/native-ngx/run.py --run
 ```
 
 Requires host `g++`, Vulkan loader, the already-present `external/vulkan/include` headers,
-`vulkaninfo`, `nvidia-smi`, `strace`, and Python 3.11+. It deliberately selects RTX 4090.
+`vulkaninfo`, `nvidia-smi`, `strace`, and Python 3.11+. The probe selects a single NVIDIA RTX candidate,
+not a particular model. If multiple qualify, use `--device-index N` with a zero-based
+`vulkan_device_index` from `probe.log` (not an `nvidia-smi` index). No match, ambiguity or an
+unsupported selection stops before device creation with exit 2, not a negative NR result.
 No Wine, MSVC or prefix access. No game may be mapped under `steamapps/common`; the runner checks
 `/proc/[0-9]*/maps` before inventory and before the probe, and exits if any match is visible.
 As with the prescribed grep check, processes inaccessible to this user cannot be inspected.
@@ -57,4 +60,5 @@ failure exits without destroying possibly pending resources; process teardown ow
 No layer, helper transport, game injection or updater download is implemented.
 
 Format `probe.cc` with clang-format 22 only. This standalone `.cc` uses Linux/public SDK headers,
-not the Windows DLL's precompiled header. A host regression suite is intentionally not added.
+not the Windows DLL's precompiled header. [nr-driver-gate](../../../tests/nr-driver-gate/README.md)
+exercises only the device selection loop with fake properties; the probe itself remains opt-in.

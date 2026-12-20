@@ -6,6 +6,7 @@
 #include "../gpu/NvidiaArchitecture.h"
 
 #include <cassert>
+#include <cstdio>
 #include <mutex>
 #include <vector>
 
@@ -84,8 +85,14 @@ inline int propertyReads = 0;
 inline void vkGetPhysicalDeviceProperties(VkPhysicalDevice pd, VkPhysicalDeviceProperties* out)
 {
     ++propertyReads;
-    *out = pd == 1 && skipSpoofing ? VkPhysicalDeviceProperties { 0x1002, 0x163f, "Steam Deck" }
-                                   : VkPhysicalDeviceProperties { 0x10de, 0x2504, "NVIDIA GeForce RTX 3060" };
+    if (pd == 1 && skipSpoofing)
+        *out = { 0x1002, 0x163f, "Steam Deck" };
+    else if (pd == 3)
+        *out = { 0x10de, 0x2184, "NVIDIA GeForce GTX 1660" };
+    else if (pd == 4)
+        *out = { 0x10de, 0x2b00, "NVIDIA GeForce RTX 5080" };
+    else
+        *out = { 0x10de, 0x2504, "NVIDIA GeForce RTX 3060" };
 }
 struct
 {

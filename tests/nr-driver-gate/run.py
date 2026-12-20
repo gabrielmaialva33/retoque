@@ -63,6 +63,10 @@ direct = read('retoque/dlssnr/DlssNr_DirectRuntime.cpp')
 proxy = read('retoque/dlssnr/DlssNr_Proxy.cpp')
 dx12 = read('retoque/shaders/dlssnr/DlssNr_Dx12.cpp')
 vk = read('retoque/dlssnr/DlssNrFeature_Vk.cpp')
+probe = read('tools/probes/native-ngx/probe.cc')
+setup = read('setup_windows.bat').split('REM --- DLSS 5 Neural Rendering', 1)[-1].split(':end', 1)[0]
+require('RTX 50 series card' not in setup and 'Neural Rendering can run' not in setup and
+        '610.88' in setup and '616.64' in setup, 'Windows setup must name the driver floor, not certify a model file')
 pack = read('retoque/translations/optional/pt-BR.lang')
 vcxproj = read('OptiScaler/OptiScaler.vcxproj')
 filters = read('OptiScaler/OptiScaler.vcxproj.filters')
@@ -241,7 +245,9 @@ if gate_h.exists():
         unit.write_text('#include "adapter_fakes.h"\n' + bridge[bridge.index('namespace Retoque::'):] +
                         '\n' + resolver[resolver.index('namespace DlssNr'):] + '\nnamespace DlssNr {\n' +
                         function_body(vk, 'struct VkRenderAdapter') + ';\n' +
-                        function_body(vk, 'const char* VkCreateFailure()') + '\n}\n#include "adapter_cases.h"\n')
+                        function_body(vk, 'const char* VkCreateFailure()') + '\n}\n' +
+                        function_body(probe, 'static VkPhysicalDevice SelectDevice(') +
+                        '\n#include "adapter_cases.h"\n')
         adapter_binary = Path(folder) / 'adapters'
         subprocess.run(build_cmd[:-3] + ['-I', str(here), str(unit), '-o', str(adapter_binary)], check=True)
         if subprocess.run([str(adapter_binary)]).returncode:

@@ -88,4 +88,14 @@ int main()
     assert(VkCreateFailure() == DriverGate::kOutOfDateReason);
     assert(ampere.Activate() == DriverGate::kOutOfDateReason && "a cached adapter still sees driver refusal");
     assert(present.For(2, 2).Activate() == DriverGate::kOutOfDateReason);
+
+    // Only the native probe's selection loop, never a real loader, device or model.
+    skipSpoofing = true;
+    assert(!SelectDevice({}, nullptr));
+    assert(!SelectDevice({ 1, 3 }, nullptr));
+    assert(SelectDevice({ 1, 2, 3 }, nullptr) == 2);
+    assert(!SelectDevice({ 2, 4 }, nullptr));
+    assert(SelectDevice({ 1, 2, 3, 4 }, "3") == 4);
+    assert(!SelectDevice({ 1, 2, 3, 4 }, "2"));
+    assert(!SelectDevice({ 2 }, "12"));
 }
