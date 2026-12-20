@@ -240,10 +240,8 @@ static bool CleanupRenderTargetDx12(bool clearQueue)
     if (State::Instance().isShuttingDown || !WaitForMenuGpu(g_menuFenceValue, true))
         return false;
 
-    // The swapchain's buffers go whatever the init state says. A present on another thread can take them
-    // (CreateRenderTargetDx12) after a cleanup released them and before it cleared _isInited; returning on
-    // that state first then kept them for good, and the swapchain refused every ResizeBuffers after
-    // (Generation Zero with DLSS-G on the D3D11 bridge, 2026-09-29).
+    // Release buffers even when !_isInited. Another present thread can reacquire them during
+    // cleanup before the flag clears, and outstanding references prevent ResizeBuffers.
     for (UINT i = 0; i < NUM_BACK_BUFFERS; ++i)
     {
         SAFE_RELEASE(g_mainRenderTargetResource[i]);
