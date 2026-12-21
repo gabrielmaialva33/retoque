@@ -4,6 +4,10 @@ const HIGH: u32 = 0x8000_0000;
 fn invalid() -> Error {
     Error::Failed("Invalid or unsupported LSFG PE resources".into())
 }
+/// The PE is sound but its shader set is not 3.1's: another Lossless Scaling release, not a damaged file.
+fn other_version() -> Error {
+    Error::UnsupportedVersion
+}
 fn bytes(b: &[u8], p: usize, n: usize) -> Result<&[u8]> {
     b.get(p..p.checked_add(n).ok_or_else(invalid)?).ok_or_else(invalid)
 }
@@ -29,7 +33,8 @@ fn directory(p: u32) -> Result<usize> {
     }
     Ok((p & !HIGH) as usize)
 }
-/// Exactly ids 0..98; bounded names, section mappings, language variants and SPIR-V instructions.
+/// Exactly ids 0..98; bounded names, section mappings, language variants and SPIR-V instructions. A sound PE with
+/// another shader set is `UnsupportedVersion`, so callers can offer the pinned 3.1 package instead of a failure.
 pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
     if bytes(b, 0, 2)? != b"MZ" || b.len() > super::MAX_DLL {
         return Err(invalid());
@@ -83,19 +88,23 @@ pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
     if roots.len() != 1 {
         return Err(invalid());
     }
+    let shaders = entries(r, directory(roots[0].1)?)?;
+    if shaders.len() != 99 {
+        return Err(other_version());
+    }
     let mut result = vec![None; 99];
-    for (name, langs) in entries(r, directory(roots[0].1)?)? {
+    for (name, langs) in shaders {
         let id = if name & HIGH != 0 {
             let p = (name & !HIGH) as usize;
             let len = usize::from(u16_at(r, p)?);
             if len == 0 || len > 3 {
-                return Err(invalid());
+                return Err(other_version());
             }
             let mut id = 0u32;
             for chunk in bytes(r, p + 2, len * 2)?.as_chunks::<2>().0 {
                 let c = u16::from_le_bytes(*chunk);
                 if !(48..=57).contains(&c) {
-                    return Err(invalid());
+                    return Err(other_version());
                 }
                 id = id * 10 + u32::from(c - 48);
             }
@@ -103,7 +112,10 @@ pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
         } else {
             name
         };
-        if id >= 99 || result[id as usize].is_some() {
+        if id >= 99 {
+            return Err(other_version());
+        }
+        if result[id as usize].is_some() {
             return Err(invalid());
         }
         let languages = entries(r, directory(langs)?)?;
@@ -203,7 +215,6 @@ mod tests {
             (512 + 56, 0),
             (512 + 20, HIGH),
             (512 + 52, 0),
-            (512 + 48, 99),
             (512 + 4204, u32::MAX),
             (512 + 4200, 0xfffffff0),
         ] {
@@ -211,5 +222,18 @@ mod tests {
             put(&mut b, at, value);
             assert!(extract(&b).is_err(), "{at}");
         }
+    }
+    #[test]
+    fn another_shader_set_is_an_unsupported_version_not_a_damaged_file() {
+        // Lossless Scaling 3.3 ships 162 entries, ids up to 163, and one with an empty name.
+        let mut more = fixture();
+        more[512 + 46] = 100;
+        assert_eq!(extract(&more), Err(Error::UnsupportedVersion));
+        let mut high = fixture();
+        put(&mut high, 512 + 48, 99);
+        assert_eq!(extract(&high), Err(Error::UnsupportedVersion));
+        let mut duplicate = fixture();
+        put(&mut duplicate, 512 + 56, 0);
+        assert!(matches!(extract(&duplicate), Err(Error::Failed(_))));
     }
 }

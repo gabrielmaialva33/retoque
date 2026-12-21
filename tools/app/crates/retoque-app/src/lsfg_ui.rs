@@ -216,6 +216,18 @@ impl RetoqueApp {
     fn lsfg_finished(&mut self, result: prepare::Result<prepare::PreparedCache>) {
         self.lsfg.running = false;
         self.lsfg.bundle_download = false;
+        // A local Lossless Scaling we cannot read yet (3.3+): set it aside, as mirror recovery does, so the pinned 3.1
+        // package is the only source on offer and its download is not reset by the local folder. A one-click
+        // optimization asks for that package and resumes from the bundle's completion.
+        if matches!(result, Err(prepare::Error::UnsupportedVersion)) {
+            self.lsfg.source = None;
+            self.lsfg.mirror_recovery = true;
+            self.lsfg.result = Some(result);
+            if self.lsfg.then_optimize.is_some() {
+                self.lsfg.asking_bundle = true;
+            }
+            return;
+        }
         let failed = result.is_err();
         if matches!(
             &result,
@@ -312,6 +324,13 @@ impl RetoqueApp {
                     if self.lsfg.asking {
                         let ctx = ui.ctx().clone();
                         self.lsfg_consent(&ctx);
+                    }
+                }
+                prepare::Error::UnsupportedVersion => {
+                    ui.colored_label(theme::palette(ui).WARN, self.tr("lsfg.unsupported_version"));
+                    ui.add(egui::Label::new(self.tr("lsfg.unsupported_bundle")).wrap());
+                    if ui.button(self.tr("lsfg.bundle_download_confirm")).clicked() {
+                        self.lsfg.asking_bundle = true;
                     }
                 }
                 prepare::Error::Cancelled => {
@@ -773,6 +792,67 @@ mod tests {
         harness.run();
         harness.get_by_label(t(Lang::En, "lsfg.mirror_recovery"));
         assert!(harness.query_by_label(t(Lang::En, "lsfg.need_compiler")).is_none());
+    }
+
+    #[test]
+    fn unsupported_local_dll_sets_it_aside_and_offers_the_ready_package() {
+        for lang in [Lang::En, Lang::Pt] {
+            let mut app = crate::app_tests::shell_tests::app();
+            app.lang = lang;
+            app.saved.lossless_dir = Some("/synthetic/LS-3.3".into());
+            app.lsfg.source = app.saved.lossless_dir.clone();
+            app.lsfg.running = true;
+            app.lsfg.request = 21;
+            app.lsfg_event(Event::Finished {
+                request: 21,
+                result: Err(prepare::Error::UnsupportedVersion),
+            });
+            // The user's folder stays saved; it is only set aside while the 3.1 package is on offer.
+            assert_eq!(app.saved.lossless_dir, Some("/synthetic/LS-3.3".into()));
+            assert!(app.lsfg.source.is_none());
+            assert!(app.lsfg_source().is_none());
+            assert!(!app.lsfg.asking_bundle);
+            assert!(!app.autotune_ready());
+            let mut harness = Harness::new_ui_state(
+                |ui, app| {
+                    app.autotune_readiness(ui);
+                    app.lsfg_dialog(ui.ctx());
+                },
+                app,
+            );
+            harness.run();
+            harness.get_by_label(t(lang, "lsfg.unsupported_version"));
+            assert!(harness.query_by_label(t(lang, "lsfg.failed")).is_none());
+            // Rendering again does not restart preparation from the unsupported folder.
+            assert!(!harness.state().lsfg.running);
+            assert!(!harness.state().jobs.busy());
+            harness
+                .get_by_role_and_label(egui::Role::Button, t(lang, "lsfg.bundle_download_confirm"))
+                .click();
+            harness.run_steps(3);
+            harness.get_by_label(t(lang, "lsfg.bundle_prompt"));
+            assert!(!harness.state().lsfg.running);
+            assert!(!harness.state().jobs.busy());
+        }
+    }
+
+    #[test]
+    fn unsupported_local_dll_during_optimize_asks_for_the_package_and_keeps_the_request() {
+        let mut app = crate::app_tests::shell_tests::app();
+        app.view.target = Some("/synthetic/game".into());
+        app.saved.lossless_dir = Some("/synthetic/LS-3.3".into());
+        app.lsfg.source = app.saved.lossless_dir.clone();
+        app.lsfg.running = true;
+        app.lsfg.request = 22;
+        app.lsfg.then_optimize = Some(("/synthetic/game".into(), app.tuning.facts_generation));
+        app.lsfg_event(Event::Finished {
+            request: 22,
+            result: Err(prepare::Error::UnsupportedVersion),
+        });
+        assert!(app.lsfg.asking_bundle);
+        assert!(app.lsfg.then_optimize.is_some());
+        assert!(app.tuning.sm86.error.is_none());
+        assert!(app.lsfg_source().is_none());
     }
 
     #[test]

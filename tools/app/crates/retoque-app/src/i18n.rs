@@ -776,6 +776,16 @@ const TEXT: &[(&str, &str, &str)] = &[
         "Baixar o compilador…",
     ),
     (
+        "lsfg.unsupported_version",
+        "This Lossless Scaling version is not supported yet: Retoque reads LSFG 3.1, and this lsfg-vk.dll has a different shader set (Lossless Scaling 3.3 or newer).",
+        "Esta versão do Lossless Scaling ainda não é suportada: o Retoque lê o LSFG 3.1, e este lsfg-vk.dll tem outro conjunto de shaders (Lossless Scaling 3.3 ou mais novo).",
+    ),
+    (
+        "lsfg.unsupported_bundle",
+        "Use the verified LSFG 3.1 ready package instead. Your Lossless Scaling installation is not changed.",
+        "Use o pacote pronto verificado do LSFG 3.1. Sua instalação do Lossless Scaling não é alterada.",
+    ),
+    (
         "lsfg.bundle_help",
         "You can use the verified ready package instead: no local Lossless Scaling installation or shader compiler is needed.",
         "Você pode usar o pacote pronto verificado: não precisa de instalação local do Lossless Scaling nem de compilador de shaders.",
