@@ -90,7 +90,11 @@ choose **More info**, then **Run anyway**.
 - LSFG preparation on real files: the Lossless Scaling 3.3 `lsfg-vk.dll` is reported as an unsupported version;
   the 3.1 DLL (`d22b2d3f`) prepares its 99 shaders. The ready package from the component mirror downloaded and
   verified through the app's own code.
-- CI release workflow on the tagged commit: recorded after the run.
+- CI release workflow on the tagged commit `90738baa`: strict host tier **178/178 PASS**, Release build with
+  MSBuild 18.13.1.56102, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
+  `OptiScaler.dll` `bde9bdc9f91888201b0db83ef55f3d56c9a3b202c2a84868a89e3fa39cc1bbed`,
+  `nvngx.dll_dlssnr.dll` forwarder `3c897ef06e8fce48f4d2e293946cff69bd76aae8e761282daade57344183d2e8`,
+  `RetoqueWindowHost.exe` `8cf698e7b9234180d507cede93b975b4c6d05b6b2e258a6844bba6ba1b0749b6`.
 
 ## Known issues
 
