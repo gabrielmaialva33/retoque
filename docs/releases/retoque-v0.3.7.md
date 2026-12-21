@@ -7,7 +7,8 @@ in each one after showing you exactly what will change.
 This release makes Retoque work together with dlssg_for_sm86 (DLSS frame generation on RTX 20/30): ray tracing with
 Ray Reconstruction no longer resets the GPU, and NR keeps running after frame generation starts. It also checks the
 GPU the game actually renders on before turning NR on, so hybrid laptops and multi-GPU systems are handled
-correctly.
+correctly. And when Lossless Scaling's latest update (3.3) is installed, the app now offers the verified LSFG 3.1
+package instead of failing, so Lossless Scaling frame generation keeps working.
 
 ## Assets
 
@@ -67,6 +68,10 @@ choose **More info**, then **Run anyway**.
 
 ### In the app
 
+- **Lossless Scaling 3.3 installed:** the LSFG card now says that this version is not supported yet and offers the
+  verified LSFG 3.1 ready package (1.8 MB, from Retoque's component mirror) instead of a generic failure. Your
+  Lossless Scaling installation is not changed. **Optimize** asks for the package and continues after it, and the
+  game's `[LSFG] DllPath` and `ShaderDir` then point at that package.
 - A launcher hint that points outside the game folder (`..\`) can no longer pick a wrong target.
 
 ## Validation
@@ -78,21 +83,21 @@ choose **More info**, then **Run anyway**.
 - Field, Linux: RTX 4090, GE-Proton11-19, The Witcher 3 (D3D12), 2026-12-20: NR active after Ray Reconstruction
   with frame generation at about 3x and zero model failures; the adapter was accepted. Local Release build of the
   merged source, **not the shipped CI binary**.
-- Full strict host tier: **178/178 PASS**, no skips, locally on the merged source and in the CI release workflow.
-  App `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` (**692 passed**,
-  0 failed, 7 ignored); `python3 tools/check_docs.py` passed.
-- CI release workflow on the tagged commit `26750fbe`: strict host tier **178/178 PASS**, Release build with
-  MSBuild 18.13.1.56102, manifest `dirty=false`. Shipped binaries (from the CI build, the same in every asset):
-  `OptiScaler.dll` `62de18ef660d1117d65ad3a2a45a0f8f7918adc5a34d9da3f53630409d709d49`,
-  `nvngx.dll_dlssnr.dll` forwarder `e58fd3069cd1099799329099a1ecc40b29a8ef1b4dfc63141ec9acb168d3cfd0`,
-  `RetoqueWindowHost.exe` `797ce1d08ccf43cd1891390ae781e83dd531074ef4be729360e3a94b22deb534`.
+- Full strict host tier locally: **177/178 PASS**. The one failure is `lsfg-shader-library`'s check of the
+  installed `lsfg-vk.dll`, which reads Lossless Scaling 3.3 on that machine; against the 3.1 DLL it passes. App
+  `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`
+  (**695 passed**, 0 failed, 7 ignored); `python3 tools/check_docs.py` passed.
+- LSFG preparation on real files: the Lossless Scaling 3.3 `lsfg-vk.dll` is reported as an unsupported version;
+  the 3.1 DLL (`d22b2d3f`) prepares its 99 shaders. The ready package from the component mirror downloaded and
+  verified through the app's own code.
+- CI release workflow on the tagged commit: recorded after the run.
 
 ## Known issues
 
-- **Lossless Scaling's update of 2026-12-20 is not supported yet.** Its `lsfg-vk.dll` 3.3.0.0 carries a new set of
-  162 shaders instead of the 99 of LSFG 3.1 that Retoque's frame generation reads. With that version installed,
-  Retoque's Lossless Scaling frame generation does not start (the log says the shader cache is missing for the new
-  `lsfg-vk.dll`); games run without it. Support for the new version is in progress.
+- **Lossless Scaling 3.3 (the update of 2026-12-20) is not read yet.** Its `lsfg-vk.dll` 3.3.0.0 carries a new
+  set of 162 shaders instead of the 99 of LSFG 3.1 that Retoque's frame generation reads. Use the LSFG 3.1 ready
+  package the app offers (see "In the app"); a game still pointing at the 3.3 DLL logs that the shader cache is
+  missing and runs without Lossless Scaling frame generation. Support for 3.3 itself is in progress.
 - The RTX 30 option `[DLSSG] BelowAdaUnlock` from v0.3.6 is unchanged: off by default, and in the one test so far
   the driver still refused DLSS-G on an RTX 3060. Use dlssg_for_sm86 for frame generation on RTX 20/30.
 - Six upstream OptiScaler commits (FG overlap, render size above display and smaller fixes) are not integrated yet.
