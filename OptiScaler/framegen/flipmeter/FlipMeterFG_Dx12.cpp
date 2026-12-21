@@ -267,7 +267,8 @@ void FlipMeterFG_Dx12::Activate()
     _framesWithoutInputs = 0;
     _framesToInterpolate = (int) TargetCount();
 
-    _proxy->SetGeneratedPerFrame(_framesToInterpolate);
+    if (!IsPaused())
+        _proxy->SetGeneratedPerFrame(_framesToInterpolate);
 }
 
 void FlipMeterFG_Dx12::Deactivate()
@@ -705,7 +706,7 @@ Dx12Resource FlipMeterFG_Dx12::FloatDepth(ID3D12GraphicsCommandList* cmdList, Dx
 
 bool FlipMeterFG_Dx12::Dispatch(int fIndex)
 {
-    if (_proxy == nullptr || !IsActive() || IsPaused())
+    if (_proxy == nullptr || !IsGenerating())
         return false;
 
     if (!IsResourceReady(FG_ResourceType::Depth, fIndex) || !IsResourceReady(FG_ResourceType::Velocity, fIndex))
@@ -884,7 +885,7 @@ bool FlipMeterFG_Dx12::Present()
         }
     }
 
-    if (State::Instance().fgHudlessCompare && IsActive() && !IsPaused())
+    if (State::Instance().fgHudlessCompare && IsGenerating())
     {
         auto hudless = GetResource(FG_ResourceType::HudlessColor, fIndex);
 
@@ -934,7 +935,7 @@ bool FlipMeterFG_Dx12::Present()
 bool FlipMeterFG_Dx12::SetResource(Dx12Resource* inputResource)
 {
     if (inputResource == nullptr || inputResource->resource == nullptr || _proxy == nullptr ||
-        (inputResource->type != FG_ResourceType::UIColor && (!IsActive() || IsPaused())))
+        (inputResource->type != FG_ResourceType::UIColor && !IsGenerating()))
     {
         return false;
     }
