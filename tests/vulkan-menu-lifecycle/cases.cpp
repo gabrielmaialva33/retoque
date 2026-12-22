@@ -627,7 +627,7 @@ static void DeviceAndSwapchainIdentity()
 static void ForeignDeviceOwnership()
 {
     Begin("one owner across foreign Vulkan devices");
-    constexpr uint64_t smallArea = 1;
+    constexpr uint64_t smallArea = 64ull * 64ull;
     constexpr uint64_t fullArea = 1920ull * 1080ull;
     using namespace MenuOverlayVkPolicy;
     Check(ShouldTakeOver(false, false, smallArea, fullArea, false), "no objects accepts the first owner");
