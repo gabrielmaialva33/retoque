@@ -789,6 +789,30 @@ void NestedCreateInDriver()
     VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;
 }
 
+// The Anti-Lag output calls the captured entry point with the current device. A game that recreates its device without
+// Anti-Lag must not leave the previous device's behind; a device dxvk or vkd3d-proton creates is not the game's.
+void AntiLagDeviceChange()
+{
+    auto amd = AmdGpu(VK_API_VERSION_1_3);
+    auto nvidia = NvidiaGpu(VK_API_VERSION_1_3);
+    Setup setup;
+    Apply(setup, { amd.get(), nvidia.get() });
+
+    VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;
+    CreateShape(setup, *amd, Shape::Bare, "with Anti-Lag");
+    Check(VulkanHooks::o_vkAntiLagUpdateAMD == &FakeAntiLagUpdate, "the device with Anti-Lag captures its entry point");
+    setup.d3d = true;
+    CreateShape(setup, *nvidia, Shape::Bare, "translation layer's device");
+    setup.d3d = false;
+    Check(VulkanHooks::o_vkAntiLagUpdateAMD == &FakeAntiLagUpdate, "a translation layer's device clears nothing");
+    CreateShape(setup, *nvidia, Shape::Bare, "without Anti-Lag");
+    Check(VulkanHooks::o_vkAntiLagUpdateAMD == nullptr,
+          "the next game device without Anti-Lag clears the previous one's");
+    CreateShape(setup, *amd, Shape::Bare, "with Anti-Lag again");
+    Check(VulkanHooks::o_vkAntiLagUpdateAMD == &FakeAntiLagUpdate, "a later device with Anti-Lag captures it again");
+    VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;
+}
+
 void AntiLagCrosstalk()
 {
     // A lacks Anti-Lag, B has it. One is held once its Anti-Lag answer is recorded -- at its first extension
@@ -1272,6 +1296,7 @@ int main(int argc, char** argv)
         { "nested-create-in-driver", NestedCreateInDriver },
         { "nr-creates-serialized", NrCreatesSerialized },
         { "antilag-crosstalk", AntiLagCrosstalk },
+        { "antilag-device-change", AntiLagDeviceChange },
         { "capabilities-native", CapabilitiesNative },
         { "capabilities-nr", CapabilitiesNr },
         { "nr-stale-instance", NrStaleInstance },

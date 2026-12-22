@@ -56,6 +56,11 @@ def without_includes(text):
     return '\n'.join(l for l in text.splitlines() if not l.startswith(('#include ', '#pragma once'))) + '\n'
 
 
+# The create above clears the entry point on another thread: the output has to test and call one copy of it.
+antilag = (ROOT / 'OptiScaler/low_latency/low_latency_tech/ll_antilag_vk.cpp').read_text()
+assert block(antilag, 'void AntiLagVk::update(').count('VulkanHooks::o_vkAntiLagUpdateAMD') == 1, \
+    'AntiLagVk::update reads the entry point more than once'
+
 generated = subprocess.run([sys.executable, str(ROOT / 'tools/gen-vk-device-chain-types.py'), '--check'],
                            capture_output=True, text=True)
 print(('PASS ' if generated.returncode == 0 else 'FAIL ') + (generated.stdout + generated.stderr).strip(), flush=True)
@@ -125,6 +130,7 @@ CASES = [
     'interleaved-d3d',
     'interleaved-mixed',
     'antilag-crosstalk',
+    'antilag-device-change',
     'capabilities-native',
     'capabilities-nr',
     'nr-stale-instance',
@@ -213,6 +219,14 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
             '        ' + install + '\n    LOG_FUNC_RESULT(result);')
         control('control-observer-after-request-dies', unit.replace(native_create, late_create, 1),
                 ['capabilities-nr'], 'with observation after the effective feature chain was destroyed')
+        captured = ' && antiLagCaptures == antiLagCapturesBefore)'
+        clear = ('    if (result == VK_SUCCESS && gameDevice && !antiLagFeatureEnabled' + captured +
+                 '\n        VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;\n')
+        assert unit.count(clear) == 1
+        control('control-antilag-kept', unit.replace(clear, ''), ['antilag-device-change'],
+                "with the previous device's Anti-Lag entry point kept")
+        control('control-antilag-cleared-always', unit.replace(captured, ')'),
+                ['antilag-crosstalk', 'nested-create-in-driver'], 'with an overlapping create clearing it')
         # The device create holds two per-thread lists: filteredExtensions (dxvk/vkd3d-proton) and newExtensionList.
         assert unit.count('static thread_local std::vector<const char*>') == 2, 'the per-thread lists moved'
         own_extensions = 'ownedRequest.OwnExtensions(localCreateInfo);'

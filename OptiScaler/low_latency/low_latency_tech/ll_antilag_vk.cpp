@@ -15,7 +15,10 @@ void* AntiLagVk::get_tech_context() { return device; }
 
 void AntiLagVk::update(VkAntiLagStageAMD stage, std::optional<uint64_t> frame_id)
 {
-    if (device == VK_NULL_HANDLE || VulkanHooks::o_vkAntiLagUpdateAMD == nullptr)
+    // Read once, creating a device without AntiLag clears it on another thread
+    const auto antiLagUpdate = VulkanHooks::o_vkAntiLagUpdateAMD;
+
+    if (device == VK_NULL_HANDLE || antiLagUpdate == nullptr)
         return;
 
     VkAntiLagPresentationInfoAMD presentationInfo = {};
@@ -39,7 +42,7 @@ void AntiLagVk::update(VkAntiLagStageAMD stage, std::optional<uint64_t> frame_id
     LOG_TRACE_LOWLATENCY("AntiLag {}: {}, status: {}", stage == VK_ANTI_LAG_STAGE_INPUT_AMD ? "Input" : "Present",
                          frame_id.value_or(0), is_enabled());
 
-    VulkanHooks::o_vkAntiLagUpdateAMD(device, &antiLagData);
+    antiLagUpdate(device, &antiLagData);
 }
 
 void AntiLagVk::get_sleep_status(SleepParams* sleep_params)

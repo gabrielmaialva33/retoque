@@ -1250,6 +1250,11 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
     bool timelineSemaphoresEnabled = false;
     bool fifoLatestReadyEnabled = false;
     bool antiLagFeatureEnabled = false;
+
+    // Tells the previous device's vkAntiLagUpdateAMD from one captured by a create that ran during this one
+    static std::atomic_uint32_t antiLagCaptures { 0 };
+    const uint32_t antiLagCapturesBefore = antiLagCaptures.load();
+
     std::vector<const char*> lfx2Extensions;
     {
         VulkanDeviceFeatureState deviceFeatures(&localCreateInfo, getPhysicalDeviceFeatures2);
@@ -1485,6 +1490,7 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
         {
             VulkanHooks::o_vkAntiLagUpdateAMD =
                 (PFN_vkAntiLagUpdateAMD) o_vkGetDeviceProcAddr(*pDevice, "vkAntiLagUpdateAMD");
+            antiLagCaptures++;
         }
         else
         {
@@ -1492,6 +1498,10 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
             LOG_WARN("Vulkan AntiLag can't be enabled");
         }
     }
+
+    // The previous device's, the AntiLag output would call it with this one
+    if (result == VK_SUCCESS && gameDevice && !antiLagFeatureEnabled && antiLagCaptures == antiLagCapturesBefore)
+        VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;
 
     // The driver's VK_NV_low_latency2, only there when the device has it enabled
     if (result == VK_SUCCESS && o_vkGetDeviceProcAddr && !ScopedSkipVulkanHooks::Active() &&
