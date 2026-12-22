@@ -122,7 +122,8 @@ with tempfile.TemporaryDirectory(prefix='nr-sl-present-mutants-') as directory:
 print(f'PASS: {len(mutants)} refusal mutants rejected by executable cases')
 with tempfile.TemporaryDirectory(prefix='nr-sl-present-marker-') as directory:
     cpp = Path(directory) / 'marker.cpp'; binary = Path(directory) / 'marker'
-    cpp.write_text((HERE / 'marker_fakes.h').read_text() + function(hooks, 'StreamlineHooks::hkslPCLSetMarker') +
+    cpp.write_text((HERE / 'marker_fakes.h').read_text() + function(hooks, 'StreamlineHooks::SendGameMarker') +
+                   function(hooks, 'StreamlineHooks::hkslPCLSetMarker') +
                    (HERE / 'marker_cases.h').read_text())
     subprocess.run(FLAGS + [str(cpp), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

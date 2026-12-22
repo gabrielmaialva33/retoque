@@ -126,6 +126,7 @@ struct StreamlineProxy
 class DLSSG_Common
 {
     // @cache-members@
+    // @queue-members@
     sl::ViewportHandle _viewport { 0 };
     uint64_t _providerState = UINT64_MAX;
     int _streamlineMaxInterpolationCount = 3;
@@ -136,6 +137,7 @@ class DLSSG_Common
 
   public:
     bool liveCountChange = false;
+    void setQueueParallelism(sl::DLSSGQueueParallelismMode mode) { _queueParallelism = mode; }
     void LimitToProvider();
     void FollowProvider();
     int TargetCount() const;
