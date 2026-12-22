@@ -42,6 +42,7 @@ def generate():
     resource = header[header.index('struct Dx12Resource'):header.index('struct LockedDx12Resource')]
     fakes = fakes.replace('// @resource@', resource)
     adapter = function(inputs, 'static std::optional<FG_ResourceType> GetResourceType(')
+    adapter += '\n' + function(inputs, 'static IFGFeature* CurrentOutput()')
     adapter += '\n' + function(inputs, 'bool Sl_Inputs::reportResource(')
     origins = ('        res.left = tag.extent ? tag.extent.left : 0;',
                '        res.top = tag.extent ? tag.extent.top : 0;')
