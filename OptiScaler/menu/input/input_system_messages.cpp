@@ -51,7 +51,10 @@ void ResetButtonBlockedStateLocked()
         key.BlockedDown = false;
 
     for (ButtonState& mouseButton : _state.MouseButtons)
+    {
         mouseButton.BlockedDown = false;
+        mouseButton.MessageDownUnconsumed = false;
+    }
 
     SyncAggregateModifierStateLocked();
 }
@@ -283,6 +286,7 @@ bool SetMouseUp(int button, DWORD messageTime)
 
     mouseButton.Down = false;
     mouseButton.BlockedDown = false;
+    mouseButton.MessageDownUnconsumed = false;
     mouseButton.LastMessageTime = messageTime;
 
     return wasBlockedDown;
@@ -526,6 +530,8 @@ bool HandleWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, Inpu
 
         const int button = MouseMessageToButton(msg, wParam);
         SetMouseDown(button, GetMessageTime(), blockMouse);
+        if (button >= 0 && button < static_cast<int>(_state.MouseButtons.size()))
+            _state.MouseButtons[button].MessageDownUnconsumed = true;
         OPTIINPUT_LOG_VERBOSE("mouse down button:{} blocked:{} pos=({}, {})", button, blockMouse ? 1 : 0,
                               _state.MouseClientPos.x, _state.MouseClientPos.y);
 
@@ -1133,12 +1139,12 @@ BOOL WINAPI hkGetKeyboardState(PBYTE keyState)
     {
         for (int vk = 0; vk < 256; vk++)
         {
-            if (!IsMouseVirtualKey(vk))
+            if (!IsMouseVirtualKey(vk) && !IsPolledByGameLocked(vk))
                 keyState[vk] = 0;
         }
     }
 
-    if (shouldBlockMouse)
+    if (shouldBlockMouse && !IsPolledByGameLocked(VK_LBUTTON))
     {
         keyState[VK_LBUTTON] = 0;
         keyState[VK_RBUTTON] = 0;

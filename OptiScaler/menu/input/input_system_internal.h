@@ -120,6 +120,9 @@ struct ButtonState
     // Keep blocked down/up pairs symmetrical.
     bool BlockedDown = false;
 
+    // Mouse: a window message pressed it and ImGui hasn't seen that yet, polling must not release it before.
+    bool MessageDownUnconsumed = false;
+
     DWORD LastMessageTime = 0;
 };
 
@@ -553,6 +556,7 @@ bool RectEquals(const RECT& a, const RECT& b);
 bool IsMouseMessage(UINT msg);
 bool IsKeyboardMessage(UINT msg);
 bool IsMouseVirtualKey(int vk);
+bool IsPolledByGameLocked(int vk);
 bool ShouldBlockMouseWindowMessageLocked(HWND hwnd, UINT msg);
 int MouseMessageToButton(UINT msg, WPARAM wParam);
 void SetKeyDown(int vk, DWORD messageTime, bool blocked);

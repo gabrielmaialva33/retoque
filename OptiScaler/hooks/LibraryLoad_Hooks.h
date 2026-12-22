@@ -20,6 +20,7 @@ class LibraryLoadHooks
     static void AfterLoadLibrary(HMODULE library);
 
     static HMODULE LoadNvApi(LPCWSTR requestedName = L"nvapi64.dll");
+    static void HookNvApiForOwnStreamline();
     static HMODULE LoadNvngxDlss(std::wstring originalPath);
 
     static bool IsApiSetName(const std::wstring_view& n);

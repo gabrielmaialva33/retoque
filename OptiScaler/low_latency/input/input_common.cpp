@@ -675,6 +675,8 @@ InputResult InputCommon::sleep(const InputContext& inputContext, IUnknown* pDevi
         const auto start = std::chrono::steady_clock::now();
         current_tech->sleep(frame_id);
         last_sleep_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        notice.on_sleep(current_tech->is_enabled() && current_tech->get_mode() != LowLatencyMode::FpsLimiter,
+                        Util::MillisecondsNow(), present_count);
     }
     else
     {
@@ -682,6 +684,20 @@ InputResult InputCommon::sleep(const InputContext& inputContext, IUnknown* pDevi
     }
 
     return InputResult::Ok;
+}
+
+const char* InputCommon::low_latency_off_reason()
+{
+    auto& state = State::Instance();
+    auto fg = state.CurrentFG();
+
+    LowLatencyNotice::State now;
+    now.fg_generating = state.activeFgOutput != FGOutput::DLSSG && fg != nullptr && fg->IsGenerating();
+    now.native_xell = InputXeLL::IsNative();
+    now.force_disabled = Config::Instance()->FN_ForceReflex.value_or_default() == ForceReflex::ForceDisable;
+    now.limiter_only = activeOutput == LowLatencyMode::FpsLimiter;
+
+    return notice.reason(now, Util::MillisecondsNow(), present_count);
 }
 
 InputResult InputCommon::set_marker(const InputContext& inputContext, IUnknown* pDevice,

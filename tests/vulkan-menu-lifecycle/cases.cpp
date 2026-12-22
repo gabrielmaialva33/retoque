@@ -636,6 +636,7 @@ static void ForeignDeviceOwnership()
     Check(ShouldTakeOver(true, false, fullArea + 1, fullArea, false), "larger foreign extent is accepted");
     Check(!ShouldTakeOver(true, false, smallArea, fullArea, false), "fresh owner rejects a smaller foreign extent");
     Check(ShouldTakeOver(true, false, smallArea, fullArea, true), "stale owner releases a smaller foreign extent");
+    Check(!ShouldTakeOver(true, false, 1, fullArea, true), "a hidden 1x1 swapchain never takes over a stale owner");
     Check(!OwnerStale(1000, 1999) && OwnerStale(1000, 2000), "one-second lease has an inclusive boundary");
     Check(!OwnerStale(1000, 999), "clock rollback never makes an owner stale");
 

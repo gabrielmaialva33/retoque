@@ -999,6 +999,18 @@ void LibraryLoadHooks::AfterLoadLibrary(HMODULE library)
     }
 }
 
+// OptiScaler's own slInit loads nvapi64.dll with the load checks off. In a game that never loads it (Metro 2033 Redux)
+// that session would run without the Reflex hooks and the MFG unlock's spoofing.
+// From ShyVortex/OptiScaler-NR-PreSR-MFG 20545f97 (GPL-3.0).
+void LibraryLoadHooks::HookNvApiForOwnStreamline()
+{
+    if (NvApiHooks::o_NvAPI_QueryInterface != nullptr || IdentifyGpu::getPrimaryGpu().vendorId != VendorId::Nvidia)
+        return;
+
+    LOG_INFO("The game hasn't loaded nvapi, hooking it before slInit");
+    LoadNvApi();
+}
+
 HMODULE LibraryLoadHooks::LoadNvApi(LPCWSTR requestedName)
 {
     LOG_FUNC();

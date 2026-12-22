@@ -8,6 +8,7 @@
 #include <proxies/Ntdll_Proxy.h>
 #include <proxies/KernelBase_Proxy.h>
 #include <proxies/StreamlineSessionPolicy.h>
+#include <hooks/LibraryLoad_Hooks.h>
 #include <hooks/Reflex_Hooks.h>
 #include <hooks/Streamline_Hooks.h>
 #include <framegen/dlssg/MfgUnlock.h>
@@ -485,6 +486,8 @@ class StreamlineProxy
         if (_dlssgRefused)
             return false;
 
+        LibraryLoadHooks::HookNvApiForOwnStreamline();
+
         if (!StreamlineProxy::LoadStreamline())
             return false;
 
@@ -800,6 +803,8 @@ class StreamlineProxy
 
         if (_isD3D11Inited)
             return true;
+
+        LibraryLoadHooks::HookNvApiForOwnStreamline();
 
         if (!StreamlineProxy::LoadStreamline())
             return false;

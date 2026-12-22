@@ -3,6 +3,7 @@
 #include <xell.h>
 
 #include <low_latency/low_latency_tech/low_latency_tech.h>
+#include <misc/LowLatencyNotice.h>
 #include <Config.h>
 
 enum class InputMarkerMode
@@ -86,6 +87,7 @@ class InputCommon
     inline static std::atomic_uint64_t xefg_marker_present = 0;
     // Time the output's last sleep took, for XeFG's Dynamic MFG (the frame time it doesn't need)
     inline static std::atomic<double> last_sleep_ms = 0.0;
+    inline static LowLatencyNotice notice {};
 
     static void mark_frame_generation(LowLatencyInput input)
     {
@@ -134,6 +136,9 @@ class InputCommon
 
     // The time the output slept since the last call, 0 if it didn't
     static double take_sleep_ms() { return last_sleep_ms.exchange(0.0); }
+
+    // Why nothing lowers the latency OptiScaler's frame generation adds, nullptr when something does or it doesn't run
+    static const char* low_latency_off_reason();
 
     static InputResult sleep(const InputContext& inputContext, IUnknown* pDevice,
                              std::optional<uint32_t> frame_id = std::nullopt);

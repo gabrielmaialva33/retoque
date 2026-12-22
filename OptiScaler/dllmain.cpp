@@ -1558,6 +1558,9 @@ static void printQuirks(flag_set<GameQuirk>& quirks)
     if (quirks & GameQuirk::ReleaseDlssMemoryWithFeature)
         stringQuirks.push_back("Release DLSS memory before Streamline shuts down");
 
+    if (quirks & GameQuirk::PolledMenuInput)
+        stringQuirks.push_back("Leave the mouse and the menu key visible to the game's polling");
+
     state->detectedQuirks.append_range(stringQuirks);
     for (auto& stringQuirk : stringQuirks)
         spdlog::info("Quirk: {}", stringQuirk);
