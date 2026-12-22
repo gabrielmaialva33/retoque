@@ -1,7 +1,8 @@
 # LSFG 4 offline prototype
 
 Runs the 33 stages numbered 101..133 in Lossless Scaling 3.3's `lsfg-vk.dll` as one graph, on native Vulkan, with
-the user's own copy of the DLL. It is a study tool: nothing here is used by Retoque, and no shader is written to disk.
+the user's own copy of the DLL. It is a study tool: nothing here is used by Retoque, whose own D3D12 graph is
+`retoque/lsfg/LsfgGraph4.h`, and no shader is written to disk.
 
 ```bash
 ./scenes.py make OUT                                # moving scenes and the true in-between frames

@@ -1,7 +1,7 @@
 # Lossless Scaling Frame Generation on D3D12 (`retoque/lsfg`)
 
-A self-contained module that executes Lossless Scaling's frame generation algorithm (LSFG 3.1)
-natively on D3D12 inside OptiScaler, integrated as the interpolation backend for frame generation
+A self-contained module that executes Lossless Scaling's frame generation algorithm (LSFG 3.1, or the experimental
+LSFG 4 with `[LSFG] Model=4`) natively on D3D12 inside OptiScaler, integrated as the interpolation backend for frame generation
 or presented through Retoque's custom multi-frame generation (MFG) swapchain at x2, x3, and x4.
 
 LSFG shaders and models originate from a licensed Lossless Scaling installation (`lsfg-vk.dll`). They are not
@@ -9,7 +9,9 @@ redistributed in this repository, the app or game payloads. The app can instead 
 hash-pinned source-DLL/99-DXIL package from `gabrielmaialva33/retoque-components`; Lossless Scaling terms still apply.
 
 The pass structure follows lsfg-vk `v1.0.0` (MIT) and `8b0da266` (GPL-3.0-or-later); resource ids, bindings and
-constants are the user's DLL's own interface (`tools/lsfg-study/derive_ids.py`). See
+constants are the user's DLL's own interface (`tools/lsfg-study/derive_ids.py`). LSFG 4's follows MAKO 5.9.0
+(GPL-3.0-or-later, [`Licenses/MAKO_ATTRIBUTION.txt`](../../Licenses/MAKO_ATTRIBUTION.txt)); its
+[design note](../../docs/dlssnr/design/2026-12-22-lsfg-3-3-and-4.md) has the results and what is untested. See
 [`Licenses/lsfg-vk_ATTRIBUTION.txt`](../../Licenses/lsfg-vk_ATTRIBUTION.txt) and the provenance note in
 [`tools/lsfg-study/OPTI_INTEGRATION.md`](../../tools/lsfg-study/OPTI_INTEGRATION.md#read-this-first-it-stays-a-study).
 
@@ -33,7 +35,7 @@ The integration consists of three primary layers:
    - Diagnostic pacing tracker (`MfgSwapChain_DebugPacing`) reporting per-frame latency deltas.
 
 3. **Menu & UI (`LsfgMenu.{h,cpp}`)**:
-   - ImGui controls in the OptiScaler overlay for toggling LSFG, setting multipliers (x2, x3, x4),
+   - ImGui controls in the OptiScaler overlay for toggling LSFG, setting the model, multipliers (x2, x3, x4),
      flow scale, and performance mode.
 
 ## Files
@@ -43,6 +45,8 @@ The integration consists of three primary layers:
 | `Lsfg.h`, `Lsfg.cpp` | Module lifecycle, feature detection, and hook handoff. |
 | `LsfgFrameGen_Dx12.h`, `LsfgFrameGen_Dx12.cpp` | D3D12 frame-generation pipeline and resource binding. |
 | `LsfgGraph.h` | Pass graph execution, resource state tracking, and barrier wave scheduling. |
+| `LsfgGraph4.h` | The LSFG 4 pass graph, in the same types. |
+| `precompile/lsfg4_pyramid.hlsl` | LSFG 4's first stage, which the DLL lacks; `.cso` and `.h` are its bytecode. |
 | `LsfgDxil.h` | DXIL container / PSV0 reflection for runtime root signature generation. |
 | `LsfgShaderSource.h`, `LsfgShaderSource.cpp` | Shader loader abstraction (`IShaderSource`). |
 | `LsfgShaderLibrary.h`, `LsfgShaderLibrary.cpp` | Shader catalog and SPIR-V/DXIL bytecode bridge. |

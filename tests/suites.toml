@@ -933,7 +933,7 @@ domain = "lsfg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "LSFG as FSR-FG's interpolator (study branch): DXIL PSV0 reader, LSFG 3.1 pass graph, cbuffer table, frame refusals, history schedule, [LSFG] four-point round trip, FSRFG_Dx12 call sites as a set; the user's own 99 modules when LSFG_DXIL_DIR is set."
+summary = "LSFG as FSR-FG's interpolator (study branch): DXIL PSV0 reader, LSFG 3.1 and LSFG 4 pass graphs, cbuffer tables, frame refusals, history schedule, [LSFG] four-point round trip, FSRFG_Dx12 call sites as a set; the user's own 99 modules, and LSFG 4's 33 in its lsfg4 folder, when LSFG_DXIL_DIR is set."
 
 [lsfg-presenter]
 path = "lsfg-presenter"

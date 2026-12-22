@@ -1,5 +1,5 @@
-MAKO: adaptive frame-generation pacing rules
-=============================================
+MAKO: adaptive frame-generation pacing rules and the LSFG 4 pass graph
+=======================================================================
 
 retoque/lsfg/presenter/MfgAdaptive.h reimplements, for the LSFG MFG presenter's
 log-only adaptive multiplier shadow, algorithms of MAKO:
@@ -30,6 +30,12 @@ What is derived from it
     adaptiveLoadOutcome (engine/mako-render/src/adaptive_scheduler.cpp): a
     higher load must add more output than the real frames it costs, plus 2%
     of the target from x3.
+
+retoque/lsfg/LsfgGraph4.h follows the LSFG 4 pass structure of
+engine/mako-backend/src/shaderchains/lsfg40.cpp (MAKO 5.9.0, read at commit
+3778bf24): the order of the stages, the size and layers of each image, and
+which stage reads which. The resource ids and binding numbers are the user's
+own lsfg-vk.dll's; retoque/lsfg/precompile/lsfg4_pyramid.hlsl is Retoque's.
 
 No MAKO source is copied; the code is rewritten against Retoque's presenter,
 with MAKO's constants. The test vectors in tests/lsfg-adaptive restate MAKO's

@@ -1,7 +1,7 @@
 #pragma once
 
-// LSFG study (branch study/lsfg-d3d12, never merged): the LSFG 3.1 pass graph as plain data, and the small
-// decisions around it, with no D3D12 in sight so tests/lsfg-integration runs them on the host.
+// The LSFG 3.1 pass graph as plain data, the types LSFG 4's (LsfgGraph4.h) shares, and the small
+// decisions around them, with no D3D12 in sight so tests/lsfg-integration runs them on the host.
 //
 // The graph is the one tools/lsfg-study/harness/main.cpp runs and checks against lsfg-vk-cli (72-75 dB in
 // FP32): 34 pre-pass dispatches once per base frame, 66 main-pass dispatches per generated frame
