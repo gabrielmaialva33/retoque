@@ -1588,3 +1588,11 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
 summary = "The 'NR cannot keep up' notice's pure trigger rule (retoque/dlssnr/DlssNr_CostAlert.h): sustained cost above the frame budget triggers only after the full window, a bounded per-tick credit, no trigger on unknown/stale/non-finite data, hysteresis in the 0.9-1.0 budget band, once per session or until a settings (contract generation) change; source guards for stdlib-only, notice wording naming Working Scale/Cadence/Passes, project registration and the shell/panel wiring. No GPU, no timing collector."
+
+[latency-input-sleep]
+path = "latency-input-sleep"
+domain = "platform"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Opt-in sleep before the input sample for a game that marks frames but never sleeps: the production set_marker/sleep of the XeLL and LatencyFleX 2 outputs over fake sleeps. One sleep per frame, before the input only in the learned order on one thread and never ahead of the last frame's present; unchanged when off; 19 mutants rejected. No GPU or latency measurement."

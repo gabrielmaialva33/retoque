@@ -270,7 +270,8 @@ Retoque stands on other people's work. Full licence texts are in [`Licenses/`](L
 - **[OptiScaler-F5-DLSSNR-Multipass](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass)** (janblade,
   GPL-3.0): "Measure detail", per-thread scopes, the model cadence and ViT-skip ideas, the shared D3D12 menu lock,
   interpass clamping / `PassFeedback` and same-temporal-age hand-off (PRs #7, #18, #41, #55, #61), and clearing a
-  game's DLSS-G hooks when OptiScaler makes the FG swapchain (PR #347).
+  game's DLSS-G hooks when OptiScaler makes the FG swapchain (PR #347), and the low latency sleep before the input
+  sample.
 - **[kkyleeb21's OptiScaler_DLSSNR](https://github.com/kkyleeb21/OptiScaler_DLSSNR)** (kkyleeb21, GPL-3.0): the
   pause-without-FG guards, Unreal Engine DLSS path discovery, and post-upscale motion-vector de-jittering (`D18`,
   adapted).

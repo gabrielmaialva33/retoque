@@ -8466,6 +8466,18 @@ void MenuCommon::RenderLowLatencySettings(RenderMenuContext& ctx)
 
     ImGui::SetNextItemWidth(150.0f * ctx.menuResScale);
     PopulateCombo("Force State", config->FN_ForceReflex, lowlatency_states);
+
+    if (activeOutput == LowLatencyMode::XeLL || activeOutput == LowLatencyMode::LatencyFlex2)
+    {
+        bool sleepBeforeInput = config->LowLatencySleepBeforeInput.value_or_default();
+
+        if (ImGui::Checkbox("Sleep before the input sample", &sleepBeforeInput))
+            config->LowLatencySleepBeforeInput = sleepBeforeInput;
+
+        ShowTooltip("For a game that sends Reflex markers but never sleeps, usually with Reflex off in the game and "
+                    "Force State on. The wait goes before the game reads its input instead of after it.\n"
+                    "Used only when the game marks its input before the simulation start; other games don't change.");
+    }
 }
 
 void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
