@@ -37,6 +37,19 @@ int main()
     auto edited = make();
     assert(two.contractHash != edited.contractHash && edited.requestedPasses == 2);
     ++cases;
+    // A re-applied pass is a contract of its own, and so is its gain; the model settings it ignores are not named.
+    const auto modelPass = passes.Settings[1];
+    passes.Settings[1] = {};
+    passes.Settings[1].Reapply = true;
+    auto reapplied = make();
+    cfg.DlssNrReapplyGain.value = 1.0f;
+    auto regained = make();
+    assert(reapplied.contractHash != edited.contractHash && reapplied.contractHash != two.contractHash);
+    assert(regained.contractHash != reapplied.contractHash);
+    ++cases;
+    passes.Settings[1] = modelPass;
+    assert(make().contractHash == edited.contractHash);
+    ++cases;
     cfg.DlssNrApplyModel.value = false;
     auto hidden = make();
     assert(hidden.contractHash != edited.contractHash &&
@@ -238,6 +251,6 @@ int main()
     RenderGpuTiming(&cfg, false);
     assert(!cfg.settings.Enabled && ImGui::sliderCalls == 0 && !ImGui::Contains("Last confirmed"));
     ++cases;
-    assert(cases == 37);
+    assert(cases == 39);
     std::printf("PASS %d timing boundary metadata/UI cases\n", cases);
 }

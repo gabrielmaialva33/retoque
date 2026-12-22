@@ -456,9 +456,13 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_cadence_rule.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Cadence_Shader.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PassClamp.h" />
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_Reapply.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_pass_clamp_rule.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_reapply_rule.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PassClamp_Shader.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Dejitter.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_dejitter_rule.h" />
@@ -1059,6 +1063,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_GuideMatch_Vk.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Cadence_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.cpp" />
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Periphery_Dx12.cpp" />

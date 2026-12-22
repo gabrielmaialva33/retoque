@@ -830,6 +830,9 @@ class Config
     // toward that input (1.0 = unchanged). Both off by default.
     CustomOptional<bool> DlssNrPassClamp { false };
     CustomOptional<float> DlssNrPassFeedback { 1.0f };
+    // How much of the last model pass's change each re-applying pass adds, 0..2 (Reapply in [DlssNr.PassN];
+    // docs/dlssnr/design/2026-12-22-reapply-pass.md).
+    CustomOptional<float> DlssNrReapplyGain { 0.81f };
     // De-jitter render-resolution motion vectors handed to post-upscale NR on D3D12
     // (docs/dlssnr/design/2026-11-22-dejitter-motion-vectors.md). Off by default.
     CustomOptional<bool> DlssNrDejitterMotionVectors { false };

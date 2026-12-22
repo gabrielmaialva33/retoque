@@ -2,7 +2,7 @@
 
 Run `python3 tests/nr-timing-boundary/run.py` from the repository root. The runner extracts the
 production metadata builder and timing menu, compiles them with strict host fakes under ASan/UBSan,
-and requires all 37 cases to execute. An assertion, compilation error, sanitizer report, or missing
+and requires all 39 cases to execute. An assertion, compilation error, sanitizer report, or missing
 source anchor is failure. Production declaration records are extracted from `DlssNr_GpuTiming.h`.
 The two timing menu functions are extracted by their complete definitions, excluding neighbouring comparison
 and advisor helpers. MenuLayout fakes forward to the scripted widgets; real layout is covered by menu-preview.

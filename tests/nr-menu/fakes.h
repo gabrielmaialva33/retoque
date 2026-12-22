@@ -1,5 +1,6 @@
 #include <dlssnr/DlssNr_PassSettings.h>
 #include <dlssnr/DlssNr_PassClamp.h>
+#include <dlssnr/DlssNr_Reapply.h>
 #include <dlssnr/DlssNr_PostAdjust.h>
 #include <shaders/dlssnr/DlssNr_Common.h>
 #include <dlssnr/DlssNr_Cadence.h>
@@ -194,6 +195,7 @@ struct Config
     OptionalBool DlssNrAutoMask;
     OptionalBool DlssNrPassClamp;
     OptionalFloat DlssNrPassFeedback { 1.0f };
+    OptionalFloat DlssNrReapplyGain { 0.81f };
     OptionalBool DlssNrDejitterMotionVectors;
     OptionalFloat DlssNrPostExposure, DlssNrPostBrightness, DlssNrPostGamma, DlssNrPostBlacks;
     OptionalFloat DlssNrPostWhites, DlssNrPostContrast, DlssNrPostTemperature, DlssNrPostSaturation;
@@ -277,12 +279,15 @@ namespace DlssNr
 {
 void HelpMarker(const char*) {}
 unsigned ActivePassCount() { return 0; }
+unsigned ReappliedPassCount() { return 0; }
 const char* MultipassStatus() { return "Restart required"; }
 bool PreviousModelRetained() { return false; }
 bool cadenceAvailable = true;
 bool CadenceAvailable() { return cadenceAvailable; }
 bool passClampAvailable = true;
 bool PassClampAvailable() { return passClampAvailable; }
+bool reapplyAvailable = true;
+bool ReapplyAvailable() { return reapplyAvailable; }
 bool dejitterAvailable = true;
 bool DejitterAvailable() { return dejitterAvailable; }
 bool postAdjustAvailable = true;

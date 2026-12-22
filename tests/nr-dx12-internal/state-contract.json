@@ -108,6 +108,15 @@
       "definition_after": "g_coverageLogged",
       "definition_before": "g_nr",
       "reason": "2026-10-27: explicitly retained first-device identity for process-session caches; defined before g_nr/g_compose so its extra reference is released after them. Does not permit hot rebinding after partial Shutdown."
+    },
+    {
+      "name": "g_reappliedPasses",
+      "declaration": "extern std::atomic<unsigned int> g_reappliedPasses;",
+      "definition": "std::atomic<unsigned int> g_reappliedPasses { 0 };",
+      "declaration_before": "g_chainStatus",
+      "definition_after": "g_activePasses",
+      "definition_before": "g_chainStatus",
+      "reason": "2026-12-22: passes of the last chain that repeated the change without a model, shown by the menu next to g_activePasses."
     }
   ]
 }

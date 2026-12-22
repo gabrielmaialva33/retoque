@@ -429,6 +429,8 @@ bool RunningAfterRayReconstruction();
 // created, so a creation that fails leaves the built-flag false while the route was RR all along.
 bool ObservedRayReconstructionRoute();
 unsigned int ActivePassCount();
+// Of the last evaluation, the passes that repeated a change instead of running the model.
+unsigned int ReappliedPassCount();
 const char* MultipassStatus();
 
 // Whether raising the passes in this session left the one-pass model in video memory until the process ends
@@ -446,6 +448,10 @@ bool CadenceAvailable();
 // Whether this build carries the D3D12 interpass clamp/feedback shader
 // (docs/dlssnr/design/2026-11-22-interpass-clamp.md).
 bool PassClampAvailable();
+
+// Whether this build carries the D3D12 shader that repeats a pass's change
+// (docs/dlssnr/design/2026-12-22-reapply-pass.md).
+bool ReapplyAvailable();
 
 // Whether this build carries the D3D12 motion-vector de-jitter shader
 // (docs/dlssnr/design/2026-11-22-dejitter-motion-vectors.md).

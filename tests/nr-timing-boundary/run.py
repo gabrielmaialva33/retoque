@@ -46,7 +46,7 @@ carry_call = dispatch.index('g_nr.cadence->Carry(')
 assert carry_call < first_begin, 'the carry must be the alternative to the model call, not after it'
 assert dispatch[carry_call:first_begin].count('g_nr.evaluate(') == 0
 assert 'if (!carried && chain.completed != passSnapshot.Count)\n        timing.Reject("partial-chain");' in dispatch
-assert 'timing.FinishOnScopeExit(carried ? 0u : chain.completed, timingComplete);' in dispatch
+assert 'timing.FinishOnScopeExit(carried ? 0u : chain.Models(), timingComplete);' in dispatch
 assert 'if (!carried)\n        g_nr.reset = false;' in dispatch
 assert dispatch.count('g_nr.reset = false;') == 2  # the proxy path and the model frame, never a carried one
 header = (root / 'retoque/dlssnr/DlssNr_GpuTiming.h').read_text()

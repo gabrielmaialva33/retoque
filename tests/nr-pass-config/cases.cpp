@@ -74,12 +74,13 @@ int main()
     assert(ini.LoadData("[DlssNr.Pass01]\nIntensity=1\nPreset=bad\nAutoMask=false\n"
                         "[DlssNr.Pass1]\nIntensity=0.5\nPreset=0x3\nLocalTone=auto\n"
                         "[DlssNr.Pass3]\nLocalTone=1.23456788\nLocalStructure=0.6\nSkinStructure=-1\n"
-                        "[DlssNr.Pass99]\nStyle=2\n"
+                        "[DlssNr.Pass99]\nStyle=2\nReapply=true\n"
                         "[Unrelated]\nKeep=original\n") >= 0);
     auto overrides = Load(ini);
     assert(overrides.size() == 3 && Get(overrides, 0).Intensity == 1.0f);
     assert(Get(overrides, 0).Preset == 3 && Get(overrides, 0).AutoMask == false);
     CASE("aliases merge first valid explicit value per key in file order");
+    assert(Get(overrides, 98).Reapply == true && !Get(overrides, 0).Reapply);
     DlssNrResolvedPassSettings master;
     auto answer = Resolve(master, Get(overrides, 0), true);
     assert(answer.Intensity == 1.0f && answer.LocalTone == 1.0f && answer.Preset == 3);

@@ -6,6 +6,7 @@
 #include <dlssnr/DlssNr_CostAlert.h>
 #include <dlssnr/DlssNr_PassSettings.h>
 #include <dlssnr/DlssNr_PassClamp.h>
+#include <dlssnr/DlssNr_Reapply.h>
 #include <dlssnr/DlssNr_Dejitter.h>
 #include <dlssnr/DlssNr_PostAdjust.h>
 #include <shaders/dlssnr/DlssNr_Common.h>
@@ -186,11 +187,13 @@ inline float WorkingScale() { return Config::Instance()->DlssNrWorkingScale.valu
 inline float RRWorkingScale() { return 1; }
 inline const char* BeforeUpscaleStatus() { return ""; }
 inline unsigned ActivePassCount() { return running ? Config::Instance()->DlssNrPasses.value_or_default() : 0; }
+inline unsigned ReappliedPassCount() { return 0; }
 inline const char* MultipassStatus() { return ""; }
 inline bool PreviousModelRetained() { return false; }
 inline const char* CadenceStatus() { return ""; }
 inline bool CadenceAvailable() { return true; }
 inline bool PassClampAvailable() { return true; }
+inline bool ReapplyAvailable() { return true; }
 inline bool DejitterAvailable() { return true; }
 inline bool PostAdjustAvailable() { return true; }
 inline std::atomic_bool g_presentSyncWaits { false };

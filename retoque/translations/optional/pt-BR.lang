@@ -147,6 +147,11 @@ Last evaluation: %u successful model passes	Última avaliação: %u passes bem-s
 Individual pass settings	Ajustes individuais por passe
 Interpass clamp	Limite entre passes
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Antes de o passe N+1 ler a resposta do passe N, limita o alcance preservando o matiz contra a própria entrada do passe N e sanea NaN/Inf. Somente D3D12; desligado fica inalterado.
+Passes that repeated the change: %u	Passes que repetiram a mudança: %u
+Re-apply previous change	Reaplicar a mudança anterior
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Este passe não executa o modelo. Ele repete a mudança feita pelo último passe que executou, então fica parecido com um segundo passe e custa quase nada: sem tempo de modelo e sem memória de vídeo extra. Somente D3D12.
+Re-apply gain	Ganho da reaplicação
+How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Quanto dessa mudança cada passe reaplicado soma: 1.00 repete exatamente; 0.81 foi o que chegou mais perto de um segundo passe real.
 Pass feedback	Realimentação entre passes
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Mistura a resposta de cada passe em direção à própria entrada desse passe antes de entregá-la ao próximo passe (1,00 = resposta completa, 0,00 = entrada do passe inalterada) e sanea NaN/Inf. Somente D3D12.
 De-jitter motion vectors	Remover jitter dos vetores de movimento

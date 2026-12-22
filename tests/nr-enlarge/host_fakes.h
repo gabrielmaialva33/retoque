@@ -264,6 +264,9 @@ struct DlssNr_MotionProbe_Dx12
 struct DlssNr_PassClamp_Dx12
 {
 };
+struct DlssNr_Reapply_Dx12
+{
+};
 struct DlssNr_Dejitter_Dx12
 {
 };

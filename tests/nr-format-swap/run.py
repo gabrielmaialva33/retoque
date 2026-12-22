@@ -103,6 +103,7 @@ struct NrState
     ID3D12Resource* passPing = nullptr;
     ID3D12Resource* passClampScratch = nullptr;
     ID3D12Resource* passClampScratch2 = nullptr;
+    ID3D12Resource* passReapplySpare = nullptr;
     struct AltSurfaces
     {
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
@@ -118,6 +119,7 @@ struct NrState
         ID3D12Resource* passPing = nullptr;
         ID3D12Resource* passClampScratch = nullptr;
         ID3D12Resource* passClampScratch2 = nullptr;
+        ID3D12Resource* passReapplySpare = nullptr;
     } alt;
     DlssNr::FormatTwin::Transfer surfaceTransfer {};
     bool reset = true;

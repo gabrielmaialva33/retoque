@@ -22,6 +22,8 @@ struct DlssNrResolvedPassSettings
     uint32_t Style = 0;
     uint32_t Preset = 0;
     bool AutoMask = true;
+    // Repeat the last model pass's change instead of running the model (DlssNr_Reapply.h).
+    bool Reapply = false;
     bool operator==(const DlssNrResolvedPassSettings&) const = default;
 };
 
@@ -29,7 +31,7 @@ struct DlssNrPassSettings
 {
     std::optional<float> Intensity, LocalStructure, LocalTone, SkinStructure;
     std::optional<uint32_t> Style, Preset;
-    std::optional<bool> AutoMask;
+    std::optional<bool> AutoMask, Reapply;
     bool operator==(const DlssNrPassSettings&) const = default;
 };
 
@@ -165,10 +167,17 @@ inline DlssNrResolvedPassSettings Resolve(const DlssNrResolvedPassSettings& mast
     if (!individual)
         return master;
     const auto value = Validated(sparse);
+    if (value.Reapply.value_or(false))
+    {
+        // No model runs, so its settings mean nothing: editing them must not settle, reset or rebuild anything.
+        DlssNrResolvedPassSettings reapplied;
+        reapplied.Reapply = true;
+        return reapplied;
+    }
     return { value.Intensity.value_or(master.Intensity), value.LocalStructure.value_or(master.LocalStructure),
              value.LocalTone.value_or(master.LocalTone), value.SkinStructure.value_or(master.SkinStructure),
              value.Style.value_or(master.Style),         value.Preset.value_or(master.Preset),
-             value.AutoMask.value_or(master.AutoMask) };
+             value.AutoMask.value_or(master.AutoMask),   false };
 }
 
 inline void Set(Overrides& overrides, uint32_t index, DlssNrPassSettings value)
@@ -177,6 +186,8 @@ inline void Set(Overrides& overrides, uint32_t index, DlssNrPassSettings value)
     if (index == std::numeric_limits<uint32_t>::max())
         return;
     value = Validated(value);
+    if (index == 0) // the first pass always runs the model
+        value.Reapply.reset();
     if (value == DlssNrPassSettings {})
         overrides.erase(index);
     else
@@ -214,6 +225,7 @@ template <class Ini> Overrides Load(const Ini& ini)
         first(value.Style, UInt(ini.GetValue(section.pItem, "Style"), 2));
         first(value.Preset, UInt(ini.GetValue(section.pItem, "Preset"), 3));
         first(value.AutoMask, Bool(ini.GetValue(section.pItem, "AutoMask")));
+        first(value.Reapply, Bool(ini.GetValue(section.pItem, "Reapply")));
         Set(result, *index, value);
     }
     return result;
@@ -259,6 +271,8 @@ template <class Ini> void Save(Ini& ini, const Overrides& overrides)
             ini.SetValue(section.c_str(), "Preset", std::to_string(*value.Preset).c_str());
         if (value.AutoMask)
             ini.SetValue(section.c_str(), "AutoMask", *value.AutoMask ? "true" : "false");
+        if (value.Reapply)
+            ini.SetValue(section.c_str(), "Reapply", *value.Reapply ? "true" : "false");
     }
 }
 } // namespace DlssNr::PassConfig
