@@ -140,7 +140,8 @@ def _sign(x: int) -> int:
 
 def derive(modules: dict[int, bytes]) -> dict:
     """{rid: {"role", "fp16", "performance", "evidence"}} from interface facts and the roles above."""
-    facts = {rid: reflect(blob) for rid, blob in modules.items()}
+    # Lossless Scaling 3.3 keeps LSFG 3.1 as 0..98 and adds another model from 101 on.
+    facts = {rid: reflect(blob) for rid, blob in modules.items() if rid < 99}
 
     # Dataflow on binding signatures: every variant of a role declares the same bindings.
     def key(rid):
@@ -256,7 +257,7 @@ def derive(modules: dict[int, bytes]) -> dict:
         if role == "generate":
             for rid in rids:
                 fmt = facts[rid]["bindings"][uav[k]][2]
-                out[rid] = {"role": {"rgba8": "generate_8bit", "rgba16": "generate_16bit"}.get(fmt, f"generate_{fmt}"),
+                out[rid] = {"role": {"rgba8": "generate_8bit", "rgba16": "generate_16bit", "rgba16f": "generate_16bit"}.get(fmt, f"generate_{fmt}"),
                             "fp16": False, "performance": False}
             continue
         if len(rids) != 4:

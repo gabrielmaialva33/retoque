@@ -285,10 +285,10 @@ void TestRealDllParsing()
     }
 
     assert(lib.IsLoaded());
-    assert(lib.GetModuleCount() == kTotalShaderCount);
-
-    // Verify content hash
-    assert(lib.GetDllHash() == "d22b2d3f77b31fb7926a08dec2a118c6e83ba6e772fe0f16476abf986c865804");
+    // Lossless Scaling 3.3 carries 63 more shaders after LSFG 3.1's.
+    const bool v33 = lib.GetDllHash() == "8f43d4162f83938c2cdeac335ed6b10e83a8b0bc915742bd6f17c2516e69c5f6";
+    assert(v33 || lib.GetDllHash() == "d22b2d3f77b31fb7926a08dec2a118c6e83ba6e772fe0f16476abf986c865804");
+    assert(lib.GetModuleCount() == (v33 ? 162 : kTotalShaderCount));
 
     // Verify all 99 modules have valid SPIR-V magic and non-zero size
     for (uint32_t rid = 0; rid < kTotalShaderCount; ++rid)

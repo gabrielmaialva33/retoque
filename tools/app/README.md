@@ -215,9 +215,10 @@ initialization never upgrades a frame-generation proposal. UI consumers can tran
 
 Without a local Lossless Scaling installation, the LSFG card offers the separately authorized ready package after an
 explicit download confirmation. It offers the same package when the local `lsfg-vk.dll` is a sound PE with another
-shader set (`lsfg_prepare::Error::UnsupportedVersion`, e.g. Lossless Scaling 3.3's 162 resources): that folder stays
+shader set (`lsfg_prepare::Error::UnsupportedVersion`): that folder stays
 saved but is set aside, as in Mirror recovery, and a one-click optimization asks for the package and resumes after it.
-A damaged or truncated DLL remains an ordinary failure. `retoque_data::lsfg_bundle` accepts only the compiled mirror URL, exact archive size
+A damaged or truncated DLL remains an ordinary failure. Lossless Scaling 3.3's DLL (162 shaders) is read directly: its
+ids 0..98 are LSFG 3.1, recognised by the digest of the whole block (`pe.rs`), and the other 63 are ignored. `retoque_data::lsfg_bundle` accepts only the compiled mirror URL, exact archive size
 and SHA-256, then an allowlist of 102 members: the x64 `lsfg-vk.dll`, all 99 DXIL shaders and the cache's two JSON
 files. It also verifies the source DLL hash, PE architecture, pipeline manifest, layout and every shader hash. The
 current `lsfg-3.1-d22b2d3f` package is 1,814,561 bytes, SHA-256

@@ -17,7 +17,7 @@ pub const PIPELINE: &str = "lsfg-sm60-cross-0.7.2-sys-aa217ae-dxc-1.8.2505.1-v1"
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     MissingCompiler,
-    /// A well-formed lsfg-vk.dll whose shader set is not LSFG 3.1's 99 modules (e.g. Lossless Scaling 3.3).
+    /// A well-formed lsfg-vk.dll without LSFG 3.1's 99 modules, or with others in their place.
     UnsupportedVersion,
     Cancelled,
     Failed(String),
@@ -28,7 +28,7 @@ impl std::fmt::Display for Error {
             Self::MissingCompiler => write!(f, "Official DXC compiler is not installed"),
             Self::UnsupportedVersion => write!(
                 f,
-                "This lsfg-vk.dll is not LSFG 3.1 (99 shaders); this Lossless Scaling version is not supported yet"
+                "This lsfg-vk.dll does not hold the LSFG 3.1 shaders Retoque knows; this Lossless Scaling version is not supported yet"
             ),
             Self::Cancelled => write!(f, "Preparation cancelled"),
             Self::Failed(s) => write!(f, "{s}"),

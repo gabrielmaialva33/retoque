@@ -89,7 +89,7 @@ print(f"convert.declares_float16: {len(checks)} synthetic cases")
 dll = Path.home() / ".local/share/Steam/steamapps/common/Lossless Scaling/lsfg-vk.dll"
 if dll.is_file():
     modules = convert.extract_spv_from_pe(dll.read_bytes())
-    fp16 = sorted(rid for rid, blob in modules.items() if convert.declares_float16(blob))
+    fp16 = sorted(rid for rid, blob in modules.items() if rid < 99 and convert.declares_float16(blob))
     # VariantRid (retoque/lsfg/LsfgGraph.h): core shaders 3..26, +24 performance, +48 FP16. generate_16bit (2) is
     # the 16-bit-output generate, not an FP16 module.
     if fp16 != list(range(51, 99)):

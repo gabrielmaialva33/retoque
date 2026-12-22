@@ -1,6 +1,10 @@
 //! Strict three-level RT_RCDATA reader. Never loads or executes the user's PE.
 use super::{Error, Result};
+use sha2::{Digest, Sha256};
 const HIGH: u32 = 0x8000_0000;
+/// LSFG 3.1's shaders in a DLL that carries more than them, by `set_digest`. Lossless Scaling 3.3.0.0: ids 1 and
+/// 3..98 and the unnamed one (0) are 3.1's bytes; 2 (16-bit output, not used by Retoque) has another storage format.
+const KNOWN_3_1_BLOCKS: &[&str] = &["383aa9f51228f0422d10bfdadd35e526db77bf8f6dd46c07a49f4a601dc68ba9"];
 fn invalid() -> Error {
     Error::Failed("Invalid or unsupported LSFG PE resources".into())
 }
@@ -33,9 +37,23 @@ fn directory(p: u32) -> Result<usize> {
     }
     Ok((p & !HIGH) as usize)
 }
-/// Exactly ids 0..98; bounded names, section mappings, language variants and SPIR-V instructions. A sound PE with
+/// SHA-256 over each module in id order, its byte length (u32 LE) first.
+fn set_digest(modules: &[Vec<u32>]) -> String {
+    let mut hash = Sha256::new();
+    for module in modules {
+        hash.update((module.len() as u32 * 4).to_le_bytes());
+        for word in module {
+            hash.update(word.to_le_bytes());
+        }
+    }
+    format!("{:x}", hash.finalize())
+}
+/// Exactly ids 0..98, or a larger set whose 0..98 are a known 3.1 block; bounded names, section mappings, language variants and SPIR-V instructions. A sound PE with
 /// another shader set is `UnsupportedVersion`, so callers can offer the pinned 3.1 package instead of a failure.
 pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
+    extract_with(b, KNOWN_3_1_BLOCKS)
+}
+fn extract_with(b: &[u8], known: &[&str]) -> Result<Vec<Vec<u32>>> {
     if bytes(b, 0, 2)? != b"MZ" || b.len() > super::MAX_DLL {
         return Err(invalid());
     }
@@ -89,15 +107,17 @@ pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
         return Err(invalid());
     }
     let shaders = entries(r, directory(roots[0].1)?)?;
-    if shaders.len() != 99 {
+    if shaders.len() < 99 {
         return Err(other_version());
     }
+    let larger = shaders.len() > 99;
     let mut result = vec![None; 99];
     for (name, langs) in shaders {
         let id = if name & HIGH != 0 {
             let p = (name & !HIGH) as usize;
             let len = usize::from(u16_at(r, p)?);
-            if len == 0 || len > 3 {
+            // 3.3 names id 0 with an empty string.
+            if len > 3 || (len == 0 && !larger) {
                 return Err(other_version());
             }
             let mut id = 0u32;
@@ -113,6 +133,9 @@ pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
             name
         };
         if id >= 99 {
+            if larger {
+                continue;
+            }
             return Err(other_version());
         }
         if result[id as usize].is_some() {
@@ -158,7 +181,14 @@ pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
         }
         result[id as usize] = module;
     }
-    result.into_iter().map(|m| m.ok_or_else(invalid)).collect()
+    let modules: Option<Vec<_>> = result.into_iter().collect();
+    if !larger {
+        return modules.ok_or_else(invalid);
+    }
+    // Ids and even interfaces can stay while the shaders change, so only the exact set runs as 3.1.
+    modules
+        .filter(|m| known.contains(&set_digest(m).as_str()))
+        .ok_or_else(other_version)
 }
 
 #[cfg(test)]
@@ -167,7 +197,11 @@ mod tests {
     fn put(b: &mut [u8], p: usize, v: u32) {
         b[p..p + 4].copy_from_slice(&v.to_le_bytes());
     }
-    pub(super) fn fixture() -> Vec<u8> {
+    fn fixture() -> Vec<u8> {
+        fixture_of(99)
+    }
+    /// Entries 0..count; the ones past 98 reuse entry 98's language directory.
+    fn fixture_of(count: usize) -> Vec<u8> {
         let mut b = vec![0; 512 + 8192];
         b[..2].copy_from_slice(b"MZ");
         put(&mut b, 60, 64);
@@ -185,7 +219,11 @@ mod tests {
         r[14] = 1;
         put(r, 16, 10);
         put(r, 20, HIGH | 32);
-        r[46] = 99;
+        r[46] = count as u8;
+        for id in 99..count {
+            put(r, 48 + id * 8, id as u32 + 2);
+            put(r, 52 + id * 8, HIGH | (1024 + 98 * 32) as u32);
+        }
         for id in 0..99usize {
             put(r, 48 + id * 8, id as u32);
             put(r, 52 + id * 8, HIGH | (1024 + id * 32) as u32);
@@ -225,15 +263,40 @@ mod tests {
     }
     #[test]
     fn another_shader_set_is_an_unsupported_version_not_a_damaged_file() {
-        // Lossless Scaling 3.3 ships 162 entries, ids up to 163, and one with an empty name.
-        let mut more = fixture();
-        more[512 + 46] = 100;
-        assert_eq!(extract(&more), Err(Error::UnsupportedVersion));
         let mut high = fixture();
         put(&mut high, 512 + 48, 99);
         assert_eq!(extract(&high), Err(Error::UnsupportedVersion));
         let mut duplicate = fixture();
         put(&mut duplicate, 512 + 56, 0);
         assert!(matches!(extract(&duplicate), Err(Error::Failed(_))));
+    }
+    #[test]
+    fn a_larger_set_is_3_1_only_with_the_exact_known_block() {
+        let plain = extract(&fixture()).unwrap();
+        let digest = set_digest(&plain);
+        let known = [digest.as_str()];
+        // As 3.3: ids 0..98 and more after a gap, id 0 under an empty name.
+        let mut larger = fixture_of(120);
+        put(&mut larger, 512 + 48, HIGH | 8188);
+        assert_eq!(extract_with(&larger, &known).unwrap(), plain);
+        assert_eq!(extract(&larger), Err(Error::UnsupportedVersion));
+        // One changed shader, one missing and one doubled.
+        let mut changed = larger.clone();
+        put(&mut changed, 512 + 6000 + 40 * 20 + 8, 7);
+        assert_eq!(extract_with(&changed, &known), Err(Error::UnsupportedVersion));
+        let mut missing = larger.clone();
+        put(&mut missing, 512 + 48 + 40 * 8, 200);
+        assert_eq!(extract_with(&missing, &known), Err(Error::UnsupportedVersion));
+        let mut doubled = larger.clone();
+        put(&mut doubled, 512 + 48 + 40 * 8, 41);
+        assert!(matches!(extract_with(&doubled, &known), Err(Error::Failed(_))));
+        // An empty name means id 0 only there.
+        let mut unnamed = fixture();
+        put(&mut unnamed, 512 + 48, HIGH | 8188);
+        assert_eq!(extract_with(&unnamed, &known), Err(Error::UnsupportedVersion));
+    }
+    #[test]
+    fn a_module_boundary_is_part_of_the_digest() {
+        assert_ne!(set_digest(&[vec![1, 2], vec![3]]), set_digest(&[vec![1], vec![2, 3]]));
     }
 }
