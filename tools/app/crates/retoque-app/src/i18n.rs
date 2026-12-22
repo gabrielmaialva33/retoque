@@ -777,8 +777,8 @@ const TEXT: &[(&str, &str, &str)] = &[
     ),
     (
         "lsfg.unsupported_version",
-        "This Lossless Scaling version is not supported yet: Retoque reads LSFG 3.1, and this lsfg-vk.dll has a different shader set (Lossless Scaling 3.3 or newer).",
-        "Esta versão do Lossless Scaling ainda não é suportada: o Retoque lê o LSFG 3.1, e este lsfg-vk.dll tem outro conjunto de shaders (Lossless Scaling 3.3 ou mais novo).",
+        "This Lossless Scaling version is not supported yet: Retoque reads LSFG 3.1, and this lsfg-vk.dll does not have the 3.1 shaders it knows.",
+        "Esta versão do Lossless Scaling ainda não é suportada: o Retoque lê o LSFG 3.1, e este lsfg-vk.dll não tem os shaders do 3.1 que ele conhece.",
     ),
     (
         "lsfg.unsupported_bundle",
