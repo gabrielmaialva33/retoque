@@ -378,6 +378,25 @@ void LogInputHealthSnapshotLocked(const char* origin)
     lastInputProcessId = _state.InputProcessId;
 }
 
+// The mouse buttons and the menu shortcut of a game that makes its window messages from polled keys. The messages
+// themselves are still blocked. From ShyVortex/OptiScaler-NR-PreSR-MFG f1730cac (GPL-3.0).
+bool IsPolledByGameLocked(int vk)
+{
+    if (!(State::Instance().gameQuirks & GameQuirk::PolledMenuInput))
+        return false;
+
+    if (IsMouseVirtualKey(vk))
+        return true;
+
+    return vk == Config::Instance()->ShortcutKey.value_or_default();
+}
+
+static void ClearUnconsumedPressesLocked()
+{
+    for (auto& button : _state.MouseButtons)
+        button.MessageDownUnconsumed = false;
+}
+
 namespace
 {
 bool ShouldPollVirtualKey(int vk)
@@ -417,30 +436,6 @@ void PollVirtualKeyLocked(int vk, DWORD time)
 
     if (_state.Keys[vk].Down)
         SetKeyUpStateOnly(vk, time);
-}
-
-// The mouse buttons and the menu shortcut of a game that makes its window messages from polled keys. The messages
-// themselves are still blocked. From ShyVortex/OptiScaler-NR-PreSR-MFG f1730cac (GPL-3.0).
-bool IsPolledByGameLocked(int vk)
-{
-    if (!(State::Instance().gameQuirks & GameQuirk::PolledMenuInput))
-        return false;
-
-    if (IsMouseVirtualKey(vk))
-        return true;
-
-    auto config = Config::Instance();
-
-    return vk == config->ShortcutKey.value_or_default() ||
-           (config->ShortcutKeyRequireCtrl.value_or_default() &&
-            (vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL)) ||
-           (config->ShortcutKeyRequireAlt.value_or_default() && (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU));
-}
-
-static void ClearUnconsumedPressesLocked()
-{
-    for (auto& button : _state.MouseButtons)
-        button.MessageDownUnconsumed = false;
 }
 
 bool PollMouseButtonLocked(int vk, int button, DWORD time)

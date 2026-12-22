@@ -35,7 +35,6 @@ template <class T> struct Option
 struct Config
 {
     Option<int> ShortcutKey { VK_INSERT };
-    Option<bool> ShortcutKeyRequireCtrl { false }, ShortcutKeyRequireAlt { false };
     static Config* Instance() { static Config c; return &c; }
 };
 enum class GameQuirk { None, PolledMenuInput };
@@ -145,9 +144,8 @@ int main()
         Check(ShouldBlockVirtualKey('W') && ShouldBlockVirtualKey(VK_CONTROL), "the rest stays blocked");
         hkGetKeyboardState(keys);
         Check(keys[VK_LBUTTON] && keys[VK_INSERT] && !keys['W'] && !keys[VK_CONTROL], "the same in GetKeyboardState");
-        config.ShortcutKey.value = 'M', config.ShortcutKeyRequireCtrl.value = true;
-        Check(!ShouldBlockVirtualKey('M') && !ShouldBlockVirtualKey(VK_LCONTROL) && ShouldBlockVirtualKey(VK_INSERT) &&
-                  ShouldBlockVirtualKey(VK_MENU), "the shortcut that is set, with its modifier");
+        config.ShortcutKey.value = 'M';
+        Check(!ShouldBlockVirtualKey('M') && ShouldBlockVirtualKey(VK_INSERT), "the shortcut that is set");
 
         auto& left = _state.MouseButtons[0];
         left.Down = left.MessageDownUnconsumed = true;

@@ -60,6 +60,11 @@ require("MessageDownUnconsumed = false" in block(messages, "bool SetMouseUp(int 
 require(re.search(r'\.exes = \{ "acs\.exe" \},\s+\.quirks = \{ PolledMenuInput \}', read("OptiScaler/misc/GameConfigs.cpp")),
         "Assetto Corsa's quirk")
 
+# The fakes must not invent settings the real Config lacks
+polled = block(system, "bool IsPolledByGameLocked(int vk)")
+for name in re.findall(r"Config::Instance\(\)->(\w+)", polled + reason):
+    require(re.search(rf"\b{name} \{{", read("OptiScaler/Config.h")), f"Config has no {name}")
+
 notice = read("retoque/misc/LowLatencyNotice.h").replace("#pragma once", "")
 unit = "\n\n".join([
     block(messages, "bool IsMouseVirtualKey(int vk)"),
@@ -81,7 +86,7 @@ MUTANTS = {
     "any vendor": (" || IdentifyGpu::getPrimaryGpu().vendorId != VendorId::Nvidia", ""),
     "hooked again": ("NvApiHooks::o_NvAPI_QueryInterface != nullptr || ", ""),
     "every game": ("if (!(State::Instance().gameQuirks & GameQuirk::PolledMenuInput))\n        return false;", ""),
-    "fixed shortcut": ("vk == config->ShortcutKey.value_or_default()", "vk == VK_INSERT"),
+    "fixed shortcut": ("vk == Config::Instance()->ShortcutKey.value_or_default()", "vk == VK_INSERT"),
     "keyboard state": (" && !IsPolledByGameLocked(vk)", ""),
     "mouse state": (" && !IsPolledByGameLocked(VK_LBUTTON)", ""),
     "lost click": ("_state.MenuVisible && _state.MouseButtons[button].MessageDownUnconsumed", "false"),
