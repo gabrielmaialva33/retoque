@@ -4,12 +4,14 @@
 
 #include <xell_d3d12.h>
 #include "low_latency/input/input_xell.h"
+#include <misc/LatencyInputSleep.h>
 #include <proxies/XeLL_Proxy.h>
 
 class XeLL : public LowLatencyTech
 {
     uint64_t simulation_start_last_id {};
     uint64_t sleep_last_id {};
+    LatencyInputSleep input_sleep;
 
     xell_context_handle_t xell_context {};
     ID3D12Device* dx12_device = nullptr;

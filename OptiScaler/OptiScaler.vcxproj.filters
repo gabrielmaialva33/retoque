@@ -2307,6 +2307,9 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\retoque\misc\LatencyInputSleep.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\misc\Localization.h">
       <Filter>Header Files</Filter>
     </ClInclude>

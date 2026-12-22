@@ -1134,6 +1134,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             else
                 LowLatencyOutput.reset();
 
+            LowLatencySleepBeforeInput.set_from_config(readBool("fakenvapi", "SleepBeforeInput"));
+
             // DMFG is a mess with our reflex implementations, disable by default
             if (FGDLSSGOverrideForceDMFG.value_or_default() && !FN_ForceReflex.has_value())
                 FN_ForceReflex.set_volatile_value(ForceReflex::ForceDisable);
@@ -2725,6 +2727,8 @@ bool Config::SaveIni()
                      GetIntValue(Instance()->LowLatencyInput.value_for_config()).c_str());
         ini.SetValue("fakenvapi", "LowLatencyOutput",
                      GetIntValue(Instance()->LowLatencyOutput.value_for_config()).c_str());
+        ini.SetValue("fakenvapi", "SleepBeforeInput",
+                     GetBoolValue(Instance()->LowLatencySleepBeforeInput.value_for_config()).c_str());
     }
 
     // inputs

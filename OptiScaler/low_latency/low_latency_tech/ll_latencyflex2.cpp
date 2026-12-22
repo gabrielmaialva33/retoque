@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ll_latencyflex2.h"
 
+#include <Config.h>
 #include <shaders/reproject/CameraLatch.h>
 
 #include <thread>
@@ -109,7 +110,9 @@ void LatencyFlex2::set_sleep_mode(SleepMode* sleep_mode)
 void LatencyFlex2::sleep(std::optional<uint32_t> frame_id)
 {
     last_sleep_framecount = simulation_framecount.load();
-    lfx2_sleep();
+
+    if (input_sleep.on_sleep())
+        lfx2_sleep();
 }
 
 void LatencyFlex2::lfx2_sleep()
@@ -162,11 +165,36 @@ void LatencyFlex2::send_marker(uint64_t frame_id, MarkerType type)
 
 void LatencyFlex2::set_marker(IUnknown* pDevice, const MarkerParams& marker_params)
 {
-    // The sleep prepares the frame this simulation start begins
-    if (marker_params.marker_type == MarkerType::SIMULATION_START &&
-        last_sleep_framecount + call_spot_switch_threshold < ++simulation_framecount)
+    const auto frame_id = marker_params.frame_id;
+    const auto thread = GetCurrentThreadId();
+
+    // The sleep prepares the frame the next simulation start begins
+    switch (marker_params.marker_type)
     {
-        lfx2_sleep();
+    case MarkerType::SIMULATION_START:
+    {
+        const bool slept = input_sleep.on_simulation_start(frame_id, thread);
+
+        if (last_sleep_framecount + call_spot_switch_threshold < ++simulation_framecount && !slept)
+            lfx2_sleep();
+        break;
+    }
+    case MarkerType::SIMULATION_END:
+        input_sleep.on_simulation_end(frame_id);
+        break;
+    case MarkerType::PRESENT_START:
+        input_sleep.on_present_start(frame_id, thread);
+        break;
+    case MarkerType::INPUT_SAMPLE:
+        if (input_sleep.on_input_sample(frame_id, thread,
+                                        Config::Instance()->LowLatencySleepBeforeInput.value_or_default(),
+                                        last_sleep_framecount + call_spot_switch_threshold < simulation_framecount + 1))
+        {
+            lfx2_sleep();
+        }
+        break;
+    default:
+        break;
     }
 
     send_marker(marker_params.frame_id, marker_params.marker_type);

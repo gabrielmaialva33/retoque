@@ -3,6 +3,8 @@
 #include "low_latency_tech.h"
 #include "lfx2_device.h"
 
+#include <misc/LatencyInputSleep.h>
+
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -25,6 +27,7 @@ class LatencyFlex2 : public LowLatencyTech
     static constexpr uint64_t call_spot_switch_threshold = 20;
     std::atomic_uint64_t simulation_framecount = 0;
     std::atomic_uint64_t last_sleep_framecount = 0;
+    LatencyInputSleep input_sleep;
 
     // LatencyFleX 2's frame ids go up by one with each new game frame id. Games reuse or reset theirs, the reports map
     // them back.

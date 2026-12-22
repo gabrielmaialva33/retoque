@@ -1,6 +1,7 @@
 ﻿#include "pch.h"
 #include "ll_xell.h"
 
+#include <Config.h>
 #include <Util.h>
 #include <magic_enum.hpp>
 #include <proxies/XeLL_Proxy.h>
@@ -129,15 +130,19 @@ void XeLL::set_marker(IUnknown* pDevice, const MarkerParams& marker_params)
     switch (marker_params.marker_type)
     {
     case MarkerType::SIMULATION_START:
+    {
+        const bool slept = input_sleep.on_simulation_start(marker_params.frame_id, GetCurrentThreadId());
         simulation_start_last_id = marker_params.frame_id;
 
         // Call sleep just before simulation start if sleep isn't getting called
-        if (sleep_last_id + 10 < simulation_start_last_id)
+        if (!slept && sleep_last_id + 10 < simulation_start_last_id)
             xell_sleep(frame_id);
 
         add_marker(frame_id, XELL_SIMULATION_START);
         break;
+    }
     case MarkerType::SIMULATION_END:
+        input_sleep.on_simulation_end(marker_params.frame_id);
         add_marker(frame_id, XELL_SIMULATION_END);
         break;
     case MarkerType::RENDERSUBMIT_START:
@@ -147,14 +152,21 @@ void XeLL::set_marker(IUnknown* pDevice, const MarkerParams& marker_params)
         add_marker(frame_id, XELL_RENDERSUBMIT_END);
         break;
     case MarkerType::PRESENT_START:
+        input_sleep.on_present_start(marker_params.frame_id, GetCurrentThreadId());
         add_marker(frame_id, XELL_PRESENT_START);
         break;
     case MarkerType::PRESENT_END:
         add_marker(frame_id, XELL_PRESENT_END);
         break;
-    // case MarkerType::INPUT_SAMPLE:
-    //     add_marker(marker_params.frame_id, XELL_INPUT_SAMPLE);
-    // break;
+    case MarkerType::INPUT_SAMPLE:
+        // Not sent to XeLL, only the place to sleep
+        if (input_sleep.on_input_sample(marker_params.frame_id, GetCurrentThreadId(),
+                                        Config::Instance()->LowLatencySleepBeforeInput.value_or_default(),
+                                        sleep_last_id + 10 < marker_params.frame_id))
+        {
+            xell_sleep(frame_id);
+        }
+        break;
     default:
         break;
     }
@@ -193,7 +205,8 @@ void XeLL::sleep(std::optional<uint32_t> frame_id)
         sleep_last_id = simulation_start_last_id + 1;
     }
 
-    xell_sleep((uint32_t) sleep_last_id);
+    if (input_sleep.on_sleep())
+        xell_sleep((uint32_t) sleep_last_id);
 }
 
 xell_result_t XeLL::xellGetFramesReports(xell_frame_report_t* outdata) const

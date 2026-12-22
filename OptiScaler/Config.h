@@ -1470,6 +1470,7 @@ class Config
     CustomOptional<ForceReflex> FN_ForceReflex { ForceReflex::InGame };
     CustomOptional<LowLatencyInput> LowLatencyInput { LowLatencyInput::Auto };
     CustomOptional<LowLatencyMode> LowLatencyOutput { LowLatencyMode::Auto };
+    CustomOptional<bool> LowLatencySleepBeforeInput { false };
 
     // Inputs
     CustomOptional<bool> EnableDlssInputs { true };
