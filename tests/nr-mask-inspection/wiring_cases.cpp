@@ -2,6 +2,7 @@
 // against the production frame, constants and pass structs. What surrounds them here is a script, not the pass.
 #include "retoque/dlssnr/DlssNr_MaskInspection.h"
 #include "retoque/dlssnr/DlssNr_PassSettings.h"
+#include "retoque/dlssnr/DlssNr_Reapply.h"
 #include "retoque/shaders/dlssnr/DlssNr_Common.h"
 
 #include <cstdio>

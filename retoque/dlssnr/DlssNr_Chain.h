@@ -98,14 +98,22 @@ struct Schedule
 template <class Surface> struct Routing
 {
     Surface original, first, second, answer;
-    uint32_t completed = 0;
+    uint32_t completed = 0; // passes whose result is in `answer`, re-applied ones included
+    uint32_t reapplied = 0; // the ones among them that ran no model (DlssNr_Reapply.h)
     Routing(Surface proxy, Surface a, Surface b) : original(proxy), first(a), second(b), answer(proxy) {}
     Surface Input() const { return answer; }
-    Surface Output() const { return completed % 2 == 0 ? first : second; }
+    Surface Output() const { return answer == first ? second : first; }
     void Success()
     {
         answer = Output();
         ++completed;
+    }
+    uint32_t Models() const { return completed - reapplied; }
+    void Reapplied(Surface target, uint32_t run)
+    {
+        answer = target;
+        completed += run;
+        reapplied += run;
     }
 };
 

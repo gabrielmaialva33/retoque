@@ -85,7 +85,9 @@
 #include "DlssNr_Cadence_Dx12.h"
 #include <dlssnr/DlssNr_Cadence.h>
 #include "DlssNr_PassClamp_Dx12.h"
+#include "DlssNr_Reapply_Dx12.h"
 #include <dlssnr/DlssNr_PassClamp.h>
+#include <dlssnr/DlssNr_Reapply.h>
 #include "DlssNr_Dejitter_Dx12.h"
 #include <dlssnr/DlssNr_Dejitter.h>
 #include "DlssNr_PostAdjust_Dx12.h"
@@ -219,6 +221,7 @@ DlssNr::Detail::StableExtent g_chainExtent;
 DlssNr::Detail::StableExtent g_postExtent;
 
 std::atomic<unsigned int> g_activePasses { 0 };
+std::atomic<unsigned int> g_reappliedPasses { 0 };
 std::atomic<const char*> g_chainStatus { "Single pass (master settings)" };
 
 // Set by every entry point that finds the pass switched off, taken by the next Dispatch. The model's
@@ -891,6 +894,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
 
     g_activePasses = 0;
+    g_reappliedPasses = 0;
 
     // The advisor and the model must see the same device-local scale even if another route runs.
     const auto adapter = DlssNr::ResolveAdapter(_device->GetAdapterLuid());
@@ -1597,6 +1601,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ParkNrResource(g_nr.passPing);
             ParkNrResource(g_nr.passClampScratch);
             ParkNrResource(g_nr.passClampScratch2);
+            ParkNrResource(g_nr.passReapplySpare);
             ParkNrResource(g_nr.depthMatched);
             ParkNrResource(g_nr.motionMatched);
             ParkNrResource(g_nr.motionDejittered);
@@ -1605,10 +1610,18 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     const bool passClampCfg = cfg.DlssNrPassClamp.value_or_default();
     const float passFeedbackSanitized = DlssNr::PassClamp::SanitizeFeedback(cfg.DlssNrPassFeedback.value_or_default());
+    // The clamp runs before each model pass after the first, so it counts those, not the passes that repeat a change.
+    const uint32_t chainModels = DlssNr::Reapply::ModelPasses(passSnapshot);
     const bool passClampWanted =
-        chainEnabled && DlssNr::PassClamp::Active(passSnapshot.Count, passClampCfg, passFeedbackSanitized);
+        chainEnabled && DlssNr::PassClamp::Active(chainModels, passClampCfg, passFeedbackSanitized);
     const bool passClampSecondWanted =
-        chainEnabled && DlssNr::PassClamp::NeedsSecondScratch(passSnapshot.Count, passClampCfg, passFeedbackSanitized);
+        chainEnabled && DlssNr::PassClamp::NeedsSecondScratch(chainModels, passClampCfg, passFeedbackSanitized);
+    const bool reapplyWanted = chainEnabled && DlssNr::Reapply::Any(passSnapshot);
+    const float reapplyGain =
+        reapplyWanted ? DlssNr::Reapply::SanitizeGain(cfg.DlssNrReapplyGain.value_or_default()) : 0.0f;
+    const bool reapplySpareWanted = reapplyWanted && DlssNr::Reapply::NeedsSpare(passSnapshot, passClampWanted);
+    if (!reapplySpareWanted)
+        ParkNrResource(g_nr.passReapplySpare);
 
     if (!passClampWanted)
     {
@@ -1644,10 +1657,17 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_nr.builtPassClamp = passClampCfg;
             g_nr.builtPassFeedback = passFeedbackSanitized;
         }
+        if (reapplyGain != g_nr.builtReapplyGain)
+        {
+            // A model pass after a re-applied one is now shown another picture than its history was made from.
+            for (unsigned i = 1; i < NrState::kMaxPasses; ++i)
+                g_nr.passReset[i] = true;
+            g_nr.builtReapplyGain = reapplyGain;
+        }
         for (unsigned i = 1; i < NrState::kMaxPasses; ++i)
         {
-            if (g_nr.passFeature[i] &&
-                (i >= passSnapshot.Count || g_nr.passBuilt[i].Preset != passSnapshot.Settings[i].Preset))
+            if (g_nr.passFeature[i] && (i >= passSnapshot.Count || DlssNr::Reapply::IsReapplied(passSnapshot, i) ||
+                                        g_nr.passBuilt[i].Preset != passSnapshot.Settings[i].Preset))
             {
                 ParkNrFeature(g_nr.passFeature[i]);
                 for (unsigned downstream = i; downstream < NrState::kMaxPasses; ++downstream)
@@ -1683,6 +1703,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         retireMismatch(g_nr.colorSmall, workWidth, workHeight);
         retireMismatch(g_nr.passClampScratch, workWidth, workHeight);
         retireMismatch(g_nr.passClampScratch2, workWidth, workHeight);
+        retireMismatch(g_nr.passReapplySpare, workWidth, workHeight);
         retireMismatch(g_nr.postAdjustScratch, width, height);
     }
     // Publish only after validation: admission above can defer a changed contract for another frame.
@@ -1897,6 +1918,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         for (unsigned i = 1; i < passSnapshot.Count; ++i)
         {
+            if (DlssNr::Reapply::IsReapplied(passSnapshot, i))
+                continue; // no model, so no instance to build
             if (g_nr.passFailed[i])
                 break;
             if (g_nr.passFeature[i])
@@ -1947,14 +1970,25 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                      g_nr.measuredModelBytes);
             break;
         }
-        if (passClampWanted && g_nr.passFeature[1] != nullptr)
+        const auto extraModels = std::count_if(std::begin(g_nr.passFeature) + 1, std::end(g_nr.passFeature),
+                                               [](const void* feature) { return feature != nullptr; });
+        if (passClampWanted && extraModels >= 1)
         {
             if (!g_nr.passClamp && DlssNr_PassClamp_Dx12::Available())
                 g_nr.passClamp = new DlssNr_PassClamp_Dx12("DLSS-NR pass clamp", device);
             if (!g_nr.passClampScratch)
                 g_nr.passClampScratch = CreateScratch(device, desc.Format, workWidth, workHeight);
-            if (passClampSecondWanted && g_nr.passFeature[2] != nullptr && !g_nr.passClampScratch2)
+            if (passClampSecondWanted && extraModels >= 2 && !g_nr.passClampScratch2)
                 g_nr.passClampScratch2 = CreateScratch(device, desc.Format, workWidth, workHeight);
+        }
+        if (reapplyWanted)
+        {
+            if (!g_nr.passReapply && DlssNr_Reapply_Dx12::Available())
+                g_nr.passReapply = new DlssNr_Reapply_Dx12("DLSS-NR re-apply", device);
+            if (!g_nr.passPing)
+                g_nr.passPing = CreateScratch(device, desc.Format, workWidth, workHeight);
+            if (reapplySpareWanted && !g_nr.passReapplySpare)
+                g_nr.passReapplySpare = CreateScratch(device, desc.Format, workWidth, workHeight);
         }
     }
 
@@ -2114,12 +2148,15 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cadenceSettings = Cadence::Mix(cadenceSettings, pass.LocalTone);
         cadenceSettings = Cadence::Mix(cadenceSettings, pass.SkinStructure);
         cadenceSettings = Cadence::Mix(cadenceSettings, pass.AutoMask ? 1u : 0u);
+        cadenceSettings = Cadence::Mix(cadenceSettings, pass.Reapply ? 1u : 0u);
     }
     if (passClampWanted)
     {
         cadenceSettings = Cadence::Mix(cadenceSettings, passClampCfg ? 1u : 0u);
         cadenceSettings = Cadence::Mix(cadenceSettings, passFeedbackSanitized);
     }
+    if (reapplyWanted)
+        cadenceSettings = Cadence::Mix(cadenceSettings, reapplyGain);
     cadenceSettings = Cadence::Mix(cadenceSettings, isHdrBuffer ? 1u : 0u);
     cadenceSettings = Cadence::Mix(cadenceSettings, static_cast<uint32_t>(cfg.DlssNrReversibleMode.value_or_default()));
     cadenceSettings = Cadence::Mix(cadenceSettings, static_cast<uint32_t>(nrScalerForChain));
@@ -3090,7 +3127,8 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         const bool carriedOk = g_nr.cadence != nullptr && g_nr.cadence->Carry(cmdList, cadenceFrame, cadence.chainStart,
                                                                               uiAlpha, cadenceSmooth, g_nr.output);
         result = carriedOk ? 1 : 0; // 1 is NVSDK_NGX_Result_Success: the resolve composes it like an answer
-        g_activePasses = g_nr.cadencePasses;
+        g_activePasses = g_nr.cadencePasses - g_nr.cadenceReapplied;
+        g_reappliedPasses = g_nr.cadenceReapplied;
     }
     else
     {
@@ -3138,6 +3176,43 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ID3D12Resource* prevPassInput = modelInput;
             for (unsigned i = 1; i < passSnapshot.Count; ++i)
             {
+                // A run of passes that repeat the last model pass's change is one dispatch over that pass's own input
+                // and answer. It has no history, so nothing of it waits on a reset.
+                if (const unsigned run = DlssNr::Reapply::Run(passSnapshot, i))
+                {
+                    auto* shown = prevPassInput;
+                    auto* changed = chain.answer;
+                    auto* repeated =
+                        DlssNr::Reapply::Target(changed, shown, chain.first, chain.second, g_nr.passReapplySpare);
+                    bool repeatedOk = false;
+                    if (g_nr.passReapply != nullptr && g_nr.passReapply->IsInit() && repeated != nullptr)
+                    {
+                        Barrier(cmdList, changed, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        if (shown != modelInput)
+                            Barrier(cmdList, shown, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        repeatedOk = g_nr.passReapply->Dispatch(cmdList, changed, shown, repeated, workWidth,
+                                                                workHeight, static_cast<float>(run) * reapplyGain);
+                        if (shown != modelInput)
+                            Barrier(cmdList, shown, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                        Barrier(cmdList, changed, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    }
+                    if (!repeatedOk)
+                    {
+                        for (unsigned downstream = i; downstream < NrState::kMaxPasses; ++downstream)
+                            g_nr.passReset[downstream] = true;
+                        ChainStatus("Re-applied pass unavailable; last successful answer retained");
+                        break;
+                    }
+                    chain.Reapplied(repeated, run);
+                    for (unsigned covered = i; covered < i + run; ++covered)
+                        g_nr.passReset[covered] = false;
+                    i += run - 1;
+                    continue;
+                }
                 if (!g_nr.passFeature[i] || g_nr.passFailed[i] || observedFrame <= g_nr.creationFrame[i] ||
                     !DlssNr::Submission::Completed(g_nr.creation[i]))
                 {
@@ -3151,7 +3226,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 }
                 if (passClampWanted &&
                     (g_nr.passClamp == nullptr || !g_nr.passClamp->IsInit() || g_nr.passClampScratch == nullptr ||
-                     (i >= 2 && g_nr.passClampScratch2 == nullptr)))
+                     (chain.Models() >= 2 && g_nr.passClampScratch2 == nullptr)))
                 {
                     for (unsigned downstream = i; downstream < NrState::kMaxPasses; ++downstream)
                         g_nr.passReset[downstream] = true;
@@ -3162,8 +3237,9 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 auto* answer = chain.Output();
                 if (passClampWanted)
                 {
+                    // Counted in model passes, so the target alternates away from the previous one, which is the proxy.
                     const auto boundary = DlssNr::PassClamp::PlanBoundary(
-                        i, input, prevPassInput, g_nr.passClampScratch, g_nr.passClampScratch2);
+                        chain.Models(), input, prevPassInput, g_nr.passClampScratch, g_nr.passClampScratch2);
                     Barrier(cmdList, boundary.raw, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
                             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     if (boundary.proxy != modelInput)
@@ -3223,16 +3299,20 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                              workWidth, workHeight, cpuMs);
             }
         }
-        g_activePasses = chain.completed;
+        g_activePasses = chain.Models();
+        g_reappliedPasses = chain.reapplied;
         g_nr.cadencePasses = chain.completed;
+        g_nr.cadenceReapplied = chain.reapplied;
         if (chainEnabled && chain.completed == passSnapshot.Count)
             ChainStatus("All requested passes completed; one final composition");
         if (chainEnabled && (isLogFrame || chain.completed != passSnapshot.Count))
         {
             static unsigned previousRequested = 0, previousCompleted = 0;
             if (isLogFrame || previousRequested != passSnapshot.Count || previousCompleted != chain.completed)
-                LOG_INFO("DLSS-NR chain: requested={} completed={} present={} stage={} status={}", passSnapshot.Count,
-                         chain.completed, observedFrame, beforeUpscale ? "before" : "after", g_chainStatus.load());
+                LOG_INFO("DLSS-NR chain: requested={} completed={} (re-applied={} gain={:.3f}) present={} stage={} "
+                         "status={}",
+                         passSnapshot.Count, chain.completed, chain.reapplied, reapplyGain, observedFrame,
+                         beforeUpscale ? "before" : "after", g_chainStatus.load());
             previousRequested = passSnapshot.Count;
             previousCompleted = chain.completed;
         }
@@ -3750,8 +3830,12 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             seen.requestedPasses = passSnapshot.Count;
             seen.evaluatedPasses = carried ? g_nr.cadencePasses : chain.completed;
             for (uint32_t i = 0; i < passSnapshot.Count && i < DlssNr::MaskInspection::kMaxPasses; ++i)
-                seen.passes[i] = { DlssNr::MaskInspection::Centi(passSnapshot.Settings[i].SkinStructure),
-                                   passSnapshot.Settings[i].AutoMask };
+                // A re-applied pass repeats the change its model pass's settings made.
+                seen.passes[i] = {
+                    DlssNr::MaskInspection::Centi(
+                        passSnapshot.Settings[DlssNr::Reapply::ModelPassOf(passSnapshot, i)].SkinStructure),
+                    passSnapshot.Settings[DlssNr::Reapply::ModelPassOf(passSnapshot, i)].AutoMask
+                };
             seen.detail = DlssNr::MaskInspection::Centi(resolveParams.TransferStrength);
             seen.maxRatio = DlssNr::MaskInspection::Centi(std::max(resolveParams.MaxRatio, 1.0f));
             seen.residualLimit = DlssNr::MaskInspection::Centi(resolveParams.ResidualLimit);
@@ -4168,7 +4252,7 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         carried ? timingMetadataReady && wrote && result == 1
                 : timingMetadataReady && wrote && result == 1 && chain.completed == passSnapshot.Count;
     advisorScope.complete = timingComplete;
-    timing.FinishOnScopeExit(carried ? 0u : chain.completed, timingComplete);
+    timing.FinishOnScopeExit(carried ? 0u : chain.Models(), timingComplete);
     DlssNr::Replay::NoteDispatch(wrote, carried, cadence.cadence, passSnapshot.Count, carried ? 0u : chain.completed,
                                  result);
 
@@ -7419,11 +7503,13 @@ bool ObservedRayReconstructionRoute()
     return g_lastAfterRayReconstruction;
 }
 unsigned int ActivePassCount() { return g_activePasses.load(); }
+unsigned int ReappliedPassCount() { return g_reappliedPasses.load(); }
 const char* MultipassStatus() { return g_chainStatus.load(); }
 bool PreviousModelRetained() { return GenerationRetained(); }
 const char* CadenceStatus() { return g_cadenceStatus.load(); }
 bool CadenceAvailable() { return DlssNr_Cadence_Dx12::Available(); }
 bool PassClampAvailable() { return DlssNr_PassClamp_Dx12::Available(); }
+bool ReapplyAvailable() { return DlssNr_Reapply_Dx12::Available(); }
 bool DejitterAvailable() { return DlssNr_Dejitter_Dx12::Available(); }
 bool PostAdjustAvailable() { return DlssNr_PostAdjust_Dx12::Available(); }
 bool BufferIsLinearHdr() { return g_lastLinearHdr.load(); }
@@ -7631,7 +7717,7 @@ void Shutdown()
         g_nr.passPing = nullptr;
     }
 
-    for (ID3D12Resource** r : { &g_nr.passClampScratch, &g_nr.passClampScratch2 })
+    for (ID3D12Resource** r : { &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.passReapplySpare })
     {
         if (*r != nullptr)
         {
@@ -7645,6 +7731,9 @@ void Shutdown()
         delete g_nr.passClamp;
         g_nr.passClamp = nullptr;
     }
+    delete g_nr.passReapply;
+    g_nr.passReapply = nullptr;
+    g_nr.builtReapplyGain = 0.0f;
     g_nr.builtPassClampActive = false;
     g_nr.builtPassClamp = false;
     g_nr.builtPassFeedback = 1.0f;
@@ -7800,7 +7889,7 @@ void Shutdown()
 
     for (ID3D12Resource** r :
          { &g_nr.alt.output, &g_nr.alt.colorCopy, &g_nr.alt.hdrCopy, &g_nr.alt.colorSmall, &g_nr.alt.outputNative,
-           &g_nr.alt.passPing, &g_nr.alt.passClampScratch, &g_nr.alt.passClampScratch2 })
+           &g_nr.alt.passPing, &g_nr.alt.passClampScratch, &g_nr.alt.passClampScratch2, &g_nr.alt.passReapplySpare })
     {
         if (*r != nullptr)
             (*r)->Release();

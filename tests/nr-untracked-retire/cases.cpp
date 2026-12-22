@@ -176,6 +176,9 @@ struct DlssNr_Pulse_Dx12
 struct DlssNr_MotionProbe_Dx12
 {
 };
+struct DlssNr_Reapply_Dx12
+{
+};
 struct DlssNr_PassClamp_Dx12
 {
 };

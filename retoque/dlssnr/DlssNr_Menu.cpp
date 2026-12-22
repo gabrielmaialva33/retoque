@@ -12,6 +12,7 @@
 #include "DlssNr_CostAlert.h"
 #include "DlssNr_LightLimit.h"
 #include "DlssNr_PassClamp.h"
+#include "DlssNr_Reapply.h"
 #include "DlssNr_Dejitter.h"
 #include "DlssNr_PostAdjust.h"
 #include "DlssNr_DiagnosticReport.h"
@@ -1274,13 +1275,15 @@ static void RenderPassControls(Config* config, bool vulkan, bool showIndividualS
     }
     // The cost where the count is chosen (bounded-chain.md, "Ten passes"): every pass is the whole model again, with
     // its own instance and history in video memory. One pass is the plain model and says nothing.
-    if (snapshot.Count > 1)
+    if (const auto models = DlssNr::Reapply::ModelPasses(snapshot); models > 1)
         ImGui::TextDisabled(Localization::Tr("Cost: %ux the model's GPU time and %u model instances in video memory."),
-                            snapshot.Count, snapshot.Count);
+                            models, models);
     const auto completedPasses = DlssNr::ActivePassCount();
     ImGui::Text(completedPasses == 1 ? Localization::Tr("Last evaluation: %u successful model pass")
                                      : Localization::Tr("Last evaluation: %u successful model passes"),
                 completedPasses);
+    if (const auto reapplied = DlssNr::ReappliedPassCount(); reapplied > 0)
+        ImGui::Text(Localization::Tr("Passes that repeated the change: %u"), reapplied);
     ImGui::TextWrapped("%s", Localization::Tr(DlssNr::MultipassStatus()));
     // A statement, not a control (DEVELOPMENT.md 2.12): what raising the passes without a restart costs, for as long
     // as it costs it, because the status line above moves on.
@@ -1344,6 +1347,30 @@ static void RenderPassControls(Config* config, bool vulkan, bool showIndividualS
     ImGui::TextUnformatted(
         Localization::Tr("Check a field to set it for this pass; uncheck it to inherit the master value."));
     bool changed = false;
+    if (pass > 0 && DlssNr::ReapplyAvailable())
+    {
+        bool reapply = sparse.Reapply.value_or(false);
+        if (MenuLayout::Checkbox(Localization::Label("Re-apply previous change###nrPassReapply"), &reapply))
+        {
+            sparse.Reapply = reapply ? std::optional<bool>(true) : std::nullopt;
+            changed = true;
+        }
+        HelpMarker("This pass runs no model. It repeats the change made by the last pass that did, so it looks close "
+                   "to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.");
+        if (reapply)
+        {
+            float gain = DlssNr::Reapply::SanitizeGain(config->DlssNrReapplyGain.value_or_default());
+            if (ImGui::SliderFloat(MenuLayout::FieldLabel(Localization::Label("Re-apply gain###nrReapplyGain")), &gain,
+                                   0.0f, DlssNr::Reapply::MaxGain, "%.2f"))
+                config->DlssNrReapplyGain = DlssNr::Reapply::SanitizeGain(gain);
+            ImGui::SameLine();
+            if (ImGui::SmallButton(Localization::Label("Reset##reapplyGain")))
+                config->DlssNrReapplyGain = DlssNr::Reapply::DefaultGain;
+            HelpMarker("How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came "
+                       "closest to a real second pass.");
+        }
+    }
+    ImGui::BeginDisabled(sparse.Reapply.value_or(false));
     changed |= PassFloat("Intensity", sparse.Intensity, master.Intensity, 0.0f);
     changed |= PassFloat("Local structure", sparse.LocalStructure, master.LocalStructure, 0.0f);
     changed |= PassFloat("Local tone", sparse.LocalTone, master.LocalTone, 0.0f);
@@ -1384,6 +1411,7 @@ static void RenderPassControls(Config* config, bool vulkan, bool showIndividualS
             ImGui::TextUnformatted(Localization::Tr(master.AutoMask ? "on" : "off"));
         ImGui::PopID();
     }
+    ImGui::EndDisabled();
     if (sparse != DlssNrPassSettings {} &&
         ImGui::SmallButton(Localization::Label("Inherit all master settings###nrClearPass")))
     {

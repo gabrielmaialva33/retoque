@@ -148,6 +148,11 @@ Last evaluation: %u successful model passes	上次评估：成功完成 %u 遍�
 Individual pass settings	每遍单独设置
 Interpass clamp	遍间钳制
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	在第 N+1 遍读取第 N 遍输出之前，相对第 N 遍自身的输入保持色相地钳制范围并清理 NaN/Inf。仅限 D3D12；关闭时不变。
+Passes that repeated the change: %u	重复该更改的遍数：%u
+Re-apply previous change	重新应用上一次更改
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	此遍不运行模型。它重复最后一次运行模型的那一遍所做的更改，因此效果接近第二遍，而开销几乎为零：没有模型耗时，也不占用额外显存。仅限 D3D12。
+Re-apply gain	重新应用增益
+How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	每个重新应用的遍添加多少该更改：1.00 为完全重复，0.81 最接近真正的第二遍。
 Pass feedback	遍间反馈混合
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	在传递给下一遍之前，将每一遍的输出向该遍自身的输入混合（1.00 = 完整输出，0.00 = 保持该遍输入不变）并清理 NaN/Inf。仅限 D3D12。
 De-jitter motion vectors	运动矢量去抖动

@@ -53,7 +53,7 @@ def check_source_guards(renderer: str, vcxproj: str, filters: str) -> None:
         assert vcxproj.count(f'Include="{item}"') == 1, f'OptiScaler.vcxproj missing {item}'
         assert filters.count(f'Include="{item}"') == 1, f'OptiScaler.vcxproj.filters missing {item}'
 
-    assert re.search(r'DlssNr::PassClamp::PlanBoundary\(\s*i,\s*input,\s*prevPassInput,', renderer), \
+    assert re.search(r'DlssNr::PassClamp::PlanBoundary\(\s*chain\.Models\(\),\s*input,\s*prevPassInput,', renderer), \
         'Dispatch does not route interpass boundaries through PlanBoundary(..., prevPassInput, ...)'
     assert 'prevPassInput = input;' in renderer, \
         'Dispatch does not advance prevPassInput to each pass\'s own input'
@@ -116,7 +116,7 @@ check_source_guards(renderer, vcxproj, filters)
 
 SOURCE_MUTANTS = [
     ('stale_modelInput_proxy', renderer.replace('prevPassInput = input;', '', 1), vcxproj, filters),
-    ('unparked_scratch2_in_untracked', renderer.replace('&g_nr.passClampScratch2,', '', 1), vcxproj, filters),
+    ('unparked_scratch2_in_untracked', renderer.replace('&g_nr.passClampScratch2,\n', '\n', 1), vcxproj, filters),
     ('unparked_scratch2_in_room', renderer.replace('&g_nr.passClampScratch2', ''), vcxproj, filters),
     ('unswapped_alt_scratch', renderer.replace('std::swap(g_nr.passClampScratch, alt.passClampScratch);', '', 1),
      vcxproj, filters),

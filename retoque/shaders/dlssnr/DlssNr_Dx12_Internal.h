@@ -47,6 +47,7 @@ class DlssNr_Cadence_Dx12;
 class DlssNr_GuideMatch_Dx12;
 class DlssNr_Periphery_Dx12;
 class DlssNr_PassClamp_Dx12;
+class DlssNr_Reapply_Dx12;
 class DlssNr_Dejitter_Dx12;
 class DlssNr_PostAdjust_Dx12;
 class DlssNr_PresentHdr_Dx12;
@@ -218,6 +219,11 @@ struct NrState
     bool builtPassClampActive = false;
     bool builtPassClamp = false;
     float builtPassFeedback = 1.0f;
+    // Passes that repeat the last model pass's change (DlssNr_Reapply.h). The spare texture exists only for a chain
+    // whose shape needs a third one.
+    ID3D12Resource* passReapplySpare = nullptr;
+    DlssNr_Reapply_Dx12* passReapply = nullptr;
+    float builtReapplyGain = 0.0f;
     DlssNrResolvedPassSettings passBuilt[kMaxPasses] {};
     // Every pass starts with its history reset pending.
     std::array<bool, kMaxPasses> passReset = []
@@ -285,6 +291,7 @@ struct NrState
         ID3D12Resource* passPing = nullptr;
         ID3D12Resource* passClampScratch = nullptr;
         ID3D12Resource* passClampScratch2 = nullptr;
+        ID3D12Resource* passReapplySpare = nullptr;
     } alt;
 
     // The transfer of the frame the surfaces last served (docs/dlssnr/design/format-swap-history.md): an RGBA8/BGRA8
@@ -322,6 +329,7 @@ struct NrState
     DlssNr_Cadence_Dx12* cadence = nullptr;
     uint64_t featureGeneration = 0;
     unsigned int cadencePasses = 0;
+    unsigned int cadenceReapplied = 0; // of those, the ones that ran no model
 
     // The light limiter at any cadence (docs/dlssnr/design/light-limiter.md, [DlssNr] LightLimiter): the cadence's pass
     // built for the limiter alone, for one working size, parked when that changes or the key is off; and the gate that
@@ -542,6 +550,7 @@ struct NrRetired
     DlssNr_GuideMatch_Dx12* guideMatch = nullptr;
     DlssNr_Periphery_Dx12* periphery = nullptr;
     DlssNr_PassClamp_Dx12* passClamp = nullptr;
+    DlssNr_Reapply_Dx12* passReapply = nullptr;
     DlssNr_Dejitter_Dx12* dejitterPass = nullptr;
     DlssNr_PostAdjust_Dx12* postAdjust = nullptr;
 };
@@ -736,6 +745,7 @@ extern DlssNr::Chain::Schedule g_chainSchedule;
 extern DlssNr::Detail::StableExtent g_chainExtent;
 extern DlssNr::Detail::StableExtent g_postExtent;
 extern std::atomic<unsigned int> g_activePasses;
+extern std::atomic<unsigned int> g_reappliedPasses;
 extern std::atomic<const char*> g_chainStatus;
 extern std::atomic<bool> g_resetOnReturn;
 extern std::atomic<bool> g_lastLinearHdr;

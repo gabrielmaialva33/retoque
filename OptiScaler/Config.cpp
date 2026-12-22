@@ -626,6 +626,7 @@ bool Config::Reload(std::filesystem::path iniPath)
                 DlssNrIndividualPassSettings.set_from_config(readBool("DlssNr", "IndividualPassSettings"));
                 DlssNrPassClamp.set_from_config(readBool("DlssNr", "PassClamp"));
                 DlssNrPassFeedback.set_from_config(readFloat("DlssNr", "PassFeedback"));
+                DlssNrReapplyGain.set_from_config(readFloat("DlssNr", "ReapplyGain"));
                 DlssNrDejitterMotionVectors.set_from_config(readBool("DlssNr", "DejitterMotionVectors"));
                 DlssNrPostExposure.set_from_config(readFloat("DlssNr", "PostExposure"));
                 DlssNrPostBrightness.set_from_config(readFloat("DlssNr", "PostBrightness"));
@@ -2260,6 +2261,7 @@ bool Config::SaveIni()
             ini.SetValue("DlssNr", "PassClamp", GetBoolValue(config->DlssNrPassClamp.value_for_config()).c_str());
             ini.SetValue("DlssNr", "PassFeedback",
                          GetFloatValue(config->DlssNrPassFeedback.value_for_config()).c_str());
+            ini.SetValue("DlssNr", "ReapplyGain", GetFloatValue(config->DlssNrReapplyGain.value_for_config()).c_str());
             ini.SetValue("DlssNr", "DejitterMotionVectors",
                          GetBoolValue(config->DlssNrDejitterMotionVectors.value_for_config()).c_str());
             ini.SetValue("DlssNr", "PostExposure",

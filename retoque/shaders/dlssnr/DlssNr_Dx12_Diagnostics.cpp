@@ -18,6 +18,7 @@
 #include <dlssnr/DlssNr_ReplayClock.h>
 #include <dlssnr/DlssNr_Exposure.h>
 #include <dlssnr/DlssNr_Chain.h>
+#include <dlssnr/DlssNr_Reapply.h>
 #include <dlssnr/DlssNr_Consumers.h>
 #include <dlssnr/DlssNr_Submission.h>
 #include <dlssnr/DlssNr_ModelLog.h>
@@ -141,6 +142,12 @@ std::string TimingContract(const Config& cfg, const DlssNrPassSnapshot& passes, 
     for (unsigned i = 0; i < passes.Count; ++i)
     {
         const auto& pass = passes.Settings[i];
+        if (DlssNr::Reapply::IsReapplied(passes, i))
+        {
+            contract += std::format(" pass{}=[reapply,gain={}]", i + 1,
+                                    DlssNr::Reapply::SanitizeGain(cfg.DlssNrReapplyGain.value_or_default()));
+            continue;
+        }
         contract += std::format(" pass{}=[preset={},style={},intensity={},structure={},tone={},skin={},mask={}]", i + 1,
                                 pass.Preset, pass.Style, pass.Intensity, pass.LocalStructure, pass.LocalTone,
                                 pass.SkinStructure, pass.AutoMask);

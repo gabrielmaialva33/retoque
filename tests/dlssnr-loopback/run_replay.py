@@ -41,7 +41,7 @@ ALLOW_UNORDERED_ACCESS, DENY_SHADER_RESOURCE = 0x4, 0x8
 # adds two consecutive 500 ms settle gates, so 160 frames at 120 Hz of logical time (1.33 s) before scoring.
 CORPUS_FRAMES = int(os.environ.get('LOOPBACK_REPLAY_FRAMES', '256'))
 CORPUS_WARMUP = int(os.environ.get('LOOPBACK_REPLAY_WARMUP', '160'))
-# name -> [DlssNr] keys, None for the NR-off control. Order matters: the first every-frame run is the reference.
+# name -> [DlssNr] keys (or "Section/Key"), None for the NR-off control. Order matters: the first every-frame run is the reference.
 DEFAULT_VARIANTS = {
     'off': None,
     'every-a': {'Cadence': '1'},
@@ -150,7 +150,10 @@ def write_ini(directory, settings):
         '[DlssNr]\nEnabled=' + str(enabled).lower() + '\n'
         'HookMethod=1\nWorkingScale=1\nWhitePointSource=0\nWhitePointScale=1\n'
         'ApplyModel=true\nTransferStrength=1\nColourStrength=1\nSessionGuard=false\n' +
-        ''.join(f'{key}={value}\n' for key, value in (settings or {}).items()))
+        ''.join(f'{key}={value}\n' for key, value in (settings or {}).items() if '/' not in key) +
+        # "DlssNr.Pass2/Reapply": a key of another section.
+        ''.join('[{}]\n{}={}\n'.format(*key.split('/', 1), value) for key, value in (settings or {}).items()
+                if '/' in key))
 
 
 def producer(runner):

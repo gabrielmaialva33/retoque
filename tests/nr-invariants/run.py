@@ -180,6 +180,21 @@ if len(failures) == before:
     print(f'PASS: {len(clamp_cpp)} ordered 4-byte constants match between DlssNr_PassClamp_Dx12::Constants and its cbuffer')
 
 before = len(failures)
+reapply_pass = (nr / 'shaders/dlssnr/DlssNr_Reapply_Dx12.h').read_text()
+reapply_hlsl = (nr / 'shaders/dlssnr/precompile/dlssnr_reapply.hlsl').read_text()
+reapply_cpp = [(t.replace('uint32_t', 'uint'), n.lower()) for t, n in
+             re.findall(r'\b(uint32_t|float)\s+(\w+)\s*(?:=[^;]*)?;',
+                        re.sub(r'//[^\n]*', '', body(reapply_pass, 'struct alignas(256) Constants')))]
+reapply_cb = [(t, n[1:].lower() if n.startswith('g') else n.lower()) for t, n in
+            re.findall(r'\b(uint|float)\s+(\w+)\s*;', re.sub(r'//[^\n]*', '', body(reapply_hlsl, 'cbuffer Params')))]
+if not reapply_cpp:
+    fail('no fields parsed from DlssNr_Reapply_Dx12::Constants')
+elif reapply_cpp != reapply_cb:
+    fail(f'DlssNr_Reapply_Dx12::Constants {reapply_cpp} and the Params cbuffer of dlssnr_reapply.hlsl {reapply_cb} differ')
+if len(failures) == before:
+    print(f'PASS: {len(reapply_cpp)} ordered 4-byte constants match between DlssNr_Reapply_Dx12::Constants and its cbuffer')
+
+before = len(failures)
 dejitter_pass = (nr / 'shaders/dlssnr/DlssNr_Dejitter_Dx12.h').read_text()
 dejitter_hlsl = (nr / 'shaders/dlssnr/precompile/dlssnr_dejitter.hlsl').read_text()
 dejitter_cpp = [(t.replace('uint32_t', 'uint'), n.lower()) for t, n in
@@ -312,6 +327,10 @@ if (precompile / 'DlssNr_PassClamp_Shader.cso').exists():
     targets.append(('DlssNr_PassClamp_Shader.cso', 'DlssNr_PassClamp_Shader.h', 'DlssNr_PassClamp_cso', b'DXBC'))
 elif (precompile / 'DlssNr_PassClamp_Shader.h').exists():
     fail('DlssNr_PassClamp_Shader.h is committed without DlssNr_PassClamp_Shader.cso beside it')
+if (precompile / 'DlssNr_Reapply_Shader.cso').exists():
+    targets.append(('DlssNr_Reapply_Shader.cso', 'DlssNr_Reapply_Shader.h', 'DlssNr_Reapply_cso', b'DXBC'))
+elif (precompile / 'DlssNr_Reapply_Shader.h').exists():
+    fail('DlssNr_Reapply_Shader.h is committed without DlssNr_Reapply_Shader.cso beside it')
 if (precompile / 'DlssNr_Dejitter_Shader.cso').exists():
     targets.append(('DlssNr_Dejitter_Shader.cso', 'DlssNr_Dejitter_Shader.h', 'DlssNr_Dejitter_cso', b'DXBC'))
 elif (precompile / 'DlssNr_Dejitter_Shader.h').exists():

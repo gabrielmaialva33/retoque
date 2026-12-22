@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "retoque/dlssnr/DlssNr_PassSettings.h"
+#include "retoque/dlssnr/DlssNr_Reapply.h"
 #include "retoque/shaders/dlssnr/DlssNr_Common.h"
 #define LOG_INFO(...)                                                                                                  \
     do                                                                                                                 \
@@ -31,7 +32,7 @@ struct Config
         DlssNrScalingDownscaler, DlssNrPeripheryCenter { 80 }, DlssNrPeripheryWork { 90 };
     Option<float> DlssNrWhitePointScale { 1 }, DlssNrWhitePointTrim { 1 }, DlssNrScanTrim { 1 },
         DlssNrTransferStrength { 1 }, DlssNrColourStrength { 1 }, DlssNrMaxRatio { 1 }, DlssNrMinRatio { 0 },
-        DlssNrCompareSplit { 0.5f }, DlssNrCompareZoom { 1 };
+        DlssNrCompareSplit { 0.5f }, DlssNrCompareZoom { 1 }, DlssNrReapplyGain { 0.81f };
     TimingSettings settings;
     int writes = 0;
     TimingSettings GetDlssNrGpuTimingSettings() const { return settings; }

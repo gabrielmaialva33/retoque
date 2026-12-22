@@ -49,7 +49,7 @@ assert 'Clock::now()' not in pause and pause.count('DlssNr::ReplayClock::Now()')
 assert 'DlssNr::Replay::NoteSkip("the model was created on this frame; it first runs on the next");' in dispatch
 skip = body(renderer, 'void ReportSkipOnce(const char* reason)')
 assert skip.index('DlssNr::Replay::NoteSkip(reason);') < skip.index('for (const char* logged : seen)')
-tail = dispatch[dispatch.index('timing.FinishOnScopeExit(carried ? 0u : chain.completed, timingComplete);'):]
+tail = dispatch[dispatch.index('timing.FinishOnScopeExit(carried ? 0u : chain.Models(), timingComplete);'):]
 assert tail.index('DlssNr::Replay::NoteDispatch(wrote, carried, cadence.cadence, passSnapshot.Count,') < \
     tail.index('return wrote;')
 # The adapter: unmangled exports outside Source.def, gated by the process environment, entering production.

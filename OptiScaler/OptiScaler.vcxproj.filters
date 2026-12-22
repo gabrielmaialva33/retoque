@@ -2400,13 +2400,25 @@
     <ClInclude Include="..\retoque\dlssnr\DlssNr_PassClamp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_Reapply.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_pass_clamp_rule.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_reapply_rule.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PassClamp_Shader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Dejitter.h">
@@ -2581,6 +2593,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp">

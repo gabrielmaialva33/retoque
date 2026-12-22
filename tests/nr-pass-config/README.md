@@ -11,7 +11,7 @@ are deleted automatically. This directory is outside the release package allow-l
 
 The suite compiles the production portable codec and extracts the actual Config snapshot
 and mutation methods, using the real CustomOptional implementation and SimpleIni library.
-It covers strict numeric parsing, finite/ranged tuning, bounded counts, all seven sparse
+It covers strict numeric parsing, finite/ranged tuning, bounded counts, all eight sparse
 keys, first-valid alias precedence, live master inheritance, explicit master-equal values,
 canonical serialization, real file round trips, removal, retained inactive passes, no
 insertion during reads, and 5,000 concurrent snapshot/mutation transactions. ASan/UBSan

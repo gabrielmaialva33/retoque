@@ -20,6 +20,7 @@
 #include "DlssNr_GuideMatch_Dx12.h"
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_PassClamp_Dx12.h"
+#include "DlssNr_Reapply_Dx12.h"
 #include "DlssNr_Dejitter_Dx12.h"
 #include "DlssNr_PostAdjust_Dx12.h"
 #include <dlssnr/DlssNr_UntrackedRetire.h>
@@ -285,6 +286,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
                                        &g_nr.passPing,
                                        &g_nr.passClampScratch,
                                        &g_nr.passClampScratch2,
+                                       &g_nr.passReapplySpare,
                                        &g_nr.postAdjustScratch,
                                        &g_nr.heldColor,
                                        &g_nr.meter,
@@ -320,6 +322,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
     shaders.guideMatch = std::exchange(g_nr.guideMatch, nullptr);
     shaders.periphery = std::exchange(g_nr.periphery, nullptr);
     shaders.passClamp = std::exchange(g_nr.passClamp, nullptr);
+    shaders.passReapply = std::exchange(g_nr.passReapply, nullptr);
     shaders.dejitterPass = std::exchange(g_nr.dejitterPass, nullptr);
     shaders.postAdjust = std::exchange(g_nr.postAdjust, nullptr);
     g_nrRetired.push_back(shaders);
@@ -336,6 +339,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
     g_nr.builtPassClampActive = false;
     g_nr.builtPassClamp = false;
     g_nr.builtPassFeedback = 1.0f;
+    g_nr.builtReapplyGain = 0.0f;
     g_nr.dejitter.Reset();
     g_nr.reset = true;
     g_nr.passReset.fill(true);
@@ -346,6 +350,7 @@ static void ParkUntrackedGeneration(bool migrating = true)
         g_nr.creationFrame[i] = 0;
     }
     g_nr.cadencePasses = 0;
+    g_nr.cadenceReapplied = 0;
     g_nr.calibFrames = 0;
     InvalidateExposureMeter();
     ForgetCalibration();
@@ -921,6 +926,7 @@ void TickNrRetired(bool shutdown)
         delete retired.guideMatch;
         delete retired.periphery;
         delete retired.passClamp;
+        delete retired.passReapply;
         delete retired.dejitterPass;
         delete retired.postAdjust;
 
@@ -1042,8 +1048,8 @@ bool MakeRoomForGeneration()
         reset = true;
     for (ID3D12Resource** r :
          { &g_nr.output, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall, &g_nr.outputNative, &g_nr.passPing,
-           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.postAdjustScratch, &g_nr.depthMatched,
-           &g_nr.motionMatched, &g_nr.motionDejittered })
+           &g_nr.passClampScratch, &g_nr.passClampScratch2, &g_nr.passReapplySpare, &g_nr.postAdjustScratch,
+           &g_nr.depthMatched, &g_nr.motionMatched, &g_nr.motionDejittered })
     {
         parked |= *r != nullptr;
         ParkNrResource(*r);
@@ -1060,7 +1066,7 @@ void ParkAltSurfaces()
     auto& alt = g_nr.alt;
 
     for (ID3D12Resource** r : { &alt.output, &alt.colorCopy, &alt.hdrCopy, &alt.colorSmall, &alt.outputNative,
-                                &alt.passPing, &alt.passClampScratch, &alt.passClampScratch2 })
+                                &alt.passPing, &alt.passClampScratch, &alt.passClampScratch2, &alt.passReapplySpare })
         ParkNrResource(*r);
 
     alt = {};
@@ -1150,6 +1156,7 @@ void ReleaseSurfacesIfFormatChanged(DXGI_FORMAT needed, unsigned int width, unsi
     std::swap(g_nr.passPing, alt.passPing);
     std::swap(g_nr.passClampScratch, alt.passClampScratch);
     std::swap(g_nr.passClampScratch2, alt.passClampScratch2);
+    std::swap(g_nr.passReapplySpare, alt.passReapplySpare);
     alt.format = outputDesc.Format;
     alt.width = (unsigned int) frameDesc.Width;
     alt.height = frameDesc.Height;
