@@ -36,6 +36,7 @@
 #include "DlssNr_PairCapture.h"
 #include "DlssNr_ReplayRecorderDx12.h"
 #include "DlssNr_PresentSync.h"
+#include "DlssNr_SavedPresets.h"
 #include "DlssNr_Session.h"
 #include "DlssNr_SlNativeNr.h"
 #include "DlssNr_WorkingScale.h"
@@ -2050,6 +2051,7 @@ void RenderMenu(Config* config, float menuResScale)
             return;
 
         ImGui::Spacing();
+        SavedPresets::RenderMenu(config);
         ImGui::SeparatorText(Localization::Tr("Processing route"));
 
         {

@@ -34,6 +34,7 @@ not instrumentation of a real game. No timestamps or host paths enter the PNG.
 | `d3d12-simple` | D3D12 after upscaling, NR enabled, simple view |
 | `d3d12-full` | Same, Show all settings enabled |
 | `individual-passes` | Three passes, individual tuning, explicit preset/intensity for pass 1, structure for pass 2 |
+| `saved-presets`, `saved-presets-pt-BR-narrow` | Full view with the presets section open over a fixed list; nothing is saved |
 | `present-hdr` | Present route, HDR10 conversion and synthetic 203-nit display white |
 | `native-vulkan` | Native Vulkan, full view, no legacy timing value |
 | `model-missing` | Enabled but model unavailable, real missing-model reason and Retry |

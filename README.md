@@ -266,7 +266,7 @@ Retoque stands on other people's work. Full licence texts are in [`Licenses/`](L
 - **[dlss5-bridge](https://github.com/NIGos/dlss5-bridge)** (NIGos, MIT): the NGX loader's feature-18 route.
 - **[OptiScaler-DLSSNR-PreSR-Multipass](https://github.com/wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass)** (wilsjo2,
   GPL-3.0): the direct model loader, DLSS enlargement, the peripheral compression integration and, through ShyVortex's
-  port, passes that re-apply the previous change.
+  port, passes that re-apply the previous change and saved presets.
 - **[OptiScaler-F5-DLSSNR-Multipass](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass)** (janblade,
   GPL-3.0): "Measure detail", per-thread scopes, the model cadence and ViT-skip ideas, the shared D3D12 menu lock,
   interpass clamping / `PassFeedback` and same-temporal-age hand-off (PRs #7, #18, #41, #55, #61), and clearing a

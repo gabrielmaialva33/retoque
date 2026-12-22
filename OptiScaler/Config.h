@@ -878,7 +878,8 @@ class Config
     void SetDlssNrIndividualPassSettings(bool enabled);
 
     // Short transactions only. Never hold this lock while acquiring the NR renderer lock.
-    template <class T> void SetDlssNrMasterSetting(CustomOptional<T> Config::* member, T value)
+    template <class T, HasDefaultValue Kind>
+    void SetDlssNrMasterSetting(CustomOptional<T, Kind> Config::* member, std::type_identity_t<T> value)
     {
         const std::lock_guard lock(_dlssNrPassSettingsMutex);
         this->*member = value;

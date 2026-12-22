@@ -153,6 +153,33 @@ Re-apply previous change	이전 변경 다시 적용
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	이 패스는 모델을 실행하지 않습니다. 모델을 실행한 마지막 패스의 변경을 반복하므로 두 번째 패스와 비슷해 보이면서 비용은 거의 없습니다. 모델 시간과 추가 비디오 메모리가 들지 않습니다. D3D12 전용입니다.
 Re-apply gain	다시 적용 강도
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	다시 적용하는 각 패스가 더하는 변경의 양입니다. 1.00은 그대로 반복하며, 0.81이 실제 두 번째 패스에 가장 가까웠습니다.
+Saved presets	저장된 프리셋
+Preset	프리셋
+None saved	저장된 항목 없음
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	NR의 화면과 비용을 정하는 설정을 이름으로 저장한 묶음입니다. 모델과 패스,\n해상도, 실행 간격, 강도, 안정성, 화면 조정, 화이트 포인트를 담습니다.\n\n불러와도 나머지는 그대로입니다: NR 사용 여부, 실행 위치, 프레임 생성,\n게임의 노출 기준점, 비교와 진단.\n\n파일: OptiScaler 옆의 nr-presets 폴더. 불러오면 현재 설정이 바뀌며,\nSave Settings로 다음 실행에도 유지됩니다.
+Load	불러오기
+Preset loaded.	프리셋을 불러왔습니다.
+Overwrite	덮어쓰기
+The preset now holds the current settings.	프리셋에 현재 설정을 저장했습니다.
+Delete	삭제
+Delete it	삭제하기
+Keep it	유지
+Preset deleted.	프리셋을 삭제했습니다.
+Name	이름
+Save as new	새로 저장
+Preset saved.	프리셋을 저장했습니다.
+Rename	이름 바꾸기
+Preset renamed.	프리셋 이름을 바꿨습니다.
+Type a name for the preset.	프리셋 이름을 입력하세요.
+That preset name is too long.	프리셋 이름이 너무 깁니다.
+A preset name cannot contain \\ / : * ? " < > |	프리셋 이름에 쓸 수 없는 문자: \\ / : * ? " < > |
+Windows reserves that name.	Windows가 예약한 이름입니다.
+The preset could not be written.	프리셋을 쓸 수 없습니다.
+The preset could not be read.	프리셋을 읽을 수 없습니다.
+That file is not an NR preset.	이 파일은 NR 프리셋이 아닙니다.
+A preset with that name already exists.	같은 이름의 프리셋이 이미 있습니다.
+The preset could not be renamed.	프리셋 이름을 바꿀 수 없습니다.
+The preset could not be deleted.	프리셋을 삭제할 수 없습니다.
 Pass feedback	패스 피드백
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	다음 패스로 넘기기 전에 각 패스의 출력을 해당 패스의 입력 쪽으로 블렌딩하고 (1.00 = 전체 출력, 0.00 = 패스 입력 유지) NaN/Inf를 정화합니다. D3D12 전용.
 De-jitter motion vectors	모션 벡터 지터 제거

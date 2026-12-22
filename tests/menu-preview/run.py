@@ -20,8 +20,8 @@ ADVISOR_NARROW = {'advisor-eligible-en-narrow': (420,5200), 'advisor-running-en-
                   'advisor-done-en-narrow': (420,5200), 'advisor-done-pt-BR-narrow': (420,5200),
                   'advisor-rr-done-pt-BR-narrow': (420,5200), 'advisor-running-pt-BR-narrow': (420,1200),
                   'advisor-aborted-pt-BR': (420,5200)}
-NARROW = {**ADVISOR_NARROW, "guard-simple-pt-BR": (420,1200), "guard-full-pt-BR": (420,4200), 'individual-passes-pt-BR-narrow': (420,4200), 'simple-comparison-pt-BR': (420,1400), 'model-missing-pt-BR-narrow': (420,1100), 'model-missing-narrow': (420,1100), 'present-hdr-pt-BR-narrow': (420,4200), 'native-vulkan-narrow': (480,4200)}
-STATES = set(NARROW) | set(ADVISOR_HEIGHTS) | SIMPLE | {'d3d12-full', 'individual-passes', 'present-hdr', 'native-vulkan', 'comparison', 'present-hdr-pt-BR'}
+NARROW = {**ADVISOR_NARROW, "guard-simple-pt-BR": (420,1200), "guard-full-pt-BR": (420,4200), 'individual-passes-pt-BR-narrow': (420,4200), 'saved-presets-pt-BR-narrow': (420,4200), 'simple-comparison-pt-BR': (420,1400), 'model-missing-pt-BR-narrow': (420,1100), 'model-missing-narrow': (420,1100), 'present-hdr-pt-BR-narrow': (420,4200), 'native-vulkan-narrow': (480,4200)}
+STATES = set(NARROW) | set(ADVISOR_HEIGHTS) | SIMPLE | {'d3d12-full', 'individual-passes', 'saved-presets', 'present-hdr', 'native-vulkan', 'comparison', 'present-hdr-pt-BR'}
 
 
 def png_pixels(path, expected):
@@ -99,6 +99,11 @@ with tempfile.TemporaryDirectory(prefix='menu-preview-test-') as temporary:
         if state == 'present-hdr-pt-BR':
             assert '1 passe bem-sucedido' in text and '1 passes' not in text
             assert 'Força dos detalhes' in text and 'Apresentação' in text
+        if state == 'saved-presets':
+            assert '{ Night } Preset' in text and '[ Delete ]' in text and 'Delete it' not in text
+            assert '{ Preset 2 } Name' in text  # the fixture has "Preset 1"
+        if state == 'saved-presets-pt-BR-narrow':
+            assert 'Predefinições salvas' in text and '[ Salvar como nova ]' in text
         if state == 'individual-passes':
             assert '3 successful model passes' in text
         if state.startswith('guard-'):
@@ -127,4 +132,4 @@ with tempfile.TemporaryDirectory(prefix='menu-preview-test-') as temporary:
         assert images[left]!=images[right], f'{left}/{right}: fixtures unexpectedly identical'
     assert subprocess.run([str(binary),'not-a-state',str(temp/'bad'),str(ROOT)],capture_output=True).returncode != 0
     assert not (temp/'bad').exists()
-print('PASS: 31 named states, advisor visibility and results, actual ImGui glyph pixels, valid PNGs, complete panel height and byte-identical reruns')
+print('PASS: 33 named states, advisor visibility and results, actual ImGui glyph pixels, valid PNGs, complete panel height and byte-identical reruns')

@@ -358,6 +358,14 @@ tier = "host"
 timeout = 180
 summary = "D3D12 passes that repeat the last model pass's change: per-pixel rule, gain, settings and surface routing for every shape of 1..10 passes with and without the interpass clamp (13 rule mutants and seven source mutants rejected)."
 
+[nr-saved-presets]
+path = "nr-saved-presets"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 180
+summary = "Named NR presets over Config's real option type and pass transactions: every [DlssNr] key decided in or out, exact round trip, hand-edited files, names, rename, delete and interrupted writes; 11 mutants rejected. No menu drawn, no Windows file system."
+
 [nr-dejitter]
 path = "nr-dejitter"
 domain = "nr"

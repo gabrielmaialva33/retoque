@@ -17,6 +17,7 @@ def record(text, name):
 
 def generate(out):
     menu = read('retoque/dlssnr/DlssNr_Menu.cpp')
+    presets = read('retoque/dlssnr/DlssNr_SavedPresetsMenu.cpp')
     common = read('OptiScaler/menu/menu_common.cpp')
     config = read('OptiScaler/Config.h')
     scale = between(common, 'static float MenuResolutionScale(', 'inline static std::string GetSourceString(')
@@ -47,6 +48,7 @@ def generate(out):
     (out / 'config.generated.h').write_text('\n'.join(fields))
     generated = '#include "pch.h"\n#include "facade.h"\n' + theme
     generated += '\n#line 49 "retoque/dlssnr/DlssNr_Menu.cpp"\n' + menu[menu.index('namespace DlssNr\n{'):]
+    generated += '\n' + presets[presets.index('namespace DlssNr::SavedPresets\n{'):]
     generated += '\n#include "preview.h"\n'
     (out / 'menu.generated.cpp').write_text(generated)
 
