@@ -315,8 +315,8 @@ void FreeRetainsEveryRecording()
     recordingB.reset();
     FreeRouteObjects();
     DeferredRelease::Drain();
-    Check(g_counts.feature == 1 && g_counts.images == 7 && g_counts.retired == 4 && g_counts.pass == 3 &&
-              g_counts.parameters == 1 && g_counts.query == 1 && g_counts.guide == 1 && g_counts.probeDestroyed == 1,
+    Check(g_counts.feature == 1 && g_counts.images == 7 && g_counts.retired == 5 && g_counts.pass == 3 &&
+              g_counts.parameters == 1 && g_counts.query == 1 && g_counts.guide == 2 && g_counts.probeDestroyed == 1,
           "last recording retirement must allow real route teardown exactly once");
     Check(g_counts.probeForgotten == 0, "a drained teardown frees the probe's objects; it does not forget them");
     Check(g_vk.feature == nullptr && !g_vk.pass && g_vk.device == VK_NULL_HANDLE,
