@@ -9,7 +9,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 # The menus whose text goes through Localization (the LSFG panel is the study branch's, retoque/lsfg/LsfgMenu.cpp).
-MENU_SOURCES = ("retoque/dlssnr/DlssNr_Menu.cpp", "OptiScaler/menu/menu_common.cpp", "retoque/lsfg/LsfgMenu.cpp")
+MENU_SOURCES = ("retoque/dlssnr/DlssNr_Menu.cpp", "retoque/dlssnr/DlssNr_SavedPresetsMenu.cpp",
+                "OptiScaler/menu/menu_common.cpp", "retoque/lsfg/LsfgMenu.cpp")
 sys.path.insert(0, str(HERE))
 from hack_font import hack_codepoints  # noqa: E402
 

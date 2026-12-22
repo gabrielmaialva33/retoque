@@ -153,6 +153,33 @@ Re-apply previous change	重新应用上一次更改
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	此遍不运行模型。它重复最后一次运行模型的那一遍所做的更改，因此效果接近第二遍，而开销几乎为零：没有模型耗时，也不占用额外显存。仅限 D3D12。
 Re-apply gain	重新应用增益
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	每个重新应用的遍添加多少该更改：1.00 为完全重复，0.81 最接近真正的第二遍。
+Saved presets	已保存的预设
+Preset	预设
+None saved	没有已保存的预设
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	为决定 NR 画面与开销的设置取名保存的组合：模型及其各遍、\n分辨率、运行间隔、强度、稳定性、画面调整和白点。\n\n加载时其余设置保持不变：NR 是否开启、运行位置、帧生成、\n游戏的曝光锚点、对比与诊断。\n\n文件：OptiScaler 旁的 nr-presets 文件夹。加载会更改当前设置；\nSave Settings 会将其保留到下次启动。
+Load	加载
+Preset loaded.	预设已加载。
+Overwrite	覆盖
+The preset now holds the current settings.	预设现已包含当前设置。
+Delete	删除
+Delete it	确认删除
+Keep it	保留
+Preset deleted.	预设已删除。
+Name	名称
+Save as new	另存为新预设
+Preset saved.	预设已保存。
+Rename	重命名
+Preset renamed.	预设已重命名。
+Type a name for the preset.	请输入预设名称。
+That preset name is too long.	预设名称太长。
+A preset name cannot contain \\ / : * ? " < > |	预设名称不能包含 \\ / : * ? " < > |
+Windows reserves that name.	该名称由 Windows 保留。
+The preset could not be written.	无法写入预设。
+The preset could not be read.	无法读取预设。
+That file is not an NR preset.	该文件不是 NR 预设。
+A preset with that name already exists.	已存在同名预设。
+The preset could not be renamed.	无法重命名预设。
+The preset could not be deleted.	无法删除预设。
 Pass feedback	遍间反馈混合
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	在传递给下一遍之前，将每一遍的输出向该遍自身的输入混合（1.00 = 完整输出，0.00 = 保持该遍输入不变）并清理 NaN/Inf。仅限 D3D12。
 De-jitter motion vectors	运动矢量去抖动

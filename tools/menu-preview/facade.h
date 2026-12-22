@@ -286,3 +286,16 @@ inline Fixture& Instance()
 } // namespace DlssNr
 
 #include <dlssnr/DlssNr_MenuLayout.h>
+
+// The backend is tests/nr-saved-presets' subject; here its list is fixed and nothing is written.
+#include <dlssnr/DlssNr_SavedPresets.h>
+namespace DlssNr::SavedPresets
+{
+inline std::vector<std::string> List() { return { "Night", "Preset 1", "Soft 100% ##look" }; }
+inline std::string Cleaned(const std::string& name) { return name; }
+inline bool Exists(const std::string&) { return true; }
+inline const char* Save(const std::string&, const Config&) { return nullptr; }
+inline const char* Load(const std::string&, Config&) { return nullptr; }
+inline const char* Rename(const std::string&, const std::string&) { return nullptr; }
+inline const char* Delete(const std::string&) { return nullptr; }
+} // namespace DlssNr::SavedPresets

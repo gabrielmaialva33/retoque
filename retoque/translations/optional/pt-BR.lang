@@ -152,6 +152,33 @@ Re-apply previous change	Reaplicar a mudança anterior
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Este passe não executa o modelo. Ele repete a mudança feita pelo último passe que executou, então fica parecido com um segundo passe e custa quase nada: sem tempo de modelo e sem memória de vídeo extra. Somente D3D12.
 Re-apply gain	Ganho da reaplicação
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Quanto dessa mudança cada passe reaplicado soma: 1.00 repete exatamente; 0.81 foi o que chegou mais perto de um segundo passe real.
+Saved presets	Predefinições salvas
+Preset	Predefinição
+None saved	Nenhuma salva
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	Conjuntos com nome das configurações que decidem a imagem e o custo do NR: o modelo e seus passes,\nresolução, cadência, intensidades, estabilidade, ajustes de imagem e ponto de branco.\n\nO resto fica como está ao carregar: se o NR está ativo, onde ele roda, geração de\nquadros, âncoras de exposição do jogo, comparação e diagnósticos.\n\nArquivos: a pasta nr-presets ao lado do OptiScaler. Carregar muda as configurações em uso;\nSave Settings as mantém para a próxima execução.
+Load	Carregar
+Preset loaded.	Predefinição carregada.
+Overwrite	Sobrescrever
+The preset now holds the current settings.	A predefinição agora tem as configurações atuais.
+Delete	Excluir
+Delete it	Excluir mesmo
+Keep it	Manter
+Preset deleted.	Predefinição excluída.
+Name	Nome
+Save as new	Salvar como nova
+Preset saved.	Predefinição salva.
+Rename	Renomear
+Preset renamed.	Predefinição renomeada.
+Type a name for the preset.	Digite um nome para a predefinição.
+That preset name is too long.	Esse nome de predefinição é longo demais.
+A preset name cannot contain \\ / : * ? " < > |	O nome de uma predefinição não pode conter \\ / : * ? " < > |
+Windows reserves that name.	O Windows reserva esse nome.
+The preset could not be written.	Não foi possível gravar a predefinição.
+The preset could not be read.	Não foi possível ler a predefinição.
+That file is not an NR preset.	Esse arquivo não é uma predefinição do NR.
+A preset with that name already exists.	Já existe uma predefinição com esse nome.
+The preset could not be renamed.	Não foi possível renomear a predefinição.
+The preset could not be deleted.	Não foi possível excluir a predefinição.
 Pass feedback	Realimentação entre passes
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Mistura a resposta de cada passe em direção à própria entrada desse passe antes de entregá-la ao próximo passe (1,00 = resposta completa, 0,00 = entrada do passe inalterada) e sanea NaN/Inf. Somente D3D12.
 De-jitter motion vectors	Remover jitter dos vetores de movimento

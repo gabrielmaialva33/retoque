@@ -153,6 +153,33 @@ Re-apply previous change	Zastosuj ponownie poprzednią zmianę
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Ten przebieg nie uruchamia modelu. Powtarza zmianę z ostatniego przebiegu, który go uruchomił, więc wygląda podobnie do drugiego przebiegu i prawie nic nie kosztuje: bez czasu modelu i bez dodatkowej pamięci wideo. Tylko D3D12.
 Re-apply gain	Siła ponownego zastosowania
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Ile tej zmiany dodaje każdy powtarzający przebieg: 1.00 powtarza ją dokładnie, a 0.81 było najbliżej prawdziwego drugiego przebiegu.
+Saved presets	Zapisane ustawienia wstępne
+Preset	Ustawienie wstępne
+None saved	Brak zapisanych
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	Nazwane zestawy ustawień, które decydują o obrazie i koszcie NR: model i jego przebiegi,\nrozdzielczość, kadencja, siły, stabilność, korekty obrazu i punkt bieli.\n\nReszta nie zmienia się przy wczytaniu: czy NR jest włączone, gdzie działa, generowanie\nklatek, kotwice ekspozycji gry, porównanie i diagnostyka.\n\nPliki: folder nr-presets obok OptiScalera. Wczytanie zmienia bieżące ustawienia;\nSave Settings zachowuje je do następnego uruchomienia.
+Load	Wczytaj
+Preset loaded.	Wczytano ustawienie wstępne.
+Overwrite	Nadpisz
+The preset now holds the current settings.	Ustawienie wstępne zawiera teraz bieżące ustawienia.
+Delete	Usuń
+Delete it	Tak, usuń
+Keep it	Zachowaj
+Preset deleted.	Usunięto ustawienie wstępne.
+Name	Nazwa
+Save as new	Zapisz jako nowe
+Preset saved.	Zapisano ustawienie wstępne.
+Rename	Zmień nazwę
+Preset renamed.	Zmieniono nazwę ustawienia wstępnego.
+Type a name for the preset.	Wpisz nazwę ustawienia wstępnego.
+That preset name is too long.	Ta nazwa jest za długa.
+A preset name cannot contain \\ / : * ? " < > |	Nazwa ustawienia wstępnego nie może zawierać \\ / : * ? " < > |
+Windows reserves that name.	Windows rezerwuje tę nazwę.
+The preset could not be written.	Nie udało się zapisać ustawienia wstępnego.
+The preset could not be read.	Nie udało się odczytać ustawienia wstępnego.
+That file is not an NR preset.	Ten plik nie jest ustawieniem wstępnym NR.
+A preset with that name already exists.	Ustawienie wstępne o tej nazwie już istnieje.
+The preset could not be renamed.	Nie udało się zmienić nazwy ustawienia wstępnego.
+The preset could not be deleted.	Nie udało się usunąć ustawienia wstępnego.
 Pass feedback	Sprzężenie między przebiegami
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Miesza odpowiedź każdego przebiegu w stronę jego własnego wejścia przed przekazaniem jej do następnego przebiegu (1.00 = pełna odpowiedź, 0.00 = wejście bez zmian) i oczyszcza NaN/Inf. Tylko D3D12.
 De-jitter motion vectors	Usuń jitter z wektorów ruchu

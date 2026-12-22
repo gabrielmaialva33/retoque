@@ -153,6 +153,33 @@ Re-apply previous change	Повторно применить предыдуще�
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Этот проход не запускает модель. Он повторяет изменение последнего прохода, который её запускал, поэтому похож на второй проход и почти ничего не стоит: без времени модели и без дополнительной видеопамяти. Только D3D12.
 Re-apply gain	Сила повторного применения
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Какую часть этого изменения добавляет каждый повторяющий проход: 1.00 повторяет его точно, 0.81 оказалось ближе всего к настоящему второму проходу.
+Saved presets	Сохранённые пресеты
+Preset	Пресет
+None saved	Нет сохранённых
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	Именованные наборы настроек, которые определяют картинку и стоимость NR: модель и её проходы,\nразрешение, каденция, силы, стабильность, коррекция изображения и точка белого.\n\nОстальное при загрузке не меняется: включён ли NR, где он работает, генерация кадров,\nопорные точки экспозиции игры, сравнение и диагностика.\n\nФайлы: папка nr-presets рядом с OptiScaler. Загрузка меняет текущие настройки;\nSave Settings сохраняет их до следующего запуска.
+Load	Загрузить
+Preset loaded.	Пресет загружен.
+Overwrite	Перезаписать
+The preset now holds the current settings.	Теперь пресет содержит текущие настройки.
+Delete	Удалить
+Delete it	Да, удалить
+Keep it	Оставить
+Preset deleted.	Пресет удалён.
+Name	Имя
+Save as new	Сохранить как новый
+Preset saved.	Пресет сохранён.
+Rename	Переименовать
+Preset renamed.	Пресет переименован.
+Type a name for the preset.	Введите имя пресета.
+That preset name is too long.	Это имя пресета слишком длинное.
+A preset name cannot contain \\ / : * ? " < > |	Имя пресета не может содержать \\ / : * ? " < > |
+Windows reserves that name.	Windows резервирует это имя.
+The preset could not be written.	Не удалось записать пресет.
+The preset could not be read.	Не удалось прочитать пресет.
+That file is not an NR preset.	Этот файл не является пресетом NR.
+A preset with that name already exists.	Пресет с таким именем уже существует.
+The preset could not be renamed.	Не удалось переименовать пресет.
+The preset could not be deleted.	Не удалось удалить пресет.
 Pass feedback	Межпроходная обратная связь
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	Смешивает ответ каждого прохода в сторону его собственного входа перед передачей следующему проходу (1.00 = полный ответ, 0.00 = вход без изменений) и очищает NaN/Inf. Только D3D12.
 De-jitter motion vectors	Убрать джиттер векторов движения

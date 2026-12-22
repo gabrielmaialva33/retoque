@@ -21,6 +21,7 @@ void Full()
     Simple();
     Config::Instance()->DlssNrShowAllSettings = true;
 }
+void Presets() { Full(); }
 void Passes()
 {
     Full();
@@ -167,6 +168,8 @@ const Scene scenes[] = { { "nr-off", Off, false, 900 },
                          { "d3d12-simple", Simple, false, 900 },
                          { "d3d12-full", Full, false, 4200 },
                          { "individual-passes", Passes, false, 4200 },
+                         { "saved-presets", Presets, false, 4200 },
+                         { "saved-presets-pt-BR-narrow", Presets, true, 4200, 420 },
                          { "present-hdr", Hdr, false, 4200 },
                          { "native-vulkan", Vulkan, false, 4200 },
                          { "model-missing", Missing, false, 900 },
@@ -281,6 +284,8 @@ int main(int argc, char** argv)
                     throw std::runtime_error("Recovery text did not wrap");
             }
             ImGui::End();
+            if (scene->setup == Preview::Presets)
+                ImGui::GetStateStorage()->SetInt(ImGui::GetID("###nrSavedPresets"), 1);
             DlssNr::RenderMenu(Config::Instance(), 1.0f);
             contentBottom = ImGui::GetCursorPosY();
             if (frame == 4 && (std::string(scene->name).find("advisor-done") == 0 ||

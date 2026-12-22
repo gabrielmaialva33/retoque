@@ -153,6 +153,33 @@ Re-apply previous change	前の変更を再適用
 This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	このパスはモデルを実行しません。最後にモデルを実行したパスの変更を繰り返すため、2 回目のパスに近い見た目になり、コストはほとんどかかりません。モデルの処理時間も追加のビデオメモリも不要です。D3D12 のみ。
 Re-apply gain	再適用のゲイン
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	再適用する各パスが加える変更の量です。1.00 はそのまま繰り返し、0.81 が実際の 2 回目のパスに最も近い結果でした。
+Saved presets	保存済みプリセット
+Preset	プリセット
+None saved	保存なし
+Named sets of the settings that decide NR's picture and cost: the model and its passes,\nresolution, cadence, strengths, stability, picture adjustments and white point.\n\nThe rest stays as it is when one is loaded: whether NR is on, where it runs, frame\ngeneration, the game's exposure anchors, comparison and diagnostics.\n\nFiles: the nr-presets folder beside OptiScaler. Loading changes the running settings;\nSave Settings keeps them for the next start.	NR の画質とコストを決める設定に名前を付けて保存したものです。モデルとそのパス、\n解像度、実行間隔、強度、安定性、画像調整、ホワイトポイントを含みます。\n\n読み込んでもそれ以外は変わりません: NR の有効/無効、実行位置、フレーム生成、\nゲームの露出アンカー、比較、診断。\n\nファイル: OptiScaler の隣の nr-presets フォルダー。読み込むと現在の設定が変わります。\nSave Settings で次回の起動にも残ります。
+Load	読み込む
+Preset loaded.	プリセットを読み込みました。
+Overwrite	上書き
+The preset now holds the current settings.	プリセットに現在の設定を保存しました。
+Delete	削除
+Delete it	削除する
+Keep it	残す
+Preset deleted.	プリセットを削除しました。
+Name	名前
+Save as new	新規保存
+Preset saved.	プリセットを保存しました。
+Rename	名前を変更
+Preset renamed.	プリセットの名前を変更しました。
+Type a name for the preset.	プリセットの名前を入力してください。
+That preset name is too long.	プリセットの名前が長すぎます。
+A preset name cannot contain \\ / : * ? " < > |	プリセットの名前に使えない文字: \\ / : * ? " < > |
+Windows reserves that name.	その名前は Windows が予約しています。
+The preset could not be written.	プリセットを書き込めませんでした。
+The preset could not be read.	プリセットを読み込めませんでした。
+That file is not an NR preset.	このファイルは NR のプリセットではありません。
+A preset with that name already exists.	同じ名前のプリセットが既にあります。
+The preset could not be renamed.	プリセットの名前を変更できませんでした。
+The preset could not be deleted.	プリセットを削除できませんでした。
 Pass feedback	パスフィードバック
 Blends each pass's answer toward that pass's own input before handing it to the next pass (1.00 = full answer, 0.00 = pass input unchanged) and sanitizes NaN/Inf. D3D12 only.	各パスの出力を次のパスへ渡す前にそのパス自身の入力へ向けてブレンドし (1.00 = 出力そのまま、0.00 = パス入力のまま)、NaN/Inf を除去します。D3D12 のみ。
 De-jitter motion vectors	モーションベクターのジッター除去
