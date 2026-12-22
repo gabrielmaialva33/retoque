@@ -6,6 +6,7 @@
 #include <Logger.h>
 #include <Config.h>
 #include <mutex>
+#include <hooks/FG_Hooks.h>
 #include <menu/MenuWindowOwnerPolicy.h>
 
 #include <imgui/imgui_impl_dx11.h>
@@ -138,14 +139,15 @@ static bool MenuOnOtherWindow(HWND hWnd)
     if (!MenuOverlayBase::IsInited() || menuHwnd == nullptr || menuHwnd == hWnd || !IsWindow(menuHwnd))
         return false;
 
-    // A window inside the menu's one (video player, web view) never takes the menu, its parent always does
-    if (IsChild(menuHwnd, hWnd))
-        return true;
+    const auto hasFG = [](HWND window)
+    { return State::Instance().currentFGSwapchain != nullptr && !FGHooks::IsOtherWindowThanFG(window); };
 
-    if (IsChild(hWnd, menuHwnd))
-        return false;
+    const MenuWindowOwnerPolicy::Windows windows { .ownerHasFG = hasFG(menuHwnd),
+                                                   .otherHasFG = hasFG(hWnd),
+                                                   .otherInsideOwner = IsChild(menuHwnd, hWnd) != FALSE,
+                                                   .ownerInsideOther = IsChild(hWnd, menuHwnd) != FALSE };
 
-    return std::chrono::steady_clock::now() - _lastMenuPresent < std::chrono::seconds(1);
+    return MenuWindowOwnerPolicy::StaysOnOwner(windows, std::chrono::steady_clock::now() - _lastMenuPresent);
 }
 
 static IID streamlineRiid {};
@@ -763,14 +765,6 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
         CleanupRenderTargetDx12(clearQueue);
 }
 
-// Called only under g_dx12OverlayMutex, including the owner update and all renderer work.
-static bool ClaimMenuWindow(HWND hWnd)
-{
-    static MenuWindowOwnerPolicy::Owner<HWND> owner;
-    const bool ownerIsWindow = owner.Handle() != nullptr && IsWindow(owner.Handle());
-    return owner.Accept(hWnd, ownerIsWindow, GetTickCount64());
-}
-
 void MenuOverlayDx::ReleaseRenderer()
 {
     std::scoped_lock menuLock(_menuMutex);
@@ -811,7 +805,7 @@ void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     if (State::Instance().menuOverlayIsVulkan)
         return;
 
-    if (!ClaimMenuWindow(hWnd))
+    if (hWnd == nullptr)
         return;
 
     LOG_DEBUG("");

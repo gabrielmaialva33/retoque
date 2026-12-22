@@ -20,6 +20,20 @@ selecting the largest/foreground window is outside this change. If the owner pau
 window can take over intentionally. A reused HWND without an intervening distinct present cannot be identified
 by the HWND-only policy; no new window-generation tracking is claimed.
 
+### One rule since 2026-12-22
+
+Upstream has its own rule since `b790ac53` (`MenuOnOtherWindow`): a window inside the menu's one never takes the menu,
+its parent always does. The lease above ran before it and refused the parent for as long as the child presented. Both
+are now one decision, `StaysOnOwner` in `retoque/menu/MenuWindowOwnerPolicy.h`, asked by upstream's function:
+
+1. The window frame generation presents on takes the menu, and keeps it while it presents. This includes a window
+   inside another: otherwise the two would take the menu from each other on every frame.
+2. A window inside the menu's one never takes it, its parent always does.
+3. Otherwise the owner keeps it for 1000 ms after its last present.
+
+Rule 1 is from janblade/OptiScaler-F5-DLSSNR-Multipass `434004fd` (GPL-3.0), which keeps an FG window inside the owner
+out. Host evidence only: a game with a second window (MSFS 2024 pop-outs, a video player) has not been run.
+
 ## Input destruction bug fix
 
 Retoque already forwards by HWND and refuses re-subclassing over a foreign WndProc chain. Retain that map and

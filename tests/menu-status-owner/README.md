@@ -3,9 +3,9 @@
 Run `python3 tests/menu-status-owner/run.py`.
 
 Compiles the production pure owner/status headers and the extracted production `OptiInputWndProc` against
-minimal Win32 fakes, plus the actual Status collector/drawer with Config/NR/ImGui fakes, with g++ C++20, ASan/UBSan and warnings as errors. Covers alternating windows for six
-seconds, a destroyed owner, exact 1 s timeout, ignored null presents, non-refreshing secondary presents,
-clock rollback, last-message forwarding without the input mutex, lost-chain erasure, unknown and reused HWNDs.
+minimal Win32 fakes, the production `MenuOnOtherWindow` with fake windows, plus the actual Status collector/drawer with Config/NR/ImGui fakes, with g++ C++20, ASan/UBSan and warnings as errors. Covers alternating windows,
+a destroyed owner, the 1 s timeout, non-refreshing secondary presents, a parent and its child, the frame generation
+window beside and inside another one, an FG swapchain without a known window (one mutant per rule), last-message forwarding without the input mutex, lost-chain erasure, unknown and reused HWNDs.
 
 The Status matrix covers off with stale model/failure data, failure, waiting, D3D12/native Vulkan,
 hidden edit, requested pass/cadence wording, resolved regular/RR scales and model basename privacy.

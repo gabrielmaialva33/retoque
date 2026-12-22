@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "window_fakes.h"
 #include <menu/MenuWindowOwnerPolicy.h>
 #include <menu/NrStatusRules.h>
 #include <cassert>
@@ -6,7 +7,6 @@
 #include <unordered_map>
 #include <iostream>
 
-using HWND = int;
 using UINT = unsigned;
 using WPARAM = unsigned;
 using LPARAM = long;

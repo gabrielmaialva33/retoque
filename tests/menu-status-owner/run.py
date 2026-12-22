@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile pure production rules and the real WndProc against minimal host fakes."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import tempfile
@@ -26,8 +27,11 @@ def overlay_lock_contract(text):
     overlay_lock = 'std::lock_guard overlayLock(g_dx12OverlayMutex)'
     assert present.index(try_lock) < present.index(contested)
     assert present.index(contested) < present.index('return;', present.index(contested)) < present.index(overlay_lock)
-    assert present.index(overlay_lock) < present.index('ClaimMenuWindow(hWnd)')
-    assert present.index('ClaimMenuWindow(hWnd)') < present.index('pDevice->QueryInterface')
+    claim, renewed = 'if (MenuOnOtherWindow(hWnd))', '_lastMenuPresent = std::chrono::steady_clock::now();'
+    assert present.index(overlay_lock) < present.index('if (hWnd == nullptr)') < present.index(claim)
+    # A refused window returns before it renews the owner's lease or gets near the renderer
+    assert present.index(claim) < present.index('return;', present.index(claim)) < present.index(renewed)
+    assert present.index(renewed) < present.index('pDevice->QueryInterface')
     assert 'std::scoped_lock menuLock' not in present
 
     cleanup = body(text, 'void MenuOverlayDx::CleanupRenderTarget(')
@@ -57,9 +61,7 @@ for name, mutant in (
     else:
         raise SystemExit('FAIL: DX overlay mutant survived: ' + name)
 
-claim = body(overlay, 'static bool ClaimMenuWindow(HWND hWnd)')
-assert 'owner.Accept(hWnd, ownerIsWindow, GetTickCount64())' in claim
-assert 'IsWindow(owner.Handle())' in claim
+claim = body(overlay, 'static bool MenuOnOtherWindow(HWND hWnd)')
 window = (ROOT / 'OptiScaler/menu/input/input_system_window.cpp').read_text()
 install = body(window, 'bool InstallWindowSubclass(HWND hwnd)')
 assert install.index('it->second != currentWndProc') < install.index('SetWindowLongPtrW')
@@ -79,12 +81,43 @@ common = (ROOT / 'OptiScaler/menu/menu_common.cpp').read_text()
 assert 'ScopedCard::Shows("status_nr")' in common and 'DlssNr::RenderStatus(config)' in common
 assert '{ "status_nr", "Status", "Neural Rendering", nullptr, RenderStatusInfo }' in common
 status_unit = ((HERE / 'status_fakes.h').read_text() + '\nnamespace DlssNr {\n' + collect + '\n' + render + '\n}\n' + (HERE / 'status_main.h').read_text())
-unit = (HERE / 'cases.cpp').read_text() + '\n' + body(messages, 'static WNDPROC OriginalWndProcLocked(HWND hwnd)') + '\n' + wndproc + '\n' + status_unit + '\n' + (HERE / 'main.cpp').read_text()
-with tempfile.TemporaryDirectory(prefix='menu-status-owner-') as folder:
-    cpp, binary = Path(folder) / 'unit.cpp', Path(folder) / 'unit'
+unit = (HERE / 'cases.cpp').read_text() + '\n' + claim + '\n' + (HERE / 'window_cases.h').read_text() + '\n' + body(messages, 'static WNDPROC OriginalWndProcLocked(HWND hwnd)') + '\n' + wndproc + '\n' + status_unit + '\n' + (HERE / 'main.cpp').read_text()
+policy = (ROOT / 'retoque/menu/MenuWindowOwnerPolicy.h').read_text()
+
+
+def run(folder, name, policy):
+    # The unit reads the policy from its own folder first, so a mutant replaces only that header
+    folder = Path(folder) / name
+    (folder / 'menu').mkdir(parents=True)
+    (folder / 'menu/MenuWindowOwnerPolicy.h').write_text(policy)
+    cpp, binary = folder / 'unit.cpp', folder / 'unit'
     cpp.write_text(unit.replace('#pragma once', ''))
     subprocess.run(['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
                     '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-pthread',
-                    '-I', str(ROOT / 'retoque'), '-I', str(HERE), str(cpp), '-o', str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
+                    '-I', str(folder), '-I', str(ROOT / 'retoque'), '-I', str(HERE), str(cpp), '-o', str(binary)], check=True)
+    return subprocess.run([str(binary)], capture_output=True, text=True)
+
+
+# Each rule on its own: without it, or in another order, a window takes or loses the menu wrongly
+MUTANTS = {
+    'FG window waits for the lease': ('        if (windows.otherHasFG)\n            return false;\n', ''),
+    'parent takes the menu from its FG child': ('        if (leased)\n            return true;\n', ''),
+    'child takes the menu': ('    if (windows.otherInsideOwner)\n        return true;\n', ''),
+    'parent waits for its child': ('    if (windows.ownerInsideOther)\n        return false;\n', ''),
+    'no lease': ('    return leased;', '    return false;'),
+}
+with tempfile.TemporaryDirectory(prefix='menu-status-owner-') as folder, ThreadPoolExecutor(3) as pool:
+    jobs = {None: pool.submit(run, folder, 'production', policy)}
+    for index, (name, (rule, replacement)) in enumerate(MUTANTS.items()):
+        assert policy.count(rule) == 1, name
+        jobs[name] = pool.submit(run, folder, f'mutant{index}', policy.replace(rule, replacement))
+    result = jobs.pop(None).result()
+    print(result.stdout + result.stderr, end='')
+    if result.returncode:
+        raise SystemExit('FAIL: menu ownership, WndProc or NR Status')
+    for name, job in jobs.items():
+        mutant = job.result()
+        if mutant.returncode == 0 or 'CheckMenuWindows' not in mutant.stderr:
+            raise SystemExit(f'FAIL: menu window mutant survived: {name}\n{mutant.stderr}')
+        print('PASS: menu window mutant rejected: ' + name)
 print('PASS: menu ownership, WndProc destruction and NR Status rules/wiring')

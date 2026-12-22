@@ -2,7 +2,7 @@
 
 Fork-owned helpers used by the upstream overlay at its existing paths.
 
-- `MenuWindowOwnerPolicy.h`: the DX overlay's one-window lease, serialized by its existing mutex.
+- `MenuWindowOwnerPolicy.h`: which window keeps the DX menu (frame generation, parent, lease), asked under the overlay's mutex.
 - `NrStatusRules.h`: read-only NR Status labels from copied configuration and diagnostic state.
 - `overlay_telemetry.h/.cpp`, `overlay_sensor_parsers.h`: the FPS overlay's optional GPU/CPU hardware rows (temperature,
   hot spot, GPU power and usage), read on a worker thread and copied to the render thread. Every row is off by default

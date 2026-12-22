@@ -2,25 +2,7 @@
 int main()
 {
     CheckStatusCollector();
-    MenuWindowOwnerPolicy::Owner<int> owner;
-    assert(!owner.Accept(0, false, 0));
-    assert(owner.Accept(10, false, 0));
-    for (uint64_t now = 16; now < 6000; now += 16)
-    {
-        assert(owner.Accept(10, true, now));
-        assert(!owner.Accept(20, true, now + 8));
-        assert(owner.Handle() == 10);
-    }
-    // Secondary presents do not keep the silent owner alive. Exact timeout is inclusive.
-    assert(owner.Accept(10, true, 6000));
-    assert(!owner.Accept(20, true, 6999));
-    assert(owner.Accept(20, true, 7000));
-    assert(!owner.Accept(10, true, 7001));
-    // Destruction bypasses the timeout; null presents never claim or refresh it.
-    assert(owner.Accept(30, false, 7002));
-    assert(!owner.Accept(0, true, 8001));
-    assert(owner.Accept(40, true, 8002));
-    assert(!owner.Accept(50, true, 7000)); // defensive clock rollback: do not underflow the age
+    CheckMenuWindows();
 
     // Real production WndProc body: foreign/lost chain survives until its last message,
     // which is forwarded exactly once even when the ordinary handler consumes messages.
