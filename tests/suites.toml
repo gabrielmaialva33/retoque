@@ -1532,6 +1532,14 @@ tier = "host"
 timeout = 60
 summary = "NGX D3D12/Vulkan output-handle assignment: garbage input and previous live handle under ASan/UBSan."
 
+[library-check-skip]
+path = "library-check-skip"
+domain = "platform"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "LoadLibrary check skipping owners and StreamlineProxy::LoadStreamline from several threads under TSan: each owner ends only its own skip, nothing ever reads as skip everything, Streamline loads once and nobody returns before its exports are read. Three mutants. No DLL, no GPU."
+
 [sl-disable-ota]
 path = "sl-disable-ota"
 domain = "platform"

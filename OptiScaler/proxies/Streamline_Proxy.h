@@ -78,6 +78,10 @@ class StreamlineProxy
 
     static bool LoadStreamline()
     {
+        // Devices, swapchains, the menu and slInit come here from different threads, a second caller must wait until
+        // the exports are read. Not _initMutex, slInit runs for long under that one.
+        std::lock_guard<std::recursive_mutex> loadLock(_loadMutex);
+
         if (_dll != nullptr)
             return true;
 
@@ -880,6 +884,7 @@ class StreamlineProxy
     // Hosted init takes this before the loader lock; callers arrive from device/swapchain work without that lock.
     // Recursive because failed D3D12 setup releases its half-created session through ShutdownD3D12 on the same thread.
     inline static std::recursive_mutex _initMutex {};
+    inline static std::recursive_mutex _loadMutex {}; // taken after _initMutex when both are held
     inline static feature_version _slVersion {};
     inline static bool _isInited = false;
     inline static bool _isD3D11Inited = false;

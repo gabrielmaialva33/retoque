@@ -15,6 +15,7 @@
 #include <set>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <sl_dlss_g.h>
 #include <vulkan/vulkan.h>
@@ -587,8 +588,8 @@ class State
 
     static UINT GetOwner()
     {
-        _lastOwner++;
-        return _lastOwner;
+        std::lock_guard lock(_skipMutex);
+        return ++_lastOwner;
     }
 
     // Moved checks here to prevent circular includes
@@ -598,26 +599,14 @@ class State
     /// <param name="dllName">Lower case dll name without `.dll` at the end. Leave blank for skipping all dll's</param>
     static void DisableChecks(UINT owner, std::string dllName = "")
     {
-        _skipOwner = owner;
-        _skipChecks = true;
-        _skipDllName[_skipOwner] = dllName;
+        std::lock_guard lock(_skipMutex);
+        _skipDllName[owner] = dllName;
     };
 
     static void EnableChecks(UINT owner)
     {
-        _skipDllName.erase(_skipOwner);
-
-        if (_skipDllName.size() > 0)
-        {
-            // loop in reverse to get the last added owner
-            _skipOwner = _skipDllName.rbegin()->first;
-        }
-        else
-        {
-            _skipOwner = 0;
-        }
-
-        _skipChecks = (_skipOwner != 0);
+        std::lock_guard lock(_skipMutex);
+        _skipDllName.erase(owner);
     };
 
     static void DisableServeOriginal(UINT owner)
@@ -638,10 +627,12 @@ class State
         }
     };
 
-    static bool SkipDllChecks() { return _skipChecks; }
-    static std::string SkipDllName()
+    // Dll whose LoadLibrary checks the last owner skips, empty for all of them. Without a value nothing is skipped.
+    // One call: asked apart, checks enabled in between looked like an empty name and skipped every dll.
+    static std::optional<std::string> SkipDllName()
     {
-        return _skipOwner == 0 ? "" : (_skipDllName.contains(_skipOwner) ? _skipDllName[_skipOwner] : "");
+        std::lock_guard lock(_skipMutex);
+        return _skipDllName.empty() ? std::nullopt : std::optional(_skipDllName.rbegin()->second);
     }
     static bool ServeOriginal() { return _serveOriginal; }
 
@@ -727,9 +718,9 @@ class State
     std::vector<ID3D11Device*> _d3d11Devices;
     std::mutex _d3d11DevicesMutex;
 
-    inline static bool _skipChecks = false;
+    // Libraries load on any thread. Nothing is loaded or logged under it.
+    inline static std::mutex _skipMutex;
     inline static std::map<UINT, std::string> _skipDllName;
-    inline static UINT _skipOwner = 0;
     inline static UINT _lastOwner = 0;
 
     inline static bool _serveOriginal = false;
