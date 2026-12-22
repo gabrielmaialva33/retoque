@@ -30,6 +30,15 @@ it is put on one side.
 - **Writes go to a temporary file first,** then replace the old one.
 - Names: 64 bytes, no path characters, no Windows device names. A free name is suggested for playing without a keyboard.
 
+## Validation
+
+- MSVC Release build: success. Local `OptiScaler.dll` SHA-256
+  `3c3bfc1fa408bac0fd550e2b7afd43fcfbb8753a86b7b9137a66c679cdffc0c0`; not a CI artifact.
+- Host tier, strict, in two shards: every suite but `lsfg-shader-library`, which fails on this machine because it reads
+  the installed Lossless Scaling 3.3 DLL. The menu preview draws the section in English and Portuguese.
+- Wine tier: `dlssnr-loopback`, `fg-provider-d3d12`, `fg-inputs-d3d12` and `dx11-scene-transport`. None of them opens
+  the menu or loads a preset.
+
 ## Still to do
 
 Use it in a game: typing a name in the overlay, loading a preset that changes model, resolution and passes at once.
