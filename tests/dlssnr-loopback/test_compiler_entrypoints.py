@@ -115,7 +115,10 @@ class Entrypoints(unittest.TestCase):
                 marker = root / 'pid'
                 marker.unlink(missing_ok=True)
                 log = root / 'interrupt.log'
-                compiler = "import os,time;from pathlib import Path; " + f"Path({str(marker)!r}).write_text(str(os.getpid())); " + "print('started',flush=True);time.sleep(60)"
+                compiler = ("import os,time;from pathlib import Path; "
+                            # Renamed into place: the reader polls for the file and must not see it empty.
+                            f"p=Path({str(marker) + '.new'!r}); p.write_text(str(os.getpid())); p.rename({str(marker)!r}); "
+                            "print('started',flush=True);time.sleep(60)")
                 launch = ("import importlib.util,sys;from pathlib import Path; "
                           f"spec=importlib.util.spec_from_file_location('entry',{str(ROOT / path)!r}); "
                           "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m); "
