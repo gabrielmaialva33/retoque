@@ -206,6 +206,12 @@ struct Nvngx_RR
     inline static unsigned shutdownCalls = 0;
     static void ShutdownVulkan(VkDevice) { ++shutdownCalls; }
 };
+// The tracked upscalers (upstream b1efe62b): dropped by every all-devices shutdown, whatever the core answers.
+struct UpscalerInstances
+{
+    inline static unsigned clearCalls = 0;
+    static void Clear() { ++clearCalls; }
+};
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable" // production keeps the core's result in an unread local
 """ + vk_public + """#pragma GCC diagnostic pop
