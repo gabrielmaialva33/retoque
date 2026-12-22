@@ -391,18 +391,14 @@ float IFeature::GetSharpness(const NVSDK_NGX_Parameter* InParameters)
 
 void IFeature::TickFrozenCheck(uint32_t presentPerEval)
 {
-    static uint32_t updatesWithoutFramecountChange = 0;
-
     if (_isInited)
     {
-        static auto lastFrameCount = _frameCount;
-
-        if (_frameCount == lastFrameCount)
-            updatesWithoutFramecountChange++;
+        if (_frameCount == _lastTickedFrameCount)
+            _ticksWithoutEval++;
         else
-            updatesWithoutFramecountChange = 0;
+            _ticksWithoutEval = 0;
 
-        lastFrameCount = _frameCount;
+        _lastTickedFrameCount = _frameCount;
 
         // Ticked once per present, but _frameCount only advances on an evaluate. Frame generation
         // presents its generated frames between evaluates, so the count reaches the multiplier every
@@ -411,7 +407,7 @@ void IFeature::TickFrozenCheck(uint32_t presentPerEval)
         const long presentsPerEvaluate =
             std::max<long>(presentPerEval, State::Instance().DlssgDetectedInterpolationCount() + 1);
 
-        _featureFrozen = updatesWithoutFramecountChange > 10L * presentsPerEvaluate;
+        _featureFrozen = _ticksWithoutEval > 10L * presentsPerEvaluate;
     }
 }
 

@@ -103,6 +103,7 @@ void VulkanCases()
     ShutdownPresentCore(NVNGXProxy::VulkanCore());
     assert(NVSDK_NGX_VULKAN_Shutdown1(&device) == NVSDK_NGX_Result_Success);
     assert(vkCalls == 0 && vkAllCalls == 0 && Nvngx_FG::shutdown1Calls == 1 && Nvngx_FG::shutdownCalls == 1);
+    assert(UpscalerInstances::clearCalls == 1);
     ExpectPublicBracket(0, &device, false); // the host's helper logs nothing of its own; the input brackets its call
     debugLog.clear();
 
@@ -157,6 +158,7 @@ void VulkanCases()
     assert(NVSDK_NGX_VULKAN_Shutdown1(&device) == NVSDK_NGX_Result_Success);
     assert(vkCalls == 5 && vkAllCalls == 2 && NVNGXProxy::IsVulkanInited());
     ExpectPublicBracket(16, &device, false);
+    assert(UpscalerInstances::clearCalls == 5); // also after the failed core and with DLSS off
     Config::Instance()->DLSSEnabled.value = true;
 
     // A core without the export: nothing exposed, neither consumer calls anything.
