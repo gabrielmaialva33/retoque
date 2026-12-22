@@ -3,6 +3,10 @@
 Design and implementation slices, 2026-11-19, initially based on `6972e2d7`. **The portable decisions
 and creation-observation adapter are implemented; the runtime chain is not. Native Vulkan still executes one pass with master settings.** No GPU run.
 
+**2026-12-22:** passes that repeat the model's change (`Reapply`) now run on this route without the chain below, right
+after its one model pass; see the [design](2026-12-22-reapply-pass.md#native-vulkan). They ask for no chain, so
+`Passes=2` with the second re-applying installs none of its hooks.
+
 ## Branch closure: no generation loop enabled, 2026-11-19
 
 The lead stopped this branch before step 3's resource owner/loop. Steps 1–2 are adapter code

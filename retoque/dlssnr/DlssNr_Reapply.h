@@ -43,6 +43,12 @@ inline uint32_t ModelPasses(const DlssNrPassSnapshot& passes)
     return models;
 }
 
+// Whether more than one pass runs the model, which native Vulkan's unfinished chain is asked for (nr-vk-passes.md).
+template <class Config> bool ChainRequested(const Config& config)
+{
+    return config.DlssNrPasses.value_or_default() > 1 && ModelPasses(config.GetDlssNrPassSnapshot()) > 1;
+}
+
 inline bool Any(const DlssNrPassSnapshot& passes) { return ModelPasses(passes) != passes.Count; }
 
 // The model pass whose change `pass` shows: itself unless it re-applies.

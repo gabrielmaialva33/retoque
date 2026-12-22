@@ -153,10 +153,11 @@ struct State
     Params* capabilityParams = nullptr;
     uint64_t modelVramBytes = DlssNr::ModelStats::kUnknown; // atomic in production; the fixture reassigns State
     OwnedImage output, proxy, proxySmall, outputNative, keep, meter, depthMatched, motionMatched, depthRetired,
-        motionRetired, preScratch;
+        motionRetired, preScratch, reapplied;
     std::optional<unsigned> preSource;
     VkRecording::Ticket preLastRecording {};
-    Guide guideMatch;
+    Guide guideMatch, reapply;
+    uint64_t reapplyRetryMs = 0;
     std::string guideMatchDeviceFailure, guideMatchSizeFailure, guideMatchTransient;
     unsigned guideMatchFailures = 0;
     std::unique_ptr<Pass> pass, superUp, superDown;
@@ -272,6 +273,7 @@ void Seed()
     g_vk.depthRetired.id = 9;
     g_vk.motionRetired.id = 10;
     g_vk.preScratch.id = 11;
+    g_vk.reapplied.id = 12;
     g_vk.preSource = 1;
     g_vk.preLastRecording = { 1, 11, 1 };
     g_vk.pass = std::make_unique<Pass>();
@@ -282,7 +284,7 @@ void Seed()
     g_vk.height = 1080;
     unsigned image = 100;
     for (auto* owned : { &g_vk.proxy, &g_vk.keep, &g_vk.proxySmall, &g_vk.output, &g_vk.outputNative, &g_vk.meter,
-                         &g_vk.depthMatched, &g_vk.motionMatched })
+                         &g_vk.depthMatched, &g_vk.motionMatched, &g_vk.reapplied })
         owned->image = H<VkImage>(++image);
     g_counts = {};
     PairCapture::notifiedBeforeForget = false;
@@ -313,8 +315,8 @@ void FreeRetainsEveryRecording()
     recordingB.reset();
     FreeRouteObjects();
     DeferredRelease::Drain();
-    Check(g_counts.feature == 1 && g_counts.images == 7 && g_counts.retired == 4 && g_counts.pass == 3 &&
-              g_counts.parameters == 1 && g_counts.query == 1 && g_counts.guide == 1 && g_counts.probeDestroyed == 1,
+    Check(g_counts.feature == 1 && g_counts.images == 7 && g_counts.retired == 5 && g_counts.pass == 3 &&
+              g_counts.parameters == 1 && g_counts.query == 1 && g_counts.guide == 2 && g_counts.probeDestroyed == 1,
           "last recording retirement must allow real route teardown exactly once");
     Check(g_counts.probeForgotten == 0, "a drained teardown frees the probe's objects; it does not forget them");
     Check(g_vk.feature == nullptr && !g_vk.pass && g_vk.device == VK_NULL_HANDLE,
@@ -495,19 +497,19 @@ void OwnImageLayoutAfterDiscard()
     Cleanup cleanup;
     BeginRouteRecording();
     for (auto* image : { &g_vk.proxy, &g_vk.keep, &g_vk.proxySmall, &g_vk.output, &g_vk.outputNative, &g_vk.meter,
-                         &g_vk.depthMatched, &g_vk.motionMatched })
+                         &g_vk.depthMatched, &g_vk.motionMatched, &g_vk.reapplied })
     {
         Transition(H<VkCommandBuffer>(11), *image, VK_IMAGE_LAYOUT_GENERAL);
         Transition(H<VkCommandBuffer>(11), *image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
-    Check(g_routeLayouts.size() == 16, "first route recording must establish and change all owned image layouts");
+    Check(g_routeLayouts.size() == 18, "first route recording must establish and change all owned image layouts");
     // Recording A was discarded before submission: none of its transitions ran.
     g_routeLayouts.clear();
     BeginRouteRecording();
     for (auto* image : { &g_vk.proxy, &g_vk.keep, &g_vk.proxySmall, &g_vk.output, &g_vk.outputNative, &g_vk.meter,
-                         &g_vk.depthMatched, &g_vk.motionMatched })
+                         &g_vk.depthMatched, &g_vk.motionMatched, &g_vk.reapplied })
         Transition(H<VkCommandBuffer>(12), *image, VK_IMAGE_LAYOUT_GENERAL);
-    Check(g_routeLayouts.size() == 8, "second recording must independently establish every rewritten image layout");
+    Check(g_routeLayouts.size() == 9, "second recording must independently establish every rewritten image layout");
     for (const auto& event : g_routeLayouts)
         Check(event.command == 12 && event.before == VK_IMAGE_LAYOUT_UNDEFINED &&
                   event.after == VK_IMAGE_LAYOUT_GENERAL,

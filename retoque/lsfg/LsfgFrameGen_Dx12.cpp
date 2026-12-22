@@ -4,6 +4,7 @@
 
 #include <lsfg/LsfgDxil.h>
 #include <lsfg/LsfgShaderSource.h>
+#include <lsfg/precompile/Lsfg4_Pyramid_Shader.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -56,6 +57,10 @@ DXGI_FORMAT ToDxgi(ImageFormat f, DXGI_FORMAT display)
         return DXGI_FORMAT_R8G8B8A8_UNORM;
     case ImageFormat::Rgba16F:
         return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    case ImageFormat::Rg16F:
+        return DXGI_FORMAT_R16G16_FLOAT;
+    case ImageFormat::R16F:
+        return DXGI_FORMAT_R16_FLOAT;
     case ImageFormat::Display:
         return display;
     }
@@ -101,17 +106,21 @@ bool BuildProgram(ID3D12Device* device, uint32_t rid, const std::vector<uint8_t>
         return false;
     }
 
-    const uint32_t base = BaseShader(rid);
-    const uint32_t group = ExpectedGroupSize(base);
+    const bool lsfg4 = IsLsfg4(rid);
+    const uint32_t base = lsfg4 ? rid : BaseShader(rid);
+    const uint32_t square = lsfg4 ? 0 : ExpectedGroupSize(base);
+    const GroupSize group = lsfg4 ? GroupSizeOf4(rid) : GroupSize { square, square };
     if (reflection.hasNumThreads &&
-        (reflection.numThreads[0] != group || reflection.numThreads[1] != group || reflection.numThreads[2] != 1))
+        (reflection.numThreads[0] != group.x || reflection.numThreads[1] != group.y || reflection.numThreads[2] != 1))
     {
-        error = std::format("numthreads {}x{}x{}, expected {}x{}x1: not the module this id names",
-                            reflection.numThreads[0], reflection.numThreads[1], reflection.numThreads[2], group, group);
+        error =
+            std::format("numthreads {}x{}x{}, expected {}x{}x1: not the module this id names", reflection.numThreads[0],
+                        reflection.numThreads[1], reflection.numThreads[2], group.x, group.y);
         return false;
     }
 
-    const CbufferUse use = CbuffersOf(base);
+    const CbufferUse use = lsfg4 ? CbuffersOf4(rid) : CbuffersOf(base);
+    const uint32_t longestArray = lsfg4 ? kLevels4 : 7;
     uint32_t cbvs = 0;
     for (const auto& b : reflection.bindings)
         cbvs += b.cls == Dxil::ResClass::Cbv ? 1 : 0;
@@ -181,12 +190,12 @@ bool BuildProgram(ID3D12Device* device, uint32_t rid, const std::vector<uint8_t>
         case Dxil::ResClass::Srv:
         case Dxil::ResClass::Uav:
         {
-            if (b.lower != 0 || b.count == 0 || b.count > 7 ||
+            if (b.lower != 0 || b.count == 0 || b.count > longestArray ||
                 (b.kind != Dxil::kKindTexture2D && b.kind != Dxil::kKindTexture2DArray))
             {
                 error = std::format("binding space{} (t/u{}, {} descriptors, kind {}) is not a 2D texture array of "
-                                    "at most 7 at register 0",
-                                    b.space, b.lower, b.count, b.kind);
+                                    "at most {} at register 0",
+                                    b.space, b.lower, b.count, b.kind, longestArray);
                 return false;
             }
 
@@ -271,7 +280,7 @@ bool BuildProgram(ID3D12Device* device, uint32_t rid, const std::vector<uint8_t>
 
 // ---------------------------------------------------------------------------------------------------------
 
-std::shared_ptr<ProgramSet_Dx12> ProgramSet_Dx12::Build(ID3D12Device* device, bool performance, bool fp16,
+std::shared_ptr<ProgramSet_Dx12> ProgramSet_Dx12::Build(ID3D12Device* device, Model model, bool performance, bool fp16,
                                                         IShaderSource& source, std::string& error)
 {
     if (device == nullptr)
@@ -290,16 +299,30 @@ std::shared_ptr<ProgramSet_Dx12> ProgramSet_Dx12::Build(ID3D12Device* device, bo
 
     auto set = std::shared_ptr<ProgramSet_Dx12>(new ProgramSet_Dx12());
     set->_device = device;
+    set->_model = model;
     set->_performance = performance;
     set->_fp16 = fp16;
 
-    std::vector<uint8_t> blob;
-    for (uint32_t base : kBaseRids)
+    std::vector<uint32_t> rids;
+    if (model == Model::Lsfg4)
     {
-        const uint32_t rid = VariantRid(base, performance, fp16);
+        for (uint32_t rid = kPyramid4; rid <= kLastLsfg4; ++rid)
+            rids.push_back(rid);
+    }
+    else
+    {
+        for (uint32_t base : kBaseRids)
+            rids.push_back(VariantRid(base, performance, fp16));
+    }
+
+    std::vector<uint8_t> blob;
+    for (uint32_t rid : rids)
+    {
         std::string why;
 
-        if (!source.LoadShader(rid, blob, why))
+        if (rid == kPyramid4)
+            blob.assign(std::begin(Lsfg4_Pyramid_cso), std::end(Lsfg4_Pyramid_cso));
+        else if (!source.LoadShader(rid, blob, why))
         {
             error = std::format("shader {}: {}", rid, why);
             return nullptr;
@@ -329,8 +352,8 @@ const ProgramSet_Dx12::Program* ProgramSet_Dx12::Find(uint32_t rid) const
 std::unique_ptr<Context_Dx12> Context_Dx12::Build(std::shared_ptr<ProgramSet_Dx12> programs, const ContextKey& key,
                                                   std::string& error)
 {
-    if (programs == nullptr || programs->Device() != key.device || programs->Performance() != key.performance ||
-        programs->Fp16() != key.fp16)
+    if (programs == nullptr || programs->Device() != key.device || programs->GetModel() != key.model ||
+        programs->Performance() != key.performance || programs->Fp16() != key.fp16)
     {
         error = "program set does not match the context";
         return nullptr;
@@ -359,12 +382,19 @@ bool Context_Dx12::_Create(std::string& error)
 {
     ID3D12Device* device = _key.device;
 
-    if (!BuildGraph(_key.width, _key.height, _key.flow, _key.performance, _key.fp16, _graph, error))
+    const bool built = _key.model == Model::Lsfg4
+                           ? BuildGraph4(_key.width, _key.height, _key.flow, _graph, error)
+                           : BuildGraph(_key.width, _key.height, _key.flow, _key.performance, _key.fp16, _graph, error);
+    if (!built)
         return false;
 
     // Formats: typed UAV store and sampling for every format the graph writes and reads.
-    for (DXGI_FORMAT format :
-         { DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT, _key.format })
+    std::vector<DXGI_FORMAT> formats;
+    for (const auto& image : _graph.images)
+        if (const auto format = ToDxgi(image.format, _key.format);
+            std::find(formats.begin(), formats.end(), format) == formats.end())
+            formats.push_back(format);
+    for (DXGI_FORMAT format : formats)
     {
         D3D12_FEATURE_DATA_FORMAT_SUPPORT support { format };
         if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) ||
@@ -534,12 +564,29 @@ bool Context_Dx12::_Create(std::string& error)
                 if (param.kind != ProgramSet_Dx12::ParamKind::Table)
                     continue;
 
-                auto poolIt = _graph.pools.find(param.space);
-                if (poolIt == _graph.pools.end() || poolIt->second.size() != param.count)
+                // LSFG 3.1 shares one pool per binding number; an LSFG 4 pass names its own arrays.
+                const std::vector<uint32_t>* bound = nullptr;
+                Texture absent;
+                if (p.graph->tables.empty())
                 {
-                    error =
-                        std::format("shader {} binds {} descriptors in space {}, the graph has {}", p.graph->rid,
-                                    param.count, param.space, poolIt == _graph.pools.end() ? 0 : poolIt->second.size());
+                    if (const auto it = _graph.pools.find(param.space); it != _graph.pools.end())
+                        bound = &it->second;
+                }
+                else
+                {
+                    for (const auto& t : p.graph->tables)
+                    {
+                        if (t.binding == param.space && t.uav == param.uav)
+                        {
+                            bound = &t.images;
+                            absent.format = ToDxgi(t.format, _key.format);
+                        }
+                    }
+                }
+                if (bound == nullptr || bound->size() != param.count)
+                {
+                    error = std::format("shader {} binds {} descriptors in space {}, the graph has {}", p.graph->rid,
+                                        param.count, param.space, bound == nullptr ? 0 : bound->size());
                     return false;
                 }
 
@@ -547,12 +594,17 @@ bool Context_Dx12::_Create(std::string& error)
                 const uint32_t start = next;
                 next += param.count;
                 p.tables[i] = gpuAt(start);
-                if (param.uav && param.space == kOutputBinding)
+                if (param.uav && param.space == _graph.outputBinding)
                     p.outputParam = int(i);
 
                 for (uint32_t j = 0; j < param.count; ++j)
                 {
-                    const uint32_t image = poolIt->second[j];
+                    const uint32_t image = (*bound)[j];
+                    if (image == kNoImage)
+                    {
+                        view(nullptr, absent, param.uav, param.array, cpuAt(start + j));
+                        continue;
+                    }
                     const Texture& t = _textures[image];
 
                     if (!param.array && t.shape.layers != 1)
@@ -710,7 +762,7 @@ void Context_Dx12::_Dispatch(ID3D12GraphicsCommandList* list, const Pass& p, con
             break;
         case ProgramSet_Dx12::ParamKind::PushValues:
         {
-            const uint32_t push[kPcWords] { p.graph->special, p.graph->index, 0, 0 };
+            const uint32_t push[kPcWords] { p.graph->special, p.graph->index, p.graph->order, 0 };
             list->SetComputeRoot32BitConstants(i, kPcWords, push, 0);
             break;
         }

@@ -3,6 +3,7 @@
 mod cross;
 pub mod download;
 pub mod dxc;
+mod lsfg4;
 mod pe;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -46,7 +47,27 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct PreparedCache {
     pub directory: PathBuf,
     pub dll_sha256: String,
+    pub lsfg4: Lsfg4,
 }
+/// LSFG 4's shaders, an extra in the `lsfg4` folder of the cache: 3.1 is ready whatever this says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lsfg4 {
+    Ready,
+    /// Not in this lsfg-vk.dll, or not prepared yet.
+    Absent,
+    Failed(String),
+}
+/// One converted shader set: its files are `<first + n>.cso`, in the DLL's cache directory or a folder of it.
+struct Set {
+    pipeline: &'static str,
+    first: usize,
+    count: usize,
+}
+const LSFG31: Set = Set {
+    pipeline: PIPELINE,
+    first: 0,
+    count: 99,
+};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     Inspecting,
@@ -96,6 +117,9 @@ fn digest(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
 }
 pub(crate) fn verified_cache(path: &Path, hash: &str) -> bool {
+    verified_set(path, hash, &LSFG31)
+}
+fn verified_set(path: &Path, hash: &str, set: &Set) -> bool {
     if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
         return false;
     }
@@ -105,11 +129,11 @@ pub(crate) fn verified_cache(path: &Path, hash: &str) -> bool {
     else {
         return false;
     };
-    manifest.pipeline == PIPELINE
+    manifest.pipeline == set.pipeline
         && manifest.dll_sha256 == hash
-        && manifest.shaders.len() == 99
-        && manifest.shaders.iter().enumerate().all(|(rid, hash)| {
-            read_bounded(&path.join(format!("{rid}.cso")), 4 * 1024 * 1024)
+        && manifest.shaders.len() == set.count
+        && manifest.shaders.iter().enumerate().all(|(n, hash)| {
+            read_bounded(&path.join(format!("{}.cso", set.first + n)), 4 * 1024 * 1024)
                 .is_ok_and(|b| b.len() >= 32 && b.starts_with(b"DXBC") && digest(&b) == *hash)
         })
 }
@@ -117,7 +141,8 @@ pub(crate) fn verified_cache(path: &Path, hash: &str) -> bool {
 pub fn prepared_cache(lossless: &Path, data: &Path) -> Result<Option<PreparedCache>> {
     let hash = digest(&read_bounded(&lossless.join("lsfg-vk.dll"), MAX_DLL)?);
     let directory = data.join("lsfg-cache").join(&hash);
-    Ok(verified_cache(&directory, &hash).then_some(PreparedCache {
+    Ok(verified_cache(&directory, &hash).then(|| PreparedCache {
+        lsfg4: lsfg4::state(&directory, &hash),
         directory,
         dll_sha256: hash,
     }))
@@ -161,10 +186,14 @@ pub fn ensure_with_fetcher(
     let directory = data.join("lsfg-cache").join(&hash);
     if verified_cache(&directory, &hash) {
         check_cancel(cancel)?;
+        let lsfg4 = lsfg4::ensure(&directory, &hash, &dll, cancel, progress, &|| {
+            dxc::find(executable_dir, data)
+        })?;
         progress(Progress::Ready);
         return Ok(PreparedCache {
             directory,
             dll_sha256: hash,
+            lsfg4,
         });
     }
     let modules = pe::extract(&dll)?;
@@ -178,32 +207,58 @@ pub fn ensure_with_fetcher(
         None => return Err(Error::MissingCompiler),
     };
     let compiler = dxc::Dxc::load(&compiler_dir)?;
-    publish_cache(data, hash, &modules, cancel, progress, &mut |module| {
+    let mut ready = publish_cache(data, hash, &modules, cancel, progress, &mut |module| {
         let (hlsl, bindings) = cross::hlsl(module)?;
         Ok((compiler.compile(&hlsl)?, bindings))
-    })
+    })?;
+    ready.lsfg4 = lsfg4::ensure(&ready.directory, &ready.dll_sha256, &dll, cancel, progress, &|| {
+        Some(compiler_dir.clone())
+    })?;
+    progress(Progress::Ready);
+    Ok(ready)
 }
 type Converted = (Vec<u8>, std::collections::BTreeMap<u32, String>);
+type Convert<'a> = &'a mut dyn FnMut(&[u32]) -> Result<Converted>;
 fn publish_cache(
     data: &Path,
     hash: String,
     modules: &[Vec<u32>],
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(Progress),
-    convert: &mut dyn FnMut(&[u32]) -> Result<Converted>,
+    convert: Convert<'_>,
 ) -> Result<PreparedCache> {
-    if modules.len() != 99 {
-        return Err(Error::Failed("Expected exactly 99 shaders".into()));
-    }
-    let directory = data.join("lsfg-cache").join(&hash);
     let root = data.join("lsfg-cache");
-    fs::create_dir_all(&root)?;
-    let temp = tempfile::Builder::new().prefix(".prepare-").tempdir_in(&root)?;
-    let mut shaders = Vec::with_capacity(99);
+    let directory = root.join(&hash);
+    publish_set(&root, &directory, &hash, &LSFG31, modules, cancel, progress, convert)?;
+    Ok(PreparedCache {
+        directory,
+        dll_sha256: hash,
+        lsfg4: Lsfg4::Absent,
+    })
+}
+/// Converts one set beside the caches in `root` and moves it to `directory` whole.
+#[allow(clippy::too_many_arguments)]
+fn publish_set(
+    root: &Path,
+    directory: &Path,
+    hash: &str,
+    set: &Set,
+    modules: &[Vec<u32>],
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(Progress),
+    convert: Convert<'_>,
+) -> Result<()> {
+    if modules.len() != set.count {
+        return Err(Error::Failed(format!("Expected exactly {} shaders", set.count)));
+    }
+    fs::create_dir_all(root)?;
+    let temp = tempfile::Builder::new().prefix(".prepare-").tempdir_in(root)?;
+    let mut shaders = Vec::with_capacity(set.count);
     let mut layout = std::collections::BTreeMap::new();
-    for (rid, module) in modules.iter().enumerate() {
+    for (done, module) in modules.iter().enumerate() {
+        let rid = set.first + done;
         check_cancel(cancel)?;
-        progress(Progress::Compiling { done: rid, total: 99 });
+        progress(Progress::Compiling { done, total: set.count });
         let (bytes, bindings) = convert(module).map_err(|e| Error::Failed(format!("Shader {rid}: {e}")))?;
         if bytes.len() < 32 || bytes.len() > 4 * 1024 * 1024 || !bytes.starts_with(b"DXBC") {
             return Err(Error::Failed(format!("Shader {rid}: invalid DXIL container")));
@@ -214,8 +269,8 @@ fn publish_cache(
     }
     check_cancel(cancel)?;
     let manifest = Manifest {
-        pipeline: PIPELINE.into(),
-        dll_sha256: hash.clone(),
+        pipeline: set.pipeline.into(),
+        dll_sha256: hash.into(),
         shaders,
     };
     fs::write(
@@ -229,21 +284,17 @@ fn publish_cache(
     check_cancel(cancel)?;
     // Never replace a directory a running game might use. A bad existing cache is a visible error.
     if directory.exists() {
-        if !verified_cache(&directory, &hash) {
+        if !verified_set(directory, hash, set) {
             return Err(Error::Failed(
                 "Existing shader cache failed verification; choose a fresh app data cache".into(),
             ));
         }
-    } else if let Err(e) = fs::rename(temp.path(), &directory)
-        && !verified_cache(&directory, &hash)
+    } else if let Err(e) = fs::rename(temp.path(), directory)
+        && !verified_set(directory, hash, set)
     {
         return Err(e.into());
     }
-    progress(Progress::Ready);
-    Ok(PreparedCache {
-        directory,
-        dll_sha256: hash,
-    })
+    Ok(())
 }
 /// Settings proposal only. Caller must review/apply with retoque_core::plan_settings.
 pub fn shader_dir_edit(cache: &PreparedCache, wine: bool) -> (String, String, String) {
@@ -338,7 +389,9 @@ mod tests {
             &mut |_| {},
         )
         .unwrap();
-        assert_eq!(ready, again);
+        assert_eq!(ready.directory, again.directory);
+        // Not a DLL at all: LSFG 4 cannot be read from it, and that alone is what fails.
+        assert!(matches!(again.lsfg4, Lsfg4::Failed(_)));
         assert_eq!(fs::read_dir(&ls).unwrap().count(), 1);
     }
     #[test]
@@ -346,6 +399,7 @@ mod tests {
         let c = PreparedCache {
             directory: PathBuf::from("/synthetic/cache"),
             dll_sha256: "a".into(),
+            lsfg4: Lsfg4::Absent,
         };
         assert_eq!(shader_dir_edit(&c, true).2, "Z:\\synthetic\\cache");
     }

@@ -10,7 +10,8 @@ BODIES = (
      # Reviewed delta from f05221ea: comments, admission before recording, device-local working
      # scale and init/create refusal reasons. No barrier, submission or resource lifetime changes.
      # nr-driver-gate exercises the resolver and checks the order of these calls.
-     'ee7e8dd6845d749196ad283cf00293e78abc68a66aec056ea786cf3894e2b765'),
+     # 2026-12-22: the re-applied change between the model and the resolve; nr-reapply holds its order and lifetime.
+     '50beca328499231a3e3a89300dff0236927061f1a19deab572fd0d810e906f25'),
 )
 
 

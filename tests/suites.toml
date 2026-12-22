@@ -356,7 +356,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 180
-summary = "D3D12 passes that repeat the last model pass's change: per-pixel rule, gain, settings and surface routing for every shape of 1..10 passes with and without the interpass clamp (13 rule mutants and seven source mutants rejected)."
+summary = "Passes that repeat the last model pass's change: per-pixel rule, gain, settings and surface routing for every shape of 1..10 passes with and without the interpass clamp (13 rule mutants and seven source mutants rejected), and the wiring of both native Vulkan routes (five more). vulkan.py, run by hand, checks the Vulkan pass on a GPU."
 
 [nr-saved-presets]
 path = "nr-saved-presets"
@@ -933,7 +933,7 @@ domain = "lsfg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "LSFG as FSR-FG's interpolator (study branch): DXIL PSV0 reader, LSFG 3.1 pass graph, cbuffer table, frame refusals, history schedule, [LSFG] four-point round trip, FSRFG_Dx12 call sites as a set; the user's own 99 modules when LSFG_DXIL_DIR is set."
+summary = "LSFG as FSR-FG's interpolator (study branch): DXIL PSV0 reader, LSFG 3.1 and LSFG 4 pass graphs, cbuffer tables, frame refusals, history schedule, [LSFG] four-point round trip, FSRFG_Dx12 call sites as a set; the user's own 99 modules, and LSFG 4's 33 in its lsfg4 folder, when LSFG_DXIL_DIR is set."
 
 [lsfg-presenter]
 path = "lsfg-presenter"
@@ -1588,6 +1588,14 @@ requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
 summary = "The 'NR cannot keep up' notice's pure trigger rule (retoque/dlssnr/DlssNr_CostAlert.h): sustained cost above the frame budget triggers only after the full window, a bounded per-tick credit, no trigger on unknown/stale/non-finite data, hysteresis in the 0.9-1.0 budget band, once per session or until a settings (contract generation) change; source guards for stdlib-only, notice wording naming Working Scale/Cadence/Passes, project registration and the shell/panel wiring. No GPU, no timing collector."
+
+[fork-defenses]
+path = "fork-defenses"
+domain = "platform"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 120
+summary = "Small defenses taken from the forks, on the production code over fakes: when the overlay says low latency is off, nvapi hooked before OptiScaler's own slInit, and the menu's clicks and shortcut in a game that polls its keys (Assetto Corsa). Mutants prove each rule is needed. No game, no GPU."
 
 [latency-input-sleep]
 path = "latency-input-sleep"

@@ -627,7 +627,7 @@ static void DeviceAndSwapchainIdentity()
 static void ForeignDeviceOwnership()
 {
     Begin("one owner across foreign Vulkan devices");
-    constexpr uint64_t smallArea = 1;
+    constexpr uint64_t smallArea = 64ull * 64ull;
     constexpr uint64_t fullArea = 1920ull * 1080ull;
     using namespace MenuOverlayVkPolicy;
     Check(ShouldTakeOver(false, false, smallArea, fullArea, false), "no objects accepts the first owner");
@@ -636,6 +636,7 @@ static void ForeignDeviceOwnership()
     Check(ShouldTakeOver(true, false, fullArea + 1, fullArea, false), "larger foreign extent is accepted");
     Check(!ShouldTakeOver(true, false, smallArea, fullArea, false), "fresh owner rejects a smaller foreign extent");
     Check(ShouldTakeOver(true, false, smallArea, fullArea, true), "stale owner releases a smaller foreign extent");
+    Check(!ShouldTakeOver(true, false, 1, fullArea, true), "a hidden 1x1 swapchain never takes over a stale owner");
     Check(!OwnerStale(1000, 1999) && OwnerStale(1000, 2000), "one-second lease has an inclusive boundary");
     Check(!OwnerStale(1000, 999), "clock rollback never makes an owner stale");
 

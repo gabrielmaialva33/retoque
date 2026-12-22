@@ -5,6 +5,8 @@ const HIGH: u32 = 0x8000_0000;
 /// LSFG 3.1's shaders in a DLL that carries more than them, by `set_digest`. Lossless Scaling 3.3.0.0: ids 1 and
 /// 3..98 and the unnamed one (0) are 3.1's bytes; 2 (16-bit output, not used by Retoque) has another storage format.
 const KNOWN_3_1_BLOCKS: &[&str] = &["383aa9f51228f0422d10bfdadd35e526db77bf8f6dd46c07a49f4a601dc68ba9"];
+/// Ids 101..133, LSFG 4, in the same release.
+const KNOWN_4_BLOCKS: &[&str] = &["d460d6f1a1f2b953b9502dfa298fe6a2d59f19d2a71582621f746e865f83534e"];
 fn invalid() -> Error {
     Error::Failed("Invalid or unsupported LSFG PE resources".into())
 }
@@ -53,7 +55,26 @@ fn set_digest(modules: &[Vec<u32>]) -> String {
 pub fn extract(b: &[u8]) -> Result<Vec<Vec<u32>>> {
     extract_with(b, KNOWN_3_1_BLOCKS)
 }
+/// LSFG 4's 33 shaders, or `None` when this DLL has none that Retoque knows.
+pub fn extract_lsfg4(b: &[u8]) -> Result<Option<Vec<Vec<u32>>>> {
+    extract_lsfg4_with(b, KNOWN_4_BLOCKS)
+}
+fn extract_lsfg4_with(b: &[u8], known: &[&str]) -> Result<Option<Vec<Vec<u32>>>> {
+    let (_, modules) = read(b, 101..134)?;
+    Ok(modules.filter(|m| known.contains(&set_digest(m).as_str())))
+}
 fn extract_with(b: &[u8], known: &[&str]) -> Result<Vec<Vec<u32>>> {
+    let (larger, modules) = read(b, 0..99)?;
+    if !larger {
+        return modules.ok_or_else(invalid);
+    }
+    // Ids and even interfaces can stay while the shaders change, so only the exact set runs as 3.1.
+    modules
+        .filter(|m| known.contains(&set_digest(m).as_str()))
+        .ok_or_else(other_version)
+}
+/// Whether the DLL holds more than 99 shaders, and the ones in `ids` when all of them are there.
+fn read(b: &[u8], ids: std::ops::Range<u32>) -> Result<(bool, Option<Vec<Vec<u32>>>)> {
     if bytes(b, 0, 2)? != b"MZ" || b.len() > super::MAX_DLL {
         return Err(invalid());
     }
@@ -111,7 +132,7 @@ fn extract_with(b: &[u8], known: &[&str]) -> Result<Vec<Vec<u32>>> {
         return Err(other_version());
     }
     let larger = shaders.len() > 99;
-    let mut result = vec![None; 99];
+    let mut result = vec![None; ids.len()];
     for (name, langs) in shaders {
         let id = if name & HIGH != 0 {
             let p = (name & !HIGH) as usize;
@@ -132,13 +153,14 @@ fn extract_with(b: &[u8], known: &[&str]) -> Result<Vec<Vec<u32>>> {
         } else {
             name
         };
-        if id >= 99 {
-            if larger {
-                continue;
-            }
+        if !larger && id >= 99 {
             return Err(other_version());
         }
-        if result[id as usize].is_some() {
+        if !ids.contains(&id) {
+            continue;
+        }
+        let slot = &mut result[(id - ids.start) as usize];
+        if slot.is_some() {
             return Err(invalid());
         }
         let languages = entries(r, directory(langs)?)?;
@@ -179,16 +201,9 @@ fn extract_with(b: &[u8], known: &[&str]) -> Result<Vec<Vec<u32>>> {
             }
             module = Some(words);
         }
-        result[id as usize] = module;
+        *slot = module;
     }
-    let modules: Option<Vec<_>> = result.into_iter().collect();
-    if !larger {
-        return modules.ok_or_else(invalid);
-    }
-    // Ids and even interfaces can stay while the shaders change, so only the exact set runs as 3.1.
-    modules
-        .filter(|m| known.contains(&set_digest(m).as_str()))
-        .ok_or_else(other_version)
+    Ok((larger, result.into_iter().collect()))
 }
 
 #[cfg(test)]
@@ -294,6 +309,22 @@ mod tests {
         let mut unnamed = fixture();
         put(&mut unnamed, 512 + 48, HIGH | 8188);
         assert_eq!(extract_with(&unnamed, &known), Err(Error::UnsupportedVersion));
+    }
+    #[test]
+    fn lsfg4_needs_all_33_known_shaders() {
+        assert_eq!(extract_lsfg4(&fixture()), Ok(None));
+        // The last 33 of 100 entries take ids 101..133.
+        let mut whole = fixture_of(100);
+        for entry in 67..100 {
+            put(&mut whole, 512 + 48 + entry * 8, entry as u32 + 34);
+        }
+        let modules = read(&whole, 101..134).unwrap().1.unwrap();
+        assert_eq!(modules.len(), 33);
+        let digest = set_digest(&modules);
+        assert_eq!(extract_lsfg4_with(&whole, &[&digest]).unwrap(), Some(modules));
+        assert_eq!(extract_lsfg4(&whole), Ok(None));
+        put(&mut whole, 512 + 48 + 99 * 8, 134);
+        assert_eq!(extract_lsfg4_with(&whole, &[&digest]), Ok(None));
     }
     #[test]
     fn a_module_boundary_is_part_of_the_digest() {

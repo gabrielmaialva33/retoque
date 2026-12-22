@@ -150,7 +150,7 @@ Interpass clamp	Interpass-Begrenzung
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Bevor Pass N+1 die Antwort von Pass N liest, wird sie farbtonerhaltend gegen den eigenen Eingang von Pass N begrenzt und auf NaN/Inf bereinigt. Nur D3D12; aus bleibt unverändert.
 Passes that repeated the change: %u	Durchgänge, die die Änderung wiederholt haben: %u
 Re-apply previous change	Vorherige Änderung erneut anwenden
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Dieser Durchgang führt kein Modell aus. Er wiederholt die Änderung des letzten Durchgangs mit Modell, sieht einem zweiten Durchgang also ähnlich und kostet fast nichts: keine Modellzeit und kein zusätzlicher Videospeicher. Nur D3D12.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	Dieser Durchgang führt kein Modell aus. Er wiederholt die Änderung des letzten Durchgangs mit Modell, sieht einem zweiten Durchgang also ähnlich und kostet fast nichts: keine Modellzeit und kein zusätzlicher Videospeicher.
 Re-apply gain	Stärke der erneuten Anwendung
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Wie viel dieser Änderung jeder wiederholende Durchgang hinzufügt: 1.00 wiederholt sie genau, 0.81 kam einem echten zweiten Durchgang am nächsten.
 Saved presets	Gespeicherte Voreinstellungen
@@ -614,12 +614,14 @@ A capture is already under way.	Eine Aufnahme läuft bereits.
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	Die Befehle dieser Route lassen sich nicht bis zum Abschluss auf der GPU verfolgen; nichts wurde aufgenommen (siehe Log).
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	LSFG-3.1-Interpolator (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Ersetzt die interne Optical-Flow-Interpolation von FSR-FG durch LSFG 3.1 von Lossless Scaling.\nBenötigt lsfg-vk.dll aus Lossless Scaling (automatisch erkannt oder in [LSFG] DllPath festgelegt).
+LSFG Interpolator (Lossless Scaling)	LSFG-Interpolator (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Ersetzt die interne Optical-Flow-Interpolation von FSR-FG durch LSFG von Lossless Scaling.\nBenötigt lsfg-vk.dll aus Lossless Scaling (automatisch erkannt oder in [LSFG] DllPath festgelegt).
 Enable LSFG	LSFG aktivieren
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Aktiviert die LSFG-3.1-Frame-Interpolation unter FSR-FG.\nWenn deaktiviert oder im Aufbau, nutzt FSR-FG die Standard-Interpolation von FFX.
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Aktiviert die LSFG-Frame-Interpolation unter FSR-FG.\nWenn deaktiviert oder im Aufbau, nutzt FSR-FG die Standard-Interpolation von FFX.
 Flow Scale	Flussskalierung
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	Auflösung der internen Optical-Flow-Pyramide relativ zum Anzeige-Frame.\n1.00 = Native Auflösung (höchste Qualität)\n0.85 = Ausgewogen zwischen Qualität und Leistung\n0.50 = Halbe Auflösung (schneller, weniger VRAM)
+LSFG 4 (experimental)	LSFG 4 (experimentell)
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4 erledigt die meiste Arbeit einmal pro echtem Frame: Bei 2x kostet es mehr als 3.1.\nEs braucht aus Lossless Scaling 3.3 vorbereitete Shader und hat keinen Leistungsmodus.
 Performance Mode	Leistungsmodus
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	Halbiert die Feature-Kanäle über die Bewegungspyramiden.\nGünstiger für die GPU, mit etwas weicheren Bewegungskanten.
 Multiplier	Multiplikator

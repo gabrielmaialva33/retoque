@@ -1,6 +1,6 @@
 #pragma once
 
-// LSFG study (branch study/lsfg-d3d12, never merged): the LSFG 3.1 pass graph on a D3D12 device, recorded on
+// The LSFG 3.1 or LSFG 4 pass graph (LsfgGraph.h, LsfgGraph4.h) on a D3D12 device, recorded on
 // a command list someone else owns (FSR-FG's interpolation list, retoque/lsfg/Lsfg.cpp).
 //
 // The harness (tools/lsfg-study/harness/main.cpp) is the reference for the bindings: per-pass immutable,
@@ -19,7 +19,7 @@
 // frees anything the GPU may still use: Lsfg.cpp parks a retired context and destroys it only once FFX has
 // provably drained, or 32 presents later.
 
-#include <lsfg/LsfgGraph.h>
+#include <lsfg/LsfgGraph4.h>
 
 #include <d3d12.h>
 #include <wrl/client.h>
@@ -45,7 +45,13 @@ inline uint32_t waveQueryNext = 0;
 } // namespace Study
 #endif
 
-// Root signatures and pipelines for one device and one variant (quality/performance, FP32/FP16).
+enum class Model : uint8_t
+{
+    Lsfg31,
+    Lsfg4, // one variant: no performance mode, FP32
+};
+
+// Root signatures and pipelines for one device, one model and one variant (quality/performance, FP32/FP16).
 class ProgramSet_Dx12
 {
   public:
@@ -72,17 +78,19 @@ class ProgramSet_Dx12
         std::vector<Param> params; // root parameter i
     };
 
-    // Loads, checks and compiles the 27 shaders the graph uses. Worker thread. Null with a reason on failure.
-    static std::shared_ptr<ProgramSet_Dx12> Build(ID3D12Device* device, bool performance, bool fp16,
+    // Loads, checks and compiles the shaders the graph uses. Worker thread. Null with a reason on failure.
+    static std::shared_ptr<ProgramSet_Dx12> Build(ID3D12Device* device, Model model, bool performance, bool fp16,
                                                   IShaderSource& source, std::string& error);
 
     const Program* Find(uint32_t rid) const;
     ID3D12Device* Device() const { return _device.Get(); }
+    Model GetModel() const { return _model; }
     bool Performance() const { return _performance; }
     bool Fp16() const { return _fp16; }
 
   private:
     Microsoft::WRL::ComPtr<ID3D12Device> _device;
+    Model _model = Model::Lsfg31;
     bool _performance = false;
     bool _fp16 = false;
     std::map<uint32_t, Program> _programs;
@@ -96,13 +104,14 @@ struct ContextKey
     uint32_t height = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN; // the working (UNORM) format, LsfgGraph.h WorkingFormat
     float flow = 1.0f;
+    Model model = Model::Lsfg31;
     bool performance = false;
     bool fp16 = false;
 
     bool operator==(const ContextKey& o) const
     {
         return device == o.device && width == o.width && height == o.height && format == o.format && flow == o.flow &&
-               performance == o.performance && fp16 == o.fp16;
+               model == o.model && performance == o.performance && fp16 == o.fp16;
     }
     bool operator!=(const ContextKey& o) const { return !(*this == o); }
 };
@@ -161,8 +170,8 @@ class Context_Dx12
     // Multi-frame generation contract:
     // Records generated frame `index` (0-based: 0 .. count - 1) of `count` total generated frames
     // for the current base frame pair into `output`.
-    // - index == 0: ingests presentColor, executes the pre-pass (Graph::pre, 34 dispatches) and the main pass
-    //   (Graph::main, 66 dispatches) at timestamp 1/(count+1), writing to output.
+    // - index == 0: ingests presentColor, executes the pre-pass (Graph::pre) and the main pass (Graph::main) at
+    // timestamp 1/(count+1), writing to output.
     // - index > 0: executes ONLY the main pass at timestamp (index+1)/(count+1), reusing the pre-pass results
     //   (the alpha features and the beta pyramid) from index 0.
     // Output resource is restored to `outputState`.

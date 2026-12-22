@@ -2626,6 +2626,16 @@ const TEXT: &[(&str, &str, &str)] = &[
         "Shaders do Lossless Scaling prontos",
     ),
     (
+        "lsfg.v4_ready",
+        "LSFG 4 shaders ready too (choose it in the game's LSFG menu)",
+        "Shaders do LSFG 4 também prontos (escolha no menu LSFG do jogo)",
+    ),
+    (
+        "lsfg.v4_failed",
+        "LSFG 4 shaders could not be prepared; LSFG 3.1 is not affected",
+        "Não foi possível preparar os shaders do LSFG 4; o LSFG 3.1 não é afetado",
+    ),
+    (
         "auto.ls_missing",
         "Lossless Scaling not found",
         "Lossless Scaling não encontrado",

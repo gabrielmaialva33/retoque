@@ -10,6 +10,7 @@
 #include "DlssNr_Session.h"
 #include "DlssNr_SlNativeNr.h"
 #include "DlssNr_DriverInitGate.h"
+#include "DlssNr_Reapply.h"
 #include "DlssNr_VkRecording.h"
 #include "DlssNr_VkCoverage.h"
 #include "DlssNr_VkCreation.h"
@@ -3981,8 +3982,7 @@ VkResult VKAPI_CALL hkCreateDevice(VkPhysicalDevice physical, const VkDeviceCrea
     const bool internal = Internal();
     const bool nr = Config::Instance()->DlssNrEnabled.value_or_default();
     const bool storageEnabled = nr && !internal;
-    const bool chainRequested = !internal && Config::Instance()->DlssNrEnabled.value_or_default() &&
-                                Config::Instance()->DlssNrPasses.value_or_default() > 1;
+    const bool chainRequested = !internal && nr && DlssNr::Reapply::ChainRequested(*Config::Instance());
     HostActivity activity("vkCreateDevice");
 
     // Stage 3: on a device the host will carry presents on, the model's device extensions the device offers are

@@ -18,6 +18,9 @@ constexpr bool ShouldTakeOver(bool hasObjects, bool sameDevice, uint64_t candida
 {
     if (!hasObjects || sameDevice)
         return true;
+    // DXVK's hidden 1x1 swapchain shows nothing, not even while the owner stalls in a loading screen (65d3af7a)
+    if (candidateArea <= 1)
+        return false;
     if (candidateArea >= overlayArea)
         return true;
     return ownerStale;

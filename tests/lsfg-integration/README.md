@@ -24,6 +24,9 @@ the source guards around the call sites in `OptiScaler/framegen/ffx/FSRFG_Dx12.c
    and write-after-write pair of the sequence in increasing waves; 10 / 36 / 42 waves for the pre-pass, the main
    pass and both, at every size, flow and variant; generate alone in the last wave. And which FFX output formats
    generate may write itself (`DirectOutputFormat`: the working format or its typeless family, never `_SRGB`).
+4b. **`LsfgGraph4.h`**: pass counts at eight sizes, one writer per image, only the UI history read before its write,
+   dispatches that cover what they write, the two directions kept apart, the coarse-to-fine chain, waves, refusals,
+   the group and cbuffer tables, and the committed first-stage bytecode against the graph.
 5. `[LSFG]` round trip at all four points: `Config.h` (with defaults), `Config.cpp` read and save,
    `OptiScaler.ini`, `Config.md`; and no fifth `Lsfg*` member outside it.
 6. The `FSRFG_Dx12.cpp` call sites (latch, gate, prepare, hand-off, release) as a set, the single FFX
@@ -32,6 +35,7 @@ the source guards around the call sites in `OptiScaler/framegen/ffx/FSRFG_Dx12.c
 With `LSFG_DXIL_DIR` pointing at a folder of the user's own converted modules (`Tmp/lsfg-study/dxil`, never
 in git), all 99 are parsed and held against the graph the way `ProgramSet_Dx12` and `Context_Dx12` do: CBV
 counts, numthreads, sampler spaces, descriptor counts per space, Texture2D against single-layer images.
+LSFG 4's 33 are read from its `lsfg4` subfolder (the app's `lsfg-cache/<hash>` has that layout).
 Without it that part is skipped.
 
 ## What it does not cover

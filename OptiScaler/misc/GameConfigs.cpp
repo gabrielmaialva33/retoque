@@ -542,6 +542,12 @@ const std::vector<GameConfig> gameConfigs = {
         .defaults = { DxgiSpoofing = false, WithUpscalerFGInput(FGDisableHUDFix = true) },
     },
 
+    // Assetto Corsa, with the Custom Shaders Patch
+    {
+        .exes = { "acs.exe" },
+        .quirks = { PolledMenuInput },
+    },
+
     // Dead Space Remake
     // Override Vsync required to avoid crash on boot
     {

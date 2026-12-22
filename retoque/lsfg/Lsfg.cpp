@@ -33,6 +33,7 @@ constexpr double kSummaryIntervalMs = 10000.0;
 struct Settings
 {
     float flow = 1.0f;
+    Model model = Model::Lsfg31;
     bool performance = false;
     bool fp16 = false; // no key: FP16 misses lsfg-vk's FP16 output by 42-59 dB at any conversion (FP16_NOTES.md 7)
     std::wstring shaderDir;
@@ -41,7 +42,8 @@ struct Settings
     // What compiled shaders depend on (not the flow scale, which only sizes the images).
     bool SamePrograms(const Settings& o) const
     {
-        return performance == o.performance && fp16 == o.fp16 && shaderDir == o.shaderDir && dllPath == o.dllPath;
+        return model == o.model && performance == o.performance && fp16 == o.fp16 && shaderDir == o.shaderDir &&
+               dllPath == o.dllPath;
     }
 };
 
@@ -50,7 +52,8 @@ Settings ReadSettings()
     auto config = Config::Instance();
     Settings s;
     s.flow = ClampFlow(config->LsfgFlowScale.value_or_default());
-    s.performance = config->LsfgPerformanceMode.value_or_default();
+    s.model = config->LsfgModel.value_or_default() == 4 ? Model::Lsfg4 : Model::Lsfg31;
+    s.performance = s.model == Model::Lsfg31 && config->LsfgPerformanceMode.value_or_default();
     s.shaderDir = config->LsfgShaderDir.value_or(std::wstring());
     s.dllPath = config->LsfgDllPath.value_or(std::wstring());
     return s;
@@ -129,7 +132,8 @@ bool g_building = false;
 ContextKey g_buildKey;
 bool g_hasFailedKey = false; // a context build failed for g_failedKey: not retried for that frame
 ContextKey g_failedKey;
-std::string g_hardRefusal; // non-empty: no LSFG this session (shaders, device)
+std::string g_hardRefusal;  // non-empty: no LSFG with g_refusedSettings (shaders, device)
+Settings g_refusedSettings; // not tried again until the settings ask for other shaders
 
 Observed g_observed;
 bool g_announced = false;
@@ -163,7 +167,12 @@ D3D12_RESOURCE_STATES ToD3D12(uint32_t ffxState)
     return state;
 }
 
-const char* ModeText(bool performance) { return performance ? "performance" : "quality"; }
+const char* ModeText(Model model, bool performance)
+{
+    if (model == Model::Lsfg4)
+        return "LSFG 4";
+    return performance ? "LSFG 3.1 performance" : "LSFG 3.1 quality";
+}
 
 const char* TransferText(uint32_t t)
 {
@@ -182,7 +191,7 @@ const char* TransferText(uint32_t t)
 std::string KeyText(const ContextKey& k)
 {
     return std::format("{}x{} format {} flow {:.2f} {} {}", k.width, k.height, (UINT) k.format, k.flow,
-                       ModeText(k.performance), k.fp16 ? "fp16" : "fp32");
+                       ModeText(k.model, k.performance), k.fp16 ? "fp16" : "fp32");
 }
 
 // Parks a retired context, or frees it now when the GPU never saw it.
@@ -232,6 +241,7 @@ bool Observe(const ffxDispatchDescFrameGeneration* params, const Settings& setti
     out.key.height = pd.Height;
     out.key.format = (DXGI_FORMAT) WorkingFormat((uint32_t) pd.Format);
     out.key.flow = settings.flow;
+    out.key.model = settings.model;
     out.key.performance = settings.performance;
     out.key.fp16 = settings.fp16;
     return true;
@@ -265,12 +275,14 @@ void BuildWorker(ContextKey key, ComPtr<ID3D12Device> device, Settings settings,
             std::lock_guard lock(O().mutex);
             g_building = false;
             g_hardRefusal = error;
+            g_refusedSettings = settings;
             return;
         }
 
-        LOG_INFO("LSFG: compiling the {} shaders ({}) from {}", kShaderCount - 1, ModeText(settings.performance),
+        LOG_INFO("LSFG: compiling the {} shaders from {}", ModeText(settings.model, settings.performance),
                  source->Describe());
-        programs = ProgramSet_Dx12::Build(device.Get(), settings.performance, settings.fp16, *source, error);
+        programs =
+            ProgramSet_Dx12::Build(device.Get(), settings.model, settings.performance, settings.fp16, *source, error);
         shaderFailure = programs == nullptr;
         compiled = !shaderFailure;
     }
@@ -295,7 +307,8 @@ void BuildWorker(ContextKey key, ComPtr<ID3D12Device> device, Settings settings,
     if (shaderFailure)
     {
         g_hardRefusal = error;
-        LOG_ERROR("LSFG: refused for this session, FFX interpolates: {}", error);
+        g_refusedSettings = settings;
+        LOG_ERROR("LSFG: refused until its settings change, FFX interpolates: {}", error);
         return;
     }
 
@@ -333,11 +346,10 @@ void BuildWorker(ContextKey key, ComPtr<ID3D12Device> device, Settings settings,
 // Under O().mutex.
 void MaybeStartBuild(const Observed& s, const ComPtr<ID3D12Device>& device, const Settings& settings)
 {
-    if (!g_programsSettings.SamePrograms(settings))
-    {
+    if (!g_hardRefusal.empty() && !g_refusedSettings.SamePrograms(settings))
         g_hardRefusal.clear();
+    if (!g_programsSettings.SamePrograms(settings))
         g_hasFailedKey = false;
-    }
 
     if (!g_hardRefusal.empty() || !s.valid || s.verdict != Surface::Ok || g_building)
         return;
@@ -361,6 +373,7 @@ void MaybeStartBuild(const Observed& s, const ComPtr<ID3D12Device>& device, cons
         // Inside FFX's Present: nothing may escape into its DLL.
         g_building = false;
         g_hardRefusal = std::string("could not start the build thread: ") + e.what();
+        g_refusedSettings = settings;
         LOG_ERROR("LSFG: {}", g_hardRefusal);
     }
 }
@@ -504,10 +517,10 @@ bool BeginFrame(int fIndex, uint64_t frameId)
     {
         g_announced = true;
         const auto s = ReadSettings();
-        LOG_INFO("LSFG: [LSFG] Enabled: LSFG 3.1 replaces FSR-FG's interpolation once its shaders are built "
+        LOG_INFO("LSFG: [LSFG] Enabled: LSFG replaces FSR-FG's interpolation once its shaders are built "
                  "(ShaderDir {}, flow {:.2f}, {}); {} keeps the swapchain, pacing and UI; x{}",
                  s.shaderDir.empty() ? std::string("unset") : wstring_to_string(s.shaderDir), s.flow,
-                 ModeText(s.performance), PresenterText(), MultiplierShown());
+                 ModeText(s.model, s.performance), PresenterText(), MultiplierShown());
         if (AbTiming())
             LOG_INFO("LSFG: OPTISCALER_LSFG_AB=1: every other frame uses the harness's schedule (a barrier around "
                      "every dispatch, the copy-out), timed apart in the summary");

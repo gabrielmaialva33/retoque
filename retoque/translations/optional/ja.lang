@@ -150,7 +150,7 @@ Interpass clamp	パス間クランプ
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	パス N+1 がパス N の出力を読む前に、パス N 自身の入力に対して色相を保ったままクランプし、NaN/Inf を除去します。D3D12 のみ。オフなら変更なし。
 Passes that repeated the change: %u	変更を繰り返したパス: %u
 Re-apply previous change	前の変更を再適用
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	このパスはモデルを実行しません。最後にモデルを実行したパスの変更を繰り返すため、2 回目のパスに近い見た目になり、コストはほとんどかかりません。モデルの処理時間も追加のビデオメモリも不要です。D3D12 のみ。
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	このパスはモデルを実行しません。最後にモデルを実行したパスの変更を繰り返すため、2 回目のパスに近い見た目になり、コストはほとんどかかりません。モデルの処理時間も追加のビデオメモリも不要です。
 Re-apply gain	再適用のゲイン
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	再適用する各パスが加える変更の量です。1.00 はそのまま繰り返し、0.81 が実際の 2 回目のパスに最も近い結果でした。
 Saved presets	保存済みプリセット
@@ -614,12 +614,14 @@ A capture is already under way.	キャプチャはすでに進行中です。
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	このルートのコマンドは GPU の完了まで追跡できません。何もキャプチャされませんでした (ログを参照)。
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	LSFG 3.1 インターポレーター (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	FSR-FG 内部のオプティカルフロー補間を Lossless Scaling の LSFG 3.1 に置き換えます。\nLossless Scaling の lsfg-vk.dll が必要です (自動検出、または [LSFG] DllPath で設定)。
+LSFG Interpolator (Lossless Scaling)	LSFG インターポレーター (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	FSR-FG 内部のオプティカルフロー補間を Lossless Scaling の LSFG に置き換えます。\nLossless Scaling の lsfg-vk.dll が必要です (自動検出、または [LSFG] DllPath で設定)。
 Enable LSFG	LSFG を有効にする
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	FSR-FG で LSFG 3.1 フレーム補間を有効にします。\n無効時またはビルド中は、FSR-FG は標準の FFX 補間を使用します。
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	FSR-FG で LSFG フレーム補間を有効にします。\n無効時またはビルド中は、FSR-FG は標準の FFX 補間を使用します。
 Flow Scale	フロースケール
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	表示フレームに対する内部オプティカルフローピラミッドの解像度。\n1.00 = ネイティブ解像度 (最高品質)\n0.85 = 品質とパフォーマンスのバランス\n0.50 = 半分の解像度 (高速、VRAM 削減)
+LSFG 4 (experimental)	LSFG 4 (実験的)
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4 は処理の大半を実フレームごとに 1 回行うため、2x では 3.1 より負荷が高くなります。\nLossless Scaling 3.3 から準備したシェーダーが必要で、パフォーマンスモードはありません。
 Performance Mode	パフォーマンスモード
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	モーションピラミッド全体で特徴チャンネルを半分にします。\nGPU 負荷が軽くなり、動きのエッジがわずかにソフトになります。
 Multiplier	倍率

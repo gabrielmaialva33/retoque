@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <dlssnr/DlssNr_Reapply.h>
 #include <dlssnr/DlssNr_VkPreScope.h>
 #include <dlssnr/DlssNr_VkRecording.h>
 #include <atomic>
@@ -18,6 +19,14 @@ struct Config
 {
     Option DlssNrEnabled, DlssNrIntensity, DlssNrStyle, DlssNrLocalStructure, DlssNrLocalTone, DlssNrSkinStructure,
         DlssNrAutoMask, DlssNrPasses;
+    bool reapplySecond = false;
+    DlssNrPassSnapshot GetDlssNrPassSnapshot() const
+    {
+        DlssNrPassSnapshot passes;
+        passes.Count = DlssNrPasses.value;
+        passes.Settings[1].Reapply = reapplySecond;
+        return passes;
+    }
     static Config* Instance()
     {
         static Config c;
@@ -204,6 +213,14 @@ int main(int argc, char** argv)
         post();
         assert((modelResets == std::vector<int> { 0, 0 }));
         assert(VkPresentHost::chainCalls == 0);
+        return 0;
+    }
+    if (scenario == "reapply-only")
+    {
+        Config::Instance()->DlssNrPasses.value = 2;
+        Config::Instance()->reapplySecond = true;
+        post();
+        assert(modelResets.size() == 1 && VkPresentHost::chainCalls == 0); // one model: no chain to ask for
         return 0;
     }
     if (scenario == "adapter-change")

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "input_system_internal.h"
 #include <menu/input/kcd_input_fix.h>
+#include <State.h>
 
 #include <include/imgui/imgui.h>
 
@@ -377,6 +378,25 @@ void LogInputHealthSnapshotLocked(const char* origin)
     lastInputProcessId = _state.InputProcessId;
 }
 
+// The mouse buttons and the menu shortcut of a game that makes its window messages from polled keys. The messages
+// themselves are still blocked. From ShyVortex/OptiScaler-NR-PreSR-MFG f1730cac (GPL-3.0).
+bool IsPolledByGameLocked(int vk)
+{
+    if (!(State::Instance().gameQuirks & GameQuirk::PolledMenuInput))
+        return false;
+
+    if (IsMouseVirtualKey(vk))
+        return true;
+
+    return vk == Config::Instance()->ShortcutKey.value_or_default();
+}
+
+static void ClearUnconsumedPressesLocked()
+{
+    for (auto& button : _state.MouseButtons)
+        button.MessageDownUnconsumed = false;
+}
+
 namespace
 {
 bool ShouldPollVirtualKey(int vk)
@@ -434,6 +454,10 @@ bool PollMouseButtonLocked(int vk, int button, DWORD time)
 
     if (wasDown)
     {
+        // The game can handle the message later than the click, the button is up again by then
+        if (_state.MenuVisible && _state.MouseButtons[button].MessageDownUnconsumed)
+            return false;
+
         SetMouseUpStateOnly(button, time);
         return true;
     }
@@ -1239,6 +1263,8 @@ void FeedImGui(bool menuVisible)
         // This is for virtual mouse mode
         UpdateImGuiMouseDrawCursorLocked(io);
 
+        ClearUnconsumedPressesLocked();
+
         io.ClearEventsQueue();
         io.ClearInputKeys();
         io.ClearInputMouse();
@@ -1261,6 +1287,7 @@ void FeedImGui(bool menuVisible)
     if (!_state.Focused)
     {
         UpdateImGuiMouseDrawCursorLocked(io);
+        ClearUnconsumedPressesLocked();
         io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
 
         io.KeyCtrl = false;
@@ -1336,6 +1363,7 @@ void FeedImGui(bool menuVisible)
     io.AddMouseButtonEvent(2, _state.MouseButtons[2].Down);
     io.AddMouseButtonEvent(3, _state.MouseButtons[3].Down);
     io.AddMouseButtonEvent(4, _state.MouseButtons[4].Down);
+    ClearUnconsumedPressesLocked();
 
     AddKey(ImGuiKey_Tab, VK_TAB);
     AddKey(ImGuiKey_LeftArrow, VK_LEFT);
@@ -1481,6 +1509,9 @@ bool ShouldBlockCursor()
 bool ShouldBlockVirtualKey(int vk)
 {
     std::unique_lock lock(_state.Mutex);
+
+    if (IsPolledByGameLocked(vk))
+        return false;
 
     if (IsMouseVirtualKey(vk))
         return ShouldBlockMouseInputLocked();

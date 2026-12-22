@@ -200,6 +200,10 @@ int wmain(int argc, wchar_t** argv)
     bool performance = false, fp16 = false, outputCopy = false, bgra = false, waveTiming = false;
     std::wstring schedule = L"waves";
     int dump = -1;
+    bool dumpAll = false;
+#ifndef LSFG_BASELINE
+    auto model = Lsfg::Model::Lsfg31;
+#endif
 
     for (int i = 1; i < argc; ++i)
     {
@@ -240,6 +244,12 @@ int wmain(int argc, wchar_t** argv)
             waveTiming = true;
         else if (a == L"--schedule")
             schedule = next();
+        else if (a == L"--dump-all")
+            dumpAll = true;
+#ifndef LSFG_BASELINE
+        else if (a == L"--model")
+            model = next() == L"4" ? Lsfg::Model::Lsfg4 : Lsfg::Model::Lsfg31;
+#endif
         else if (a == L"--dump")
             dump = std::stoi(next());
         else
@@ -247,6 +257,7 @@ int wmain(int argc, wchar_t** argv)
     }
     if (shaders.empty() || input.empty())
         Fail("--shaders and --input are required");
+    const bool sequence = fs::is_directory(input); // 0.png, 1.png, ...: played as they are
 
     Check(CoInitializeEx(nullptr, COINIT_MULTITHREADED), "COM");
     Check(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic)), "WIC");
@@ -277,10 +288,33 @@ int wmain(int argc, wchar_t** argv)
 
     const DXGI_FORMAT format = bgra ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
 
+    std::vector<Pixels> pictures;
+    if (sequence)
+    {
+        while (fs::exists(input / std::format("{}.png", pictures.size())))
+            pictures.push_back(ReadPng(input / std::format("{}.png", pictures.size())));
+        if (pictures.empty())
+            Fail("no 0.png in the sequence folder");
+        width = pictures[0].w;
+        height = pictures[0].h;
+        frames = UINT(pictures.size());
+        for (const auto& p : pictures)
+            if (p.w != width || p.h != height)
+                Fail("the sequence changes size");
+    }
+    else
+    {
+        pictures.push_back(ReadPng(input));
+    }
+
     // The context, as Lsfg.cpp builds it.
     std::string error;
     auto source = Lsfg::MakeDirectoryShaderSource(shaders.wstring());
+#ifdef LSFG_BASELINE
     auto programs = Lsfg::ProgramSet_Dx12::Build(device, performance, fp16, *source, error);
+#else
+    auto programs = Lsfg::ProgramSet_Dx12::Build(device, model, performance, fp16, *source, error);
+#endif
     if (programs == nullptr)
         Fail("programs: " + error);
     Lsfg::ContextKey key;
@@ -289,6 +323,9 @@ int wmain(int argc, wchar_t** argv)
     key.height = height;
     key.format = format;
     key.flow = flow;
+#ifndef LSFG_BASELINE
+    key.model = model;
+#endif
     key.performance = performance;
     key.fp16 = fp16;
     auto context = Lsfg::Context_Dx12::Build(programs, key, error);
@@ -302,9 +339,8 @@ int wmain(int argc, wchar_t** argv)
            context->WaveCount(true));
 #endif
 
-    // A moving sequence made from the input picture: frame n is the picture tiled over the frame, shifted by
+    // The given sequence, or one made from the input picture: frame n is the picture tiled over the frame, shifted by
     // (7n, 3n) px. Uploaded once into one presented texture per frame.
-    const Pixels picture = ReadPng(input);
     const UINT kinds = std::max(frames, 1u);
     std::vector<ComPtr<ID3D12Resource>> presented(kinds);
     {
@@ -323,13 +359,15 @@ int wmain(int argc, wchar_t** argv)
             presented[n] = Texture(device, width, height, format, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
                                    D3D12_RESOURCE_STATE_COPY_DEST);
             uint8_t* base = mapped + total * n;
+            const Pixels& picture = pictures[sequence ? n : 0];
+            const UINT dx = sequence ? 0 : 7 * n, dy = sequence ? 0 : 3 * n;
             for (UINT y = 0; y < height; ++y)
             {
                 uint8_t* row = base + size_t(y) * fp.Footprint.RowPitch;
-                const UINT sy = (y + 3 * n) % picture.h;
+                const UINT sy = (y + dy) % picture.h;
                 for (UINT x = 0; x < width; ++x)
                 {
-                    const UINT sx = (x + 7 * n) % picture.w;
+                    const UINT sx = (x + dx) % picture.w;
                     const uint8_t* px = &picture.data[(size_t(sy) * picture.w + sx) * 4];
                     row[x * 4 + 0] = bgra ? px[2] : px[0];
                     row[x * 4 + 1] = px[1];
@@ -365,7 +403,7 @@ int wmain(int argc, wchar_t** argv)
 
 #ifdef LSFG_WAVE_TIMING
     // --wave-timing: a timestamp before Record and the context's own after the ingest, every wave and the end.
-    constexpr UINT kWaveQueries = 64;
+    constexpr UINT kWaveQueries = 128;
     ComPtr<ID3D12QueryHeap> waveHeap;
     ComPtr<ID3D12Resource> waveReadback;
     std::vector<std::vector<double>> waveUs; // per interval: 0 ingest, 1..N waves, N+1 the last flush
@@ -497,7 +535,7 @@ int wmain(int argc, wchar_t** argv)
             const bool perPass = schedule == L"perpass" || (schedule == L"ab" && (n & 1));
             uint64_t hash = 0;
             Pixels pixels;
-            const bool keep = int(n) == dump && !out.empty();
+            const bool keep = (dumpAll || int(n) == dump) && !out.empty();
             const uint32_t generated = runFrame(n, perPass, true, &hash, keep ? &pixels : nullptr);
             if (generated > 0)
                 printf("frame %u %s hash %016llx\n", n, perPass ? "perpass" : "waves", (unsigned long long) hash);
@@ -543,7 +581,10 @@ int wmain(int argc, wchar_t** argv)
             // What each interval holds: the pre-pass and first generated frame's waves, as Record runs them.
             Lsfg::Graph g;
             std::string why;
-            Lsfg::BuildGraph(width, height, flow, performance, fp16, g, why);
+            if (model == Lsfg::Model::Lsfg4)
+                Lsfg::BuildGraph4(width, height, flow, g, why);
+            else
+                Lsfg::BuildGraph(width, height, flow, performance, fp16, g, why);
             const auto schedule = Lsfg::ScheduleWaves(g, true, true);
             double total = 0;
             for (size_t i = 0; i < waveUs.size(); ++i)

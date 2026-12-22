@@ -150,7 +150,7 @@ Interpass clamp	遍间钳制
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	在第 N+1 遍读取第 N 遍输出之前，相对第 N 遍自身的输入保持色相地钳制范围并清理 NaN/Inf。仅限 D3D12；关闭时不变。
 Passes that repeated the change: %u	重复该更改的遍数：%u
 Re-apply previous change	重新应用上一次更改
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	此遍不运行模型。它重复最后一次运行模型的那一遍所做的更改，因此效果接近第二遍，而开销几乎为零：没有模型耗时，也不占用额外显存。仅限 D3D12。
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	此遍不运行模型。它重复最后一次运行模型的那一遍所做的更改，因此效果接近第二遍，而开销几乎为零：没有模型耗时，也不占用额外显存。
 Re-apply gain	重新应用增益
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	每个重新应用的遍添加多少该更改：1.00 为完全重复，0.81 最接近真正的第二遍。
 Saved presets	已保存的预设
@@ -614,12 +614,14 @@ A capture is already under way.	已有一个捕获正在进行。
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	无法跟踪此路线的命令直到 GPU 完成；未捕获任何内容（见日志）。
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	LSFG 3.1 插帧器 (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	用 Lossless Scaling 的 LSFG 3.1 替换 FSR-FG 内部的光流插值。\n需要 Lossless Scaling 的 lsfg-vk.dll（自动检测或在 [LSFG] DllPath 中配置）。
+LSFG Interpolator (Lossless Scaling)	LSFG 插帧器 (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	用 Lossless Scaling 的 LSFG 替换 FSR-FG 内部的光流插值。\n需要 Lossless Scaling 的 lsfg-vk.dll（自动检测或在 [LSFG] DllPath 中配置）。
 Enable LSFG	启用 LSFG
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	在 FSR-FG 下启用 LSFG 3.1 帧插值。\n禁用或构建中时，FSR-FG 使用标准 FFX 插值。
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	在 FSR-FG 下启用 LSFG 帧插值。\n禁用或构建中时，FSR-FG 使用标准 FFX 插值。
 Flow Scale	光流缩放
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	内部光流金字塔相对于显示帧的分辨率。\n1.00 = 原生分辨率（最高画质）\n0.85 = 画质与性能平衡\n0.50 = 一半分辨率（更快，VRAM 占用更低）
+LSFG 4 (experimental)	LSFG 4（实验性）
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4 的大部分工作在每个真实帧执行一次：2x 时开销高于 3.1。\n需要从 Lossless Scaling 3.3 准备的着色器，且没有性能模式。
 Performance Mode	性能模式
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	将运动金字塔中的特征通道减半。\nGPU 开销更低，运动边缘略微变软。
 Multiplier	倍数

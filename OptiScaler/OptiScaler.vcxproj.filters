@@ -2310,6 +2310,9 @@
     <ClInclude Include="..\retoque\misc\LatencyInputSleep.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\misc\LowLatencyNotice.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\misc\Localization.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2421,6 +2424,9 @@
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Vk.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_pass_clamp_rule.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2431,6 +2437,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader_Vk.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Dejitter.h">
@@ -2610,6 +2619,9 @@
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Vk.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2710,6 +2722,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\lsfg\LsfgGraph.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\lsfg\LsfgGraph4.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\lsfg\precompile\Lsfg4_Pyramid_Shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\retoque\lsfg\LsfgFrameGen_Dx12.h">

@@ -19,6 +19,13 @@ Host contracts and mutants for DLSS-NR passes that repeat the last model pass's 
    barriers are paired, no reset is left pending, GPU timing counts model calls, and the spare texture and the shader
    follow every lifetime path. Seven source mutants are rejected.
 
+4. The same for both native Vulkan routes: where the repeat sits, that preparing it records nothing, its layouts and its
+   lifetime. Five source mutants are rejected.
+
+`vulkan.py` is run by hand: it compiles the production `DlssNr_Reapply_Vk` natively on Linux and runs it on every Vulkan
+device of the machine under synchronization validation, against the same C++ rule. It needs a GPU, the Khronos validation
+layer and `external/vulkan` (or `VULKAN_HEADERS`).
+
 ## What it does not verify
 
 No GPU, D3D12 runtime or NGX. The renderer's own loop runs on a GPU in the offline replay

@@ -1,7 +1,8 @@
 # Passes that re-apply the previous change (2026-12-22)
 
-Status: implemented on D3D12, off by default. Host-tested in `tests/nr-reapply` and run on a GPU through the offline
-replay (below). **Not run in a game or on native Windows.** Native Vulkan stays single-pass and does not offer it.
+Status: implemented on D3D12 and, for the passes right after the first, on native Vulkan; off by default. Host-tested in
+`tests/nr-reapply`; D3D12 also ran through the offline replay (below), Vulkan only as its shader pass on a GPU. **Not run
+in a game or on native Windows.**
 
 ## What it does
 
@@ -21,8 +22,8 @@ configuration, `73ccb0bf` shader, `ad5407b3` D3D12 chain, `6d3c1f6b` menu). Both
 against two real passes, median PSNR: one pass 32.1 dB, re-applied 39.2 dB at gain 1 and 41.5 dB at 0.81. ShyVortex ran
 it in The Last of Us Part II on Windows.
 
-Left out: pass borrowing, NVFP4 and the independent per-pass chain of the same commit, and the Vulkan half
-(`fec34b40`), which needs a multi-pass Vulkan chain Retoque does not have.
+Left out: pass borrowing, NVFP4 and the independent per-pass chain of the same commit. Their Vulkan half (`fec34b40`) sits
+in a multi-pass Vulkan chain Retoque does not have; ours does without it (below).
 
 ## What differs here, and why
 
@@ -46,6 +47,26 @@ Left out: pass borrowing, NVFP4 and the independent per-pass chain of the same c
   what the menu states as cost. The timing contract names the re-applied passes and the gain.
 - The gain and the switch are part of the cadence signature, so a stored edit is never carried across a change.
 - A reset left pending on a pass without a model would force a model frame forever; the run clears it.
+
+## Native Vulkan
+
+Native Vulkan runs one model ([nr-vk-passes.md](nr-vk-passes.md)). Repeating its change needs no second one, so the
+passes from the second on that re-apply, up to the first that does not, run as the same single dispatch between the
+model and the resolve, both after and before the upscaler. A later pass that wants the model is ignored, as it was. NR
+at present (the Vulkan present host) does not do it.
+
+- The shader is `dlssnr_reapply.hlsl` built as SPIR-V; its D3D12 bytecode does not change. Descriptors are pushed and
+  the constants are push constants, as in the guide resample, so nothing is shared between recordings.
+- It costs one texture at the working size, made the first time it is needed. If that or the pass cannot be made, the
+  plain answer is composed and the log says why; an allocation is tried again after a minute.
+- With supersampling, the repeated answer is what gets averaged down.
+- `Passes` above 1 used to arm the unfinished chain's device hooks at start. Now only a second *model* pass does.
+- The menu has one checkbox and the gain. The checkbox writes `Passes=2`, `IndividualPassSettings=true` and
+  `Reapply=true` in `[DlssNr.Pass2]`.
+
+`tests/nr-reapply/vulkan.py` runs the production pass natively on Linux with synchronization validation: three sizes,
+gains 0, 0.81, 1.62 and 18, including non-finite and out-of-range pixels. On an RTX 4090 and on llvmpipe the largest
+difference from the rule's C++ is one step of the 16-bit float, zero at gain 0, with no validation message.
 
 ## Offline replay, 2026-12-22
 
@@ -86,4 +107,5 @@ and re-applied passes with the clamp also ran at full depth.
 
 ## Still to do
 
-A game run with two passes, on Proton and on native Windows: picture, frame time, and ticking and unticking in play.
+A game run with two passes, on Proton and on native Windows, on D3D12 and on native Vulkan: picture, frame time, and
+ticking and unticking in play.

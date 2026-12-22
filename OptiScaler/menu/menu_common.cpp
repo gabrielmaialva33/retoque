@@ -3655,12 +3655,21 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                 rows[OverlayRow_LowLatency]->lowLatency = true;
             }
 
+            const char* lowLatencyOff =
+                rowShown[OverlayRow_LowLatency] ? InputCommon::low_latency_off_reason() : nullptr;
+
             std::vector<OverlayLine> lines;
             for (const auto& entry : overlayRows)
             {
                 if (entry.shown && rows[entry.row].has_value())
                 {
                     lines.push_back(std::move(rows[entry.row].value()));
+                    lines.back().row = entry.row;
+                }
+
+                if (entry.row == OverlayRow_LowLatency && lowLatencyOff != nullptr)
+                {
+                    lines.push_back(OverlayLine().Label(std::string("Low latency is off: ") + lowLatencyOff));
                     lines.back().row = entry.row;
                 }
             }

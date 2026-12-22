@@ -375,6 +375,23 @@ impl RetoqueApp {
             }
         } else if self.autotune_ready() {
             ui.colored_label(theme::palette(ui).GOOD, self.tr("auto.ls_ready"));
+            match self
+                .lsfg
+                .result
+                .as_ref()
+                .and_then(|r| r.as_ref().ok())
+                .map(|c| &c.lsfg4)
+            {
+                Some(prepare::Lsfg4::Ready) => {
+                    ui.add(egui::Label::new(self.tr("lsfg.v4_ready")).wrap());
+                }
+                Some(prepare::Lsfg4::Failed(reason)) => {
+                    crate::applog::shown_error(reason);
+                    ui.add(egui::Label::new(self.tr("lsfg.v4_failed")).wrap())
+                        .on_hover_text(reason);
+                }
+                _ => {}
+            }
         } else if self.lsfg.source.is_none() {
             ui.colored_label(theme::palette(ui).WARN, self.tr("auto.ls_missing"));
             ui.add(egui::Label::new(self.tr("lsfg.bundle_help")).wrap());
@@ -646,6 +663,7 @@ mod tests {
             Ok(prepare::PreparedCache {
                 directory: "/synthetic/cache".into(),
                 dll_sha256: "hash".into(),
+                lsfg4: prepare::Lsfg4::Absent,
             })
         };
         let setup = || {
@@ -878,6 +896,7 @@ mod tests {
             cache: prepare::PreparedCache {
                 directory: "/synthetic/cache".into(),
                 dll_sha256: "hash".into(),
+                lsfg4: prepare::Lsfg4::Absent,
             },
         };
         let mut app = crate::app_tests::shell_tests::app();
@@ -926,6 +945,7 @@ mod tests {
             result: Ok(prepare::PreparedCache {
                 directory: "/synthetic/cache".into(),
                 dll_sha256: "hash".into(),
+                lsfg4: prepare::Lsfg4::Absent,
             }),
         });
         assert!(!harness.state().autotune_ready());
@@ -939,6 +959,7 @@ mod tests {
         app.lsfg.result = Some(Ok(prepare::PreparedCache {
             directory: "/synthetic/cache".into(),
             dll_sha256: "hash".into(),
+            lsfg4: prepare::Lsfg4::Absent,
         }));
         assert!(app.autotune_ready());
         assert!(

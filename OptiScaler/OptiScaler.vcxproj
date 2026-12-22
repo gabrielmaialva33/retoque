@@ -460,10 +460,12 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\dlssnr\DlssNr_SavedPresets.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Vk.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_pass_clamp_rule.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_reapply_rule.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_PassClamp_Shader.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader.h" />
+    <ClInclude Include="..\retoque\shaders\dlssnr\precompile\DlssNr_Reapply_Shader_Vk.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Dejitter.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.h" />
     <ClInclude Include="..\retoque\shaders\dlssnr\precompile\dlssnr_dejitter_rule.h" />
@@ -1065,6 +1067,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Cadence_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PassClamp_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Dx12.cpp" />
+    <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Reapply_Vk.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Dejitter_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_PostAdjust_Dx12.cpp" />
     <ClCompile Include="..\retoque\shaders\dlssnr\DlssNr_Periphery_Dx12.cpp" />
@@ -1150,6 +1153,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
   </ImportGroup>
   <ItemGroup>
     <ClInclude Include="..\retoque\misc\LatencyInputSleep.h" />
+    <ClInclude Include="..\retoque\misc\LowLatencyNotice.h" />
     <ClInclude Include="..\retoque\misc\Localization.h" />
     <ClInclude Include="..\retoque\misc\MenuFonts.h" />
     <ClInclude Include="..\retoque\dlssnr\DlssNr_GpuTiming.h" />
@@ -1253,6 +1257,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\lsfg\Lsfg.h" />
     <ClInclude Include="..\retoque\lsfg\LsfgDxil.h" />
     <ClInclude Include="..\retoque\lsfg\LsfgGraph.h" />
+    <ClInclude Include="..\retoque\lsfg\LsfgGraph4.h" />
+    <ClInclude Include="..\retoque\lsfg\precompile\Lsfg4_Pyramid_Shader.h" />
     <ClInclude Include="..\retoque\lsfg\LsfgFrameGen_Dx12.h" />
     <ClInclude Include="..\retoque\lsfg\LsfgShaderSource.h" />
     <ClInclude Include="..\retoque\lsfg\LsfgEnvironment.h" />

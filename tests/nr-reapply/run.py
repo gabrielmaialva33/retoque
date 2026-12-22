@@ -129,11 +129,62 @@ for name, old, new in SOURCE_MUTANTS:
     raise SystemExit(f'FAIL: source mutant {name!r} accepted')
 print(f'PASS: renderer wiring holds; {len(SOURCE_MUTANTS)} source mutants rejected')
 
+
+
+def vulkan_guards(route: str) -> None:
+    """Both native Vulkan routes repeat the change between the model and the resolve."""
+    def flat(text: str) -> str:
+        return re.sub(r'\s+', ' ', text)
+
+    prepare = flat(route[route.index('uint32_t PrepareReapply('):route.index('OwnedImage* RecordReapply(')])
+    assert 'Reapply::Run(cfg.GetDlssNrPassSnapshot(), 1) : 0;' in prepare
+    assert 'vkCmd' not in prepare and 'Transition' not in prepare, 'preparation records nothing'
+    record = flat(route[route.index('OwnedImage* RecordReapply('):route.index('const char* PrepareGuideMatch(')])
+    assert 'static_cast<float>(run) * gain' in record
+    assert record.index('{ &g_vk.reapplied, VK_IMAGE_LAYOUT_GENERAL }') < record.index('g_vk.reapply.Record(') < \
+        record.index('Transition(cmd, g_vk.reapplied, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)')
+
+    for start, end in (('void EvaluateAfterUpscaleVk(', 'static bool RecordPreUpscaleVk('),
+                       ('static bool RecordPreUpscaleVk(', 'std::atomic_flag g_preBorrow')):
+        body = flat(route[route.index(start):route.index(end)])
+        order = [body.index(step) for step in
+                 ('.Pin(*recording, { g_vk.recording })', '= PrepareReapply(workWidth, workHeight);',
+                  ' BeginRouteRecording();', 'const int evaluated = g_fwd.evaluate(',
+                  'reapplyRun ? RecordReapply(cmdBuffer, *modelInput, reapplyRun) : &g_vk.output;',
+                  'ImageInfoOf(*answer)', 'resolve, width, height, resolveProxy->view')]
+        assert order == sorted(order), f'{start}: {order}'
+        assert 'DestroyImage(g_vk.reapplied);' in body, 'a resize must drop the old size'
+
+    begin = route[route.index('void BeginRouteRecording()'):]
+    assert '&g_vk.reapplied' in begin[:begin.index('}')], 'a discarded recording must not lend its layout'
+    assert 'RetireImage(g_vk.reapplied);' in route and '[retired = g_vk.reapply]() mutable' in route
+    assert 'g_vk.reapplied = OwnedImage {};\n        g_vk.reapply.Abandon();' in route, 'a lost device takes both'
+
+
+route = (RETOQUE / 'dlssnr/DlssNrFeature_Vk.cpp').read_text()
+vulkan_guards(route)
+VULKAN_MUTANTS = [
+    ('gain of one pass for the run', 'static_cast<float>(run) * gain', 'gain'),
+    ('layout kept from a discarded recording', '&g_vk.motionMatched, &g_vk.reapplied }', '&g_vk.motionMatched }'),
+    ('shader leaked with its generation', '[retired = g_vk.reapply]() mutable', '[]() mutable'),
+    ('old size kept', 'DestroyImage(g_vk.reapplied);\n        g_vk.reapplyRetryMs = 0;', ''),
+    ('supersampling averages the unrepeated answer', 'ImageInfoOf(*answer)', 'ImageInfoOf(g_vk.output)'),
+]
+for name, old, new in VULKAN_MUTANTS:
+    assert old in route, f'Vulkan mutant {name!r} no longer matches'
+    try:
+        vulkan_guards(route.replace(old, new))
+    except (AssertionError, ValueError):
+        continue
+    raise SystemExit(f'FAIL: Vulkan mutant {name!r} accepted')
+print(f'PASS: both native Vulkan routes are wired; {len(VULKAN_MUTANTS)} source mutants rejected')
+
 for project in ('OptiScaler.vcxproj', 'OptiScaler.vcxproj.filters'):
     text = (ROOT / 'OptiScaler' / project).read_text(encoding='utf-8-sig')
     for item in ('dlssnr\\DlssNr_Reapply.h', 'shaders\\dlssnr\\DlssNr_Reapply_Dx12.h',
                  'shaders\\dlssnr\\DlssNr_Reapply_Dx12.cpp', 'shaders\\dlssnr\\precompile\\dlssnr_reapply_rule.h',
-                 'shaders\\dlssnr\\precompile\\DlssNr_Reapply_Shader.h'):
+                 'shaders\\dlssnr\\precompile\\DlssNr_Reapply_Shader.h', 'shaders\\dlssnr\\DlssNr_Reapply_Vk.h',
+                 'shaders\\dlssnr\\DlssNr_Reapply_Vk.cpp', 'shaders\\dlssnr\\precompile\\DlssNr_Reapply_Shader_Vk.h'):
         assert text.count(f'Include="..\\retoque\\{item}"') == 1, f'{project} missing {item}'
 config = (ROOT / 'OptiScaler/Config.cpp').read_text(encoding='utf-8-sig')
 assert 'DlssNrReapplyGain.set_from_config(readFloat("DlssNr", "ReapplyGain"));' in config
