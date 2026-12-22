@@ -36,3 +36,12 @@ A frame never sleeps twice. If the game starts to sleep in the middle of a frame
 
 Measure in a game that meets the conditions, with and without a frame cap, on both outputs. Tested so far:
 [`latency-input-sleep`](../../tests/latency-input-sleep/README.md).
+
+## Validation
+
+- MSVC Release build: success. Local `OptiScaler.dll` SHA-256
+  `0e094c8c6ebef702c8f23bc6b4dba253fec9d511e46ef2cd06dab9a364aca1db`; not a CI artifact.
+- Host tier, strict, in two shards: every suite but `lsfg-shader-library`, which fails on this machine because it reads
+  the installed Lossless Scaling 3.3 DLL.
+- Wine tier: `dlssnr-loopback`, `fg-provider-d3d12`, `fg-inputs-d3d12` and `dx11-scene-transport`. None of them runs
+  XeLL or LatencyFleX 2; they show that the DLL still works.
