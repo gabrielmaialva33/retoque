@@ -16,6 +16,42 @@ constexpr std::uintmax_t kMaxShaderBytes = 4u * 1024u * 1024u;
 
 inline std::string PathToString(const std::filesystem::path& p) { return p.string(); }
 
+// <dir>/<rid>.cso, or <dir>/lsfg4/<rid>.cso for LSFG 4's.
+bool ReadShader(const std::filesystem::path& dir, uint32_t rid, std::vector<uint8_t>& out, std::string& error)
+{
+    out.clear();
+    const bool lsfg4 = rid > 100;
+    const auto path = (lsfg4 ? dir / "lsfg4" : dir) / (std::to_string(rid) + ".cso");
+
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec)
+    {
+        error = lsfg4 ? std::format("LSFG 4 is not prepared in {}: it needs Lossless Scaling 3.3, prepared by the "
+                                    "Retoque app",
+                                    PathToString(dir))
+                      : std::format("{} is missing ({})", PathToString(path), ec.message());
+        return false;
+    }
+
+    if (size < 32 || size > kMaxShaderBytes)
+    {
+        error = std::format("{} has an implausible size ({} bytes)", PathToString(path), size);
+        return false;
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    out.resize(size_t(size));
+    if (!file || !file.read(reinterpret_cast<char*>(out.data()), std::streamsize(size)))
+    {
+        out.clear();
+        error = std::format("{} could not be read", PathToString(path));
+        return false;
+    }
+
+    return true;
+}
+
 class DirectoryShaderSource final : public IShaderSource
 {
   public:
@@ -31,32 +67,7 @@ class DirectoryShaderSource final : public IShaderSource
             return false;
         }
 
-        const auto path = std::filesystem::path(_dir) / (std::to_wstring(rid) + L".cso");
-
-        std::error_code ec;
-        const auto size = std::filesystem::file_size(path, ec);
-        if (ec)
-        {
-            error = std::format("{} is missing ({})", PathToString(path), ec.message());
-            return false;
-        }
-
-        if (size < 32 || size > kMaxShaderBytes)
-        {
-            error = std::format("{} has an implausible size ({} bytes)", PathToString(path), size);
-            return false;
-        }
-
-        std::ifstream file(path, std::ios::binary);
-        out.resize(size_t(size));
-        if (!file || !file.read(reinterpret_cast<char*>(out.data()), std::streamsize(size)))
-        {
-            out.clear();
-            error = std::format("{} could not be read", PathToString(path));
-            return false;
-        }
-
-        return true;
+        return ReadShader(_dir, rid, out, error);
     }
 
     std::string Describe() const override
@@ -78,34 +89,7 @@ class CacheShaderSource final : public IShaderSource
 
     bool LoadShader(uint32_t rid, std::vector<uint8_t>& out, std::string& error) override
     {
-        out.clear();
-
-        const auto path = _dir / (std::to_string(rid) + ".cso");
-
-        std::error_code ec;
-        const auto size = std::filesystem::file_size(path, ec);
-        if (ec)
-        {
-            error = std::format("{} is missing ({})", PathToString(path), ec.message());
-            return false;
-        }
-
-        if (size < 32 || size > kMaxShaderBytes)
-        {
-            error = std::format("{} has an implausible size ({} bytes)", PathToString(path), size);
-            return false;
-        }
-
-        std::ifstream file(path, std::ios::binary);
-        out.resize(size_t(size));
-        if (!file || !file.read(reinterpret_cast<char*>(out.data()), std::streamsize(size)))
-        {
-            out.clear();
-            error = std::format("{} could not be read", PathToString(path));
-            return false;
-        }
-
-        return true;
+        return ReadShader(_dir, rid, out, error);
     }
 
     std::string Describe() const override

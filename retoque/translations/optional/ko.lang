@@ -614,12 +614,14 @@ A capture is already under way.	이미 캡처가 진행 중입니다.
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	이 경로의 명령은 GPU 완료까지 추적할 수 없어 아무것도 캡처되지 않았습니다 (로그 참조).
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	LSFG 3.1 인터폴레이터 (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	FSR-FG의 내부 옵티컬 플로우 보간을 Lossless Scaling의 LSFG 3.1로 대체합니다.\nLossless Scaling의 lsfg-vk.dll이 필요합니다 (자동 감지 또는 [LSFG] DllPath에서 설정).
+LSFG Interpolator (Lossless Scaling)	LSFG 인터폴레이터 (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	FSR-FG의 내부 옵티컬 플로우 보간을 Lossless Scaling의 LSFG로 대체합니다.\nLossless Scaling의 lsfg-vk.dll이 필요합니다 (자동 감지 또는 [LSFG] DllPath에서 설정).
 Enable LSFG	LSFG 활성화
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	FSR-FG에서 LSFG 3.1 프레임 보간을 활성화합니다.\n꺼져 있거나 준비 중일 때 FSR-FG는 표준 FFX 보간을 사용합니다.
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	FSR-FG에서 LSFG 프레임 보간을 활성화합니다.\n꺼져 있거나 준비 중일 때 FSR-FG는 표준 FFX 보간을 사용합니다.
 Flow Scale	플로우 배율
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	디스플레이 프레임 대비 내부 옵티컬 플로우 피라미드 해상도.\n1.00 = 네이티브 해상도 (최고 품질)\n0.85 = 품질/성능 균형\n0.50 = 절반 해상도 (더 빠름, VRAM 절약)
+LSFG 4 (experimental)	LSFG 4 (실험적)
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4는 대부분의 작업을 실제 프레임마다 한 번 수행하므로 2x에서는 3.1보다 부담이 큽니다.\nLossless Scaling 3.3에서 준비한 셰이더가 필요하며 성능 모드는 없습니다.
 Performance Mode	성능 모드
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	모션 피라미드 전반의 특징 채널을 절반으로 줄입니다.\nGPU 부담이 적은 대신 모션 가장자리가 약간 부드러워집니다.
 Multiplier	배수

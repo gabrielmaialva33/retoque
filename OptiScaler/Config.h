@@ -900,6 +900,9 @@ class Config
     // FFX's interpolation and FFX keeps the swapchain, pacing and UI composition: x2 (Multiplier below for x3/x4). Off
     // by default; off, FSR-FG runs exactly as before. tools/lsfg-study/OPTI_INTEGRATION.md, option (b).
     CustomOptional<bool> LsfgEnabled { false };
+    // 3 (LSFG 3.1) or 4 (LSFG 4, whose shaders only Lossless Scaling 3.3 has; no performance variant). Anything else is
+    // ignored.
+    CustomOptional<int> LsfgModel { 3 };
     // LSFG's flow scale: the size of its internal pyramids relative to the frame. 0.25..1.0, clamped.
     CustomOptional<float> LsfgFlowScale { 1.0f };
     // The performance variants (half the feature channels): cheaper, softer motion.

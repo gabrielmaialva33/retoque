@@ -7,7 +7,7 @@
 // all 99 modules are read and held against the graph the way ProgramSet_Dx12 / Context_Dx12 hold them.
 
 #include <lsfg/LsfgDxil.h>
-#include <lsfg/LsfgGraph.h>
+#include <lsfg/LsfgGraph4.h>
 
 #include <cmath>
 #include <cstddef>
@@ -512,6 +512,151 @@ static void TestWaves()
 // ---------------------------------------------------------------------------------------------------------
 // Which frames LSFG takes, and the history schedule
 
+// ---------------------------------------------------------------------------------------------------------
+// LSFG 4
+
+static const GraphTable* Table(const GraphPass& p, uint32_t binding, bool uav)
+{
+    for (const auto& t : p.tables)
+        if (t.binding == binding && t.uav == uav)
+            return &t;
+    return nullptr;
+}
+
+static void TestGraph4()
+{
+    // Ids 100..133 as the modules declare them (TestRealModules4 checks that when they are given): thread groups of
+    // 8x8 (s), 16x16 (g) or 8x4 (w), and `cb` (c), push constants (p), both (b) or neither (-).
+    const std::string groups = "ssggssssssssssswwwwwwwwwwwwwwwwwww", cbuffers = "b--cppbbbbc----bppppppbpppppbppppp";
+    CHECK(groups.size() == 34 && cbuffers.size() == 34);
+    for (uint32_t i = 0; i < 34; ++i)
+    {
+        const GroupSize size = GroupSizeOf4(kPyramid4 + i);
+        CHECK(size.x == (groups[i] == 'g' ? 16u : 8u) && size.y == (groups[i] == 'g'   ? 16u
+                                                                    : groups[i] == 'w' ? 4u
+                                                                                       : 8u));
+        const CbufferUse use = CbuffersOf4(kPyramid4 + i);
+        CHECK(use.cb == (cbuffers[i] == 'c' || cbuffers[i] == 'b') &&
+              use.pc == (cbuffers[i] == 'p' || cbuffers[i] == 'b'));
+    }
+    CHECK(LevelCount4(3840, 2160) == 10 && LevelCount4(1920, 1080) == 9 && LevelCount4(1280, 720) == 8);
+    CHECK(LevelCount4(64, 64) == 4);
+
+    Graph g;
+    std::string error;
+    for (const auto& [w, h, flow] : { std::tuple { 3840u, 2160u, 1.0f },
+                                      { 3440u, 1440u, 1.0f },
+                                      { 1920u, 1080u, 1.0f },
+                                      { 1920u, 1080u, 0.5f },
+                                      { 1366u, 768u, 0.75f },
+                                      { 65u, 97u, 1.0f },
+                                      { 16384u, 64u, 1.0f },
+                                      { 256u, 256u, 0.25f } })
+    {
+        CHECK(BuildGraph4(w, h, flow, g, error));
+        const uint32_t levels = LevelCount4(g.flowWidth, g.flowHeight), refined = std::min(levels, kRefined4);
+        CHECK(g.pre.size() ==
+              std::min(levels, 7u) + (levels > 7) + 6 * levels + 5 + 2 * (13 * levels + 6 * refined) + 1);
+        CHECK(g.main.size() == 1 && g.main[0].rid == 103 && g.outputBinding == kOutputBinding4);
+
+        std::vector<int> writers(g.images.size(), 0);
+        std::set<uint32_t> readEarly;
+        std::set<uint32_t> rids;
+        for (const auto* passes : { &g.pre, &g.main })
+        {
+            for (const auto& p : *passes)
+            {
+                rids.insert(p.rid);
+                CHECK(IsLsfg4(p.rid) && !p.tables.empty() && p.groupsX > 0 && p.groupsY > 0);
+                for (auto r : p.reads)
+                    if (r != g.source && writers[r] == 0)
+                        readEarly.insert(r);
+                for (auto x : p.writes)
+                    ++writers[x];
+
+                // Every descriptor names an image of the table's format, or none; a group never misses a texel.
+                std::set<std::pair<uint32_t, bool>> seen;
+                const GroupSize group = GroupSizeOf4(p.rid);
+                for (const auto& t : p.tables)
+                {
+                    CHECK(seen.insert({ t.binding, t.uav }).second && t.images.size() <= kLevels4);
+                    for (uint32_t id : t.images)
+                    {
+                        if (id == kNoImage)
+                            continue;
+                        CHECK(!t.uav || g.images[id].format == t.format);
+                        if (t.uav && p.rid != 101)
+                            CHECK(p.groupsX * group.x >= g.images[id].width &&
+                                  p.groupsY * group.y >= g.images[id].height);
+                    }
+                }
+            }
+        }
+        // The UI mask's running average is the one image that carries over from the last real frame.
+        CHECK(readEarly.size() == 1 && g.images[*readEarly.begin()].format == ImageFormat::R16F);
+        for (uint32_t i = 0; i < g.images.size(); ++i)
+            CHECK(writers[i] == (i == g.source ? 0 : 1));
+        CHECK(rids.size() == (levels > 7 ? 34u : 33u) && rids.count(101) == (levels > 7 ? 1u : 0u));
+    }
+
+    // The two directions share no image they write, and each reads only its own motion.
+    CHECK(BuildGraph4(1920, 1080, 1.0f, g, error));
+    std::set<uint32_t> written[2];
+    for (const auto& p : g.pre)
+        if (p.rid >= 115)
+            for (auto x : p.writes)
+                CHECK(p.order < 2 && written[p.order].insert(x).second);
+    for (const auto& p : g.pre)
+        if (p.rid >= 115)
+            for (auto r : p.reads)
+                CHECK(written[1 - p.order].count(r) == 0);
+
+    // The coarsest level starts from nothing; every finer one reads the level before it.
+    int started = 0;
+    for (const auto& p : g.pre)
+    {
+        if (p.rid != 121)
+            continue;
+        const auto* coarser = Table(p, 44, false);
+        CHECK(coarser != nullptr);
+        int bound = 0;
+        for (auto id : coarser->images)
+            bound += id != kNoImage;
+        CHECK(bound == (p.special ? 0 : 1));
+        started += p.special != 0;
+        if (!p.special)
+            CHECK(coarser->images[p.index - 1] != kNoImage);
+    }
+    CHECK(started == 2);
+
+    // Generation reads the newest motion of each direction from its own binding.
+    const auto finest = [&](uint32_t rid, uint32_t order)
+    {
+        uint32_t id = kNoImage;
+        for (const auto& p : g.pre)
+            if (p.rid == rid && p.order == order)
+                id = p.writes[0];
+        return id;
+    };
+    CHECK(Table(g.main[0], 44, false)->images[9] == finest(121, 0));
+    CHECK(Table(g.main[0], 58, false)->images[9] == finest(121, 1));
+    CHECK(Table(g.main[0], 70, false)->images[9] == finest(127, 0));
+    CHECK(Table(g.main[0], 82, false)->images[9] == finest(127, 1));
+    CHECK(Table(g.main[0], 94, false)->images[2] == finest(133, 0));
+    CHECK(Table(g.main[0], 106, false)->images[2] == finest(133, 1));
+
+    // Both directions side by side: the waves are about half of what one after the other would need.
+    const size_t waves = ScheduleWaves(g, true, false).size();
+    CheckWaves(g, true, false, waves);
+    CheckWaves(g, false, true, 1);
+    CHECK(waves < 165);
+    std::printf("LSFG 4 at 1080p: %zu passes, %zu waves, %zu images\n", g.pre.size(), waves, g.images.size());
+
+    CHECK(!BuildGraph4(63, 1080, 1.0f, g, error) && !BuildGraph4(1920, 16385, 1.0f, g, error));
+    CHECK(!BuildGraph4(1920, 1080, 0.2f, g, error) && !BuildGraph4(1920, 1080, std::nanf(""), g, error));
+    CHECK(!BuildGraph4(128, 128, 0.25f, g, error));
+}
+
 static void TestPolicy()
 {
     using namespace Format;
@@ -650,17 +795,80 @@ static void TestRealModules(const std::filesystem::path& dir)
     std::printf("real modules: %d of 99 read from %s\n", read, dir.string().c_str());
 }
 
+// The 33 modules in <dir>/lsfg4 and the committed first stage, held against the graph as Context_Dx12 holds them.
+static void TestRealModules4(const std::filesystem::path& dir, const std::filesystem::path& pyramid)
+{
+    Graph g;
+    std::string error;
+    CHECK(BuildGraph4(3840, 2160, 1.0f, g, error));
+
+    int read = 0;
+    for (uint32_t rid = kPyramid4; rid <= kLastLsfg4; ++rid)
+    {
+        if (rid != kPyramid4 && dir.empty())
+            break;
+        std::ifstream file(rid == kPyramid4 ? pyramid : dir / (std::to_string(rid) + ".cso"), std::ios::binary);
+        std::vector<uint8_t> blob((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        Dxil::Reflection r;
+        if (!Dxil::Parse(blob.data(), blob.size(), r, error))
+        {
+            std::fprintf(stderr, "FAIL: %u.cso: %s\n", rid, error.c_str());
+            ++g_failures;
+            continue;
+        }
+        ++read;
+
+        const GroupSize group = GroupSizeOf4(rid);
+        CHECK(r.hasKinds && r.hasNumThreads);
+        CHECK(r.numThreads[0] == group.x && r.numThreads[1] == group.y && r.numThreads[2] == 1);
+        const CbufferUse use = CbuffersOf4(rid);
+        uint32_t cbuffers = 0;
+        for (const auto& b : r.bindings)
+            cbuffers += b.cls == Dxil::ResClass::Cbv;
+        CHECK(cbuffers == uint32_t(use.cb) + uint32_t(use.pc));
+
+        for (const auto* passes : { &g.pre, &g.main })
+        {
+            for (const auto& p : *passes)
+            {
+                if (p.rid != rid)
+                    continue;
+                size_t tables = 0;
+                for (const auto& b : r.bindings)
+                {
+                    if (b.cls != Dxil::ResClass::Srv && b.cls != Dxil::ResClass::Uav)
+                        continue;
+                    ++tables;
+                    const auto* t = Table(p, b.space, b.cls == Dxil::ResClass::Uav);
+                    CHECK(t != nullptr && b.lower == 0 && b.count == t->images.size());
+                    if (t == nullptr)
+                        continue;
+                    for (auto id : t->images)
+                        CHECK(id == kNoImage || b.kind == Dxil::kKindTexture2DArray || g.images[id].layers == 1);
+                }
+                CHECK(tables == p.tables.size()); // and the graph binds nothing the shader does not declare
+            }
+        }
+    }
+    std::printf("LSFG 4 modules: %d read\n", read);
+}
+
 int main(int argc, char** argv)
 {
     TestDxil();
     TestGraph();
     TestCbuffers();
     TestWaves();
+    TestGraph4();
     TestPolicy();
     if (argc > 1 && argv[1][0] != '\0')
         TestRealModules(argv[1]);
     else
         std::printf("real modules: skipped (set LSFG_DXIL_DIR to a folder of converted <rid>.cso)\n");
+
+    const std::filesystem::path dir4 = argc > 1 && argv[1][0] != '\0' ? std::filesystem::path(argv[1]) / "lsfg4" : "";
+    if (argc > 2)
+        TestRealModules4(std::filesystem::exists(dir4) ? dir4 : "", argv[2]);
 
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

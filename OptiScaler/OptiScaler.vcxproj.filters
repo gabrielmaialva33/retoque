@@ -2724,6 +2724,12 @@
     <ClInclude Include="..\retoque\lsfg\LsfgGraph.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\lsfg\LsfgGraph4.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\retoque\lsfg\precompile\Lsfg4_Pyramid_Shader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\lsfg\LsfgFrameGen_Dx12.h">
       <Filter>Header Files</Filter>
     </ClInclude>

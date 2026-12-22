@@ -614,12 +614,14 @@ A capture is already under way.	Przechwytywanie już trwa.
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	Poleceń tej trasy nie da się śledzić aż do ukończenia przez GPU; nic nie przechwycono (zobacz log).
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	Interpolator LSFG 3.1 (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Zastępuje wewnętrzną interpolację przepływu optycznego FSR-FG przez LSFG 3.1 z Lossless Scaling.\nWymaga lsfg-vk.dll z Lossless Scaling (wykrywany automatycznie lub ustawiony w [LSFG] DllPath).
+LSFG Interpolator (Lossless Scaling)	Interpolator LSFG (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Zastępuje wewnętrzną interpolację przepływu optycznego FSR-FG przez LSFG z Lossless Scaling.\nWymaga lsfg-vk.dll z Lossless Scaling (wykrywany automatycznie lub ustawiony w [LSFG] DllPath).
 Enable LSFG	Włącz LSFG
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Włącza interpolację klatek LSFG 3.1 pod FSR-FG.\nGdy wyłączone lub w trakcie budowania, FSR-FG używa standardowej interpolacji FFX.
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Włącza interpolację klatek LSFG pod FSR-FG.\nGdy wyłączone lub w trakcie budowania, FSR-FG używa standardowej interpolacji FFX.
 Flow Scale	Skala przepływu
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	Rozdzielczość wewnętrznej piramidy przepływu optycznego względem wyświetlanej klatki.\n1.00 = rozdzielczość natywna (najwyższa jakość)\n0.85 = równowaga jakości i wydajności\n0.50 = połowa rozdzielczości (szybciej, mniej VRAM)
+LSFG 4 (experimental)	LSFG 4 (eksperymentalny)
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4 wykonuje większość pracy raz na prawdziwą klatkę: przy 2x kosztuje więcej niż 3.1.\nWymaga shaderów przygotowanych z Lossless Scaling 3.3 i nie ma trybu wydajności.
 Performance Mode	Tryb wydajności
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	Zmniejsza o połowę kanały cech w piramidach ruchu.\nTańsze dla GPU, z nieco miękkszymi krawędziami ruchu.
 Multiplier	Mnożnik

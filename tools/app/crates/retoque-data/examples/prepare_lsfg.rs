@@ -56,4 +56,5 @@ fn main() {
         result.dll_sha256,
         result.directory.display()
     );
+    println!("LSFG 4: {:?}", result.lsfg4);
 }

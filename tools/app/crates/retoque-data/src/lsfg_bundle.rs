@@ -433,7 +433,8 @@ mod tests {
             &mut |_| {},
         )
         .unwrap();
-        assert_eq!(reused, ready.cache);
+        assert_eq!(reused.directory, ready.cache.directory);
+        assert_eq!(reused.dll_sha256, ready.cache.dll_sha256);
     }
 
     #[test]

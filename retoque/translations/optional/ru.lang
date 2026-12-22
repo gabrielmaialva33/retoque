@@ -614,12 +614,14 @@ A capture is already under way.	Захват уже идет.
 This route's commands cannot be followed to the GPU's completion; nothing was captured (see the log).	Команды этого маршрута нельзя отследить до завершения на GPU; ничего не захвачено (см. лог).
 # 2026-10-13: the LSFG panel under FSR FG Settings (study branch; tools/lsfg-study/MFG_PRESENTER.md): its controls, the
 # multiplier and what it says about the swapchain the game started with, and the status line.
-LSFG 3.1 Interpolator (Lossless Scaling)	Интерполятор LSFG 3.1 (Lossless Scaling)
-Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Заменяет внутреннюю интерполяцию FSR-FG на основе оптического потока на LSFG 3.1 из Lossless Scaling.\nНужен lsfg-vk.dll из Lossless Scaling (определяется автоматически или задается в [LSFG] DllPath).
+LSFG Interpolator (Lossless Scaling)	Интерполятор LSFG (Lossless Scaling)
+Replaces FSR-FG's internal optical flow interpolation with Lossless Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling (auto-detected or configured in [LSFG] DllPath).	Заменяет внутреннюю интерполяцию FSR-FG на основе оптического потока на LSFG из Lossless Scaling.\nНужен lsfg-vk.dll из Lossless Scaling (определяется автоматически или задается в [LSFG] DllPath).
 Enable LSFG	Включить LSFG
-Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Включает интерполяцию кадров LSFG 3.1 в FSR-FG.\nКогда выключено или идет сборка, FSR-FG использует стандартную интерполяцию FFX.
+Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or building, FSR-FG uses standard FFX interpolation.	Включает интерполяцию кадров LSFG в FSR-FG.\nКогда выключено или идет сборка, FSR-FG использует стандартную интерполяцию FFX.
 Flow Scale	Масштаб потока
 Internal optical flow pyramid resolution relative to display frame.\n1.00 = Native resolution (highest quality)\n0.85 = Balanced quality/performance\n0.50 = Half resolution (faster, lower VRAM)	Разрешение внутренней пирамиды оптического потока относительно кадра на экране.\n1.00 = нативное разрешение (наивысшее качество)\n0.85 = баланс качества и производительности\n0.50 = половинное разрешение (быстрее, меньше VRAM)
+LSFG 4 (experimental)	LSFG 4 (экспериментально)
+LSFG 4 does most of its work once per real frame: at 2x it costs more than 3.1.\nIt needs shaders prepared from Lossless Scaling 3.3 and has no performance mode.	LSFG 4 выполняет большую часть работы один раз за реальный кадр: при 2x он дороже 3.1.\nНужны шейдеры, подготовленные из Lossless Scaling 3.3; режима производительности нет.
 Performance Mode	Режим производительности
 Halves feature channels across motion pyramids.\nCheaper on GPU with slightly softer motion edges.	Вдвое уменьшает число каналов признаков в пирамидах движения.\nДешевле для GPU, края движения чуть мягче.
 Multiplier	Множитель

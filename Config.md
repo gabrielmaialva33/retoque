@@ -971,6 +971,9 @@ FFX interpolates as before and the log says why. Design: `tools/lsfg-study/OPTI_
 ; true or false - Default (auto) is false
 Enabled=true
 
+; 3 (LSFG 3.1) or 4 (LSFG 4) - Default (auto) is 3
+Model=3
+
 ; 0.25 to 1.0 - Default (auto) is 1.0
 FlowScale=1.0
 
@@ -986,6 +989,10 @@ DllPath=auto
 ; 2, 3 or 4 - Default (auto) is 2
 Multiplier=3
 ```
+
+`Model=4` runs LSFG 4 instead of 3.1 (experimental). Its shaders exist only in Lossless Scaling 3.3's `lsfg-vk.dll`;
+the Retoque app prepares them into the `lsfg4` subfolder of `ShaderDir`. Almost all its GPU cost is per real frame, so
+it is dearer than 3.1 at x2 and less so at x3 and x4. `PerformanceMode` does nothing to it.
 
 `Multiplier` 3 and 4 show two or three generated frames per real frame. FFX's swapchain cannot (it asks for one), so
 OptiScaler then presents through its own fork of it (`retoque/lsfg/presenter/`, design in

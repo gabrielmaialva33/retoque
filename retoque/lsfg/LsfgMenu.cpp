@@ -91,11 +91,11 @@ void RenderMenu(float menuResScale)
 
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::TextUnformatted(Localization::Tr("LSFG 3.1 Interpolator (Lossless Scaling)"));
+    ImGui::TextUnformatted(Localization::Tr("LSFG Interpolator (Lossless Scaling)"));
     if (ImGui::IsItemHovered())
     {
         ImGui::SetTooltip("%s", Localization::Tr("Replaces FSR-FG's internal optical flow interpolation with Lossless "
-                                                 "Scaling's LSFG 3.1.\nNeeds lsfg-vk.dll from Lossless Scaling "
+                                                 "Scaling's LSFG.\nNeeds lsfg-vk.dll from Lossless Scaling "
                                                  "(auto-detected or configured in [LSFG] DllPath)."));
     }
 
@@ -107,13 +107,31 @@ void RenderMenu(float menuResScale)
     }
     if (ImGui::IsItemHovered())
     {
-        ImGui::SetTooltip("%s", Localization::Tr("Enable LSFG 3.1 frame interpolation under FSR-FG.\nWhen disabled or "
+        ImGui::SetTooltip("%s", Localization::Tr("Enable LSFG frame interpolation under FSR-FG.\nWhen disabled or "
                                                  "building, FSR-FG uses standard FFX interpolation."));
     }
 
-    // 2. Flow Scale Slider (0.25 .. 1.0)
+    // 2. Which LSFG
     ImGui::BeginDisabled(!enabled);
     ImGui::PushItemWidth(180.0f * menuResScale);
+    const bool lsfg4 = config->LsfgModel.value_or_default() == 4;
+    if (ImGui::BeginCombo(Localization::Label("Model##lsfg"),
+                          lsfg4 ? Localization::Tr("LSFG 4 (experimental)") : "LSFG 3.1"))
+    {
+        if (ImGui::Selectable("LSFG 3.1", !lsfg4))
+            config->LsfgModel = 3;
+        if (ImGui::Selectable(Localization::Tr("LSFG 4 (experimental)"), lsfg4))
+            config->LsfgModel = 4;
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("%s", Localization::Tr("LSFG 4 does most of its work once per real frame: at 2x it costs "
+                                                 "more than 3.1.\nIt needs shaders prepared from Lossless Scaling "
+                                                 "3.3 and has no performance mode."));
+    }
+
+    // 3. Flow Scale Slider (0.25 .. 1.0)
     float flow = config->LsfgFlowScale.value_or_default();
     if (ImGui::SliderFloat(Localization::Label("Flow Scale##lsfg"), &flow, 0.25f, 1.0f, "%.2f"))
     {
@@ -127,24 +145,26 @@ void RenderMenu(float menuResScale)
                                                  "quality/performance\n0.50 = Half resolution (faster, lower VRAM)"));
     }
 
-    // 3. Performance Mode Checkbox
+    // 4. Performance Mode Checkbox
+    ImGui::BeginDisabled(lsfg4);
     bool perf = config->LsfgPerformanceMode.value_or_default();
     if (ImGui::Checkbox(Localization::Label("Performance Mode##lsfg"), &perf))
     {
         config->LsfgPerformanceMode = perf;
     }
+    ImGui::EndDisabled();
     if (ImGui::IsItemHovered())
     {
         ImGui::SetTooltip("%s", Localization::Tr("Halves feature channels across motion pyramids.\nCheaper on GPU with "
                                                  "slightly softer motion edges."));
     }
 
-    // 4. Multiplier
+    // 5. Multiplier
     const auto status = GetStatus();
     RenderMultiplier(config, status, menuResScale);
     ImGui::EndDisabled();
 
-    // 5. Status Line
+    // 6. Status Line
     ImGui::Spacing();
     if (!status.enabled)
     {

@@ -143,8 +143,10 @@ text = body(menu, 'void MultiplierText(LsfgMfg::Latch latch, int multiplier, cha
 check(text is not None and 'LsfgMfg::AppliesLive(latch, multiplier)' in text and 'after a restart' in text,
       'the combo items do not say which choices wait for a restart')
 render = body(menu, 'void RenderMenu(float menuResScale)')
-check(render is not None and render.find('ImGui::BeginDisabled(!enabled);') < render.find('RenderMultiplier(') <
-      render.find('ImGui::EndDisabled();'), 'the Multiplier row is not disabled with LSFG off, as its siblings are')
+above = render.partition('RenderMultiplier(')[0] if render else ''
+# One BeginDisabled is still open there, and it is the one on LSFG itself.
+check(above.count('ImGui::BeginDisabled(') == above.count('ImGui::EndDisabled();') + 1 and
+      above.find('ImGui::BeginDisabled(') == above.find('ImGui::BeginDisabled(!enabled);') >= 0, 'the Multiplier row is not disabled with LSFG off, as its siblings are')
 
 # 2c. Our swapchain answers no FFX interface or IID.
 def code_only(text):

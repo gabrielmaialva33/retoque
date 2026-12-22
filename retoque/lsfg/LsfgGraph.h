@@ -36,6 +36,8 @@ enum class ImageFormat : uint8_t
     R8,      // DXGI_FORMAT_R8_UNORM
     Rgba8,   // DXGI_FORMAT_R8G8B8A8_UNORM
     Rgba16F, // DXGI_FORMAT_R16G16B16A16_FLOAT
+    Rg16F,   // DXGI_FORMAT_R16G16_FLOAT
+    R16F,    // DXGI_FORMAT_R16_FLOAT
     Display, // the presented frame's own format: the source array and the generated output
 };
 
@@ -47,15 +49,28 @@ struct GraphImage
     ImageFormat format = ImageFormat::Rgba8;
 };
 
+constexpr uint32_t kNoImage = UINT32_MAX;
+
+// A descriptor array as one pass binds it: kNoImage elements get a typed null view.
+struct GraphTable
+{
+    uint32_t binding = 0;
+    bool uav = false;
+    ImageFormat format = ImageFormat::Rgba8; // of the null views
+    std::vector<uint32_t> images;
+};
+
 struct GraphPass
 {
     uint32_t rid = 0;     // resource id of the shader in lsfg-vk.dll (LsfgShaderLibrary.cpp table, variant applied)
     uint32_t index = 0;   // push constant pc_Iteration: the pyramid level this dispatch works on
     uint32_t special = 0; // push constant pc_FirstIter
+    uint32_t order = 0;   // LSFG 4's third push constant: the motion direction
     uint32_t groupsX = 0;
     uint32_t groupsY = 0;
-    std::vector<uint32_t> reads;  // image ids sampled (SRV)
-    std::vector<uint32_t> writes; // image ids written (UAV)
+    std::vector<uint32_t> reads;    // image ids sampled (SRV)
+    std::vector<uint32_t> writes;   // image ids written (UAV)
+    std::vector<GraphTable> tables; // LSFG 4: this pass's own arrays, in place of Graph::pools
 };
 
 struct Graph
@@ -68,6 +83,7 @@ struct Graph
     std::vector<GraphPass> main; // once per generated frame
     uint32_t source = 0;         // two-layer source array: slot iteration % 2 holds the current frame
     uint32_t output = 0;         // the generated frame
+    uint32_t outputBinding = 55; // where the last pass writes it
     uint32_t flowWidth = 0;
     uint32_t flowHeight = 0;
 };
@@ -87,6 +103,41 @@ inline uint32_t VariantRid(uint32_t baseRid, bool performance, bool fp16)
     if (baseRid < 3)
         return baseRid;
     return baseRid + (performance ? 24u : 0u) + (fp16 ? 48u : 0u);
+}
+
+inline bool CheckGraph(const Graph& g, std::string& error)
+{
+    // Each image has one writer per frame: the wave schedule below and the direct output rely on it.
+    std::vector<uint32_t> writers(g.images.size(), 0);
+    for (const auto* passes : { &g.pre, &g.main })
+        for (const auto& p : *passes)
+            for (auto w : p.writes)
+                ++writers[w];
+    for (size_t i = 0; i < writers.size(); ++i)
+    {
+        if (writers[i] != (i == g.source ? 0u : 1u))
+        {
+            error = "an image without exactly one writer";
+            return false;
+        }
+    }
+
+    for (const auto* passes : { &g.pre, &g.main })
+    {
+        for (const auto& p : *passes)
+        {
+            for (auto r : p.reads)
+            {
+                if (std::find(p.writes.begin(), p.writes.end(), r) != p.writes.end())
+                {
+                    error = "a pass reads and writes the same image";
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
 }
 
 inline bool BuildGraph(uint32_t width, uint32_t height, float flow, bool performance, bool fp16, Graph& g,
@@ -250,37 +301,7 @@ inline bool BuildGraph(uint32_t width, uint32_t height, float flow, bool perform
         return false;
     }
 
-    // Each image has one writer per frame: the wave schedule below and the direct output rely on it.
-    std::vector<uint32_t> writers(g.images.size(), 0);
-    for (const auto* passes : { &g.pre, &g.main })
-        for (const auto& p : *passes)
-            for (auto w : p.writes)
-                ++writers[w];
-    for (size_t i = 0; i < writers.size(); ++i)
-    {
-        if (writers[i] != (i == g.source ? 0u : 1u))
-        {
-            error = "an image without exactly one writer";
-            return false;
-        }
-    }
-
-    for (const auto* passes : { &g.pre, &g.main })
-    {
-        for (const auto& p : *passes)
-        {
-            for (auto r : p.reads)
-            {
-                if (std::find(p.writes.begin(), p.writes.end(), r) != p.writes.end())
-                {
-                    error = "a pass reads and writes the same image";
-                    return false;
-                }
-            }
-        }
-    }
-
-    return true;
+    return CheckGraph(g, error);
 }
 
 // ---------------------------------------------------------------------------------------------------------

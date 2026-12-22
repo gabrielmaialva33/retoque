@@ -773,6 +773,9 @@ bool Config::Reload(std::filesystem::path iniPath)
         // --- LSFG study (retoque/lsfg) --- removable as one block
         {
             LsfgEnabled.set_from_config(readBool("LSFG", "Enabled"));
+            LsfgModel.set_from_config(readInt("LSFG", "Model"));
+            if (LsfgModel.has_value() && LsfgModel.value() != 3 && LsfgModel.value() != 4)
+                LsfgModel.reset();
             LsfgFlowScale.set_from_config(readFloat("LSFG", "FlowScale"));
             LsfgPerformanceMode.set_from_config(readBool("LSFG", "PerformanceMode"));
             LsfgShaderDir.set_from_config(readWString("LSFG", "ShaderDir"));
@@ -2373,6 +2376,7 @@ bool Config::SaveIni()
     // --- LSFG study (retoque/lsfg) --- removable as one block
     {
         ini.SetValue("LSFG", "Enabled", GetBoolValue(Instance()->LsfgEnabled.value_for_config()).c_str());
+        ini.SetValue("LSFG", "Model", GetIntValue(Instance()->LsfgModel.value_for_config()).c_str());
         ini.SetValue("LSFG", "FlowScale", GetFloatValue(Instance()->LsfgFlowScale.value_for_config()).c_str());
         ini.SetValue("LSFG", "PerformanceMode",
                      GetBoolValue(Instance()->LsfgPerformanceMode.value_for_config()).c_str());

@@ -28,7 +28,8 @@ class IShaderSource
   public:
     virtual ~IShaderSource() = default;
 
-    // The DXIL container of resource id `rid`. False with a reason when it cannot be had.
+    // The DXIL container of resource id `rid`. False with a reason when it cannot be had. LSFG 4's (101 and up) are
+    // in the folder's lsfg4 subfolder, where the app writes them.
     virtual bool LoadShader(uint32_t rid, std::vector<uint8_t>& out, std::string& error) = 0;
 
     // For the log: where the shaders come from.

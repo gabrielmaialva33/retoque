@@ -36,7 +36,8 @@ with tempfile.TemporaryDirectory(prefix='optiscaler-lsfg-integration-') as direc
     subprocess.run(['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
                     '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer', '-g',
                     '-I', str(repo / 'retoque'), str(root / 'test.cpp'), '-o', binary], check=True)
-    subprocess.run([binary, os.environ.get('LSFG_DXIL_DIR', '')], check=True)
+    subprocess.run([binary, os.environ.get('LSFG_DXIL_DIR', ''),
+                    str(repo / 'retoque/lsfg/precompile/Lsfg4_Pyramid_Shader.cso')], check=True)
 
 # 2. [LSFG] round trip.
 config_h = (repo / 'OptiScaler/Config.h').read_text()
@@ -46,6 +47,7 @@ config_md = (repo / 'Config.md').read_text()
 
 keys = {  # ini key -> (member, read helper, default as declared)
     'Enabled': ('LsfgEnabled', 'readBool', 'false'),
+    'Model': ('LsfgModel', 'readInt', '3'),
     'FlowScale': ('LsfgFlowScale', 'readFloat', '1.0f'),
     'PerformanceMode': ('LsfgPerformanceMode', 'readBool', 'false'),
     'ShaderDir': ('LsfgShaderDir', 'readWString', None),
@@ -116,6 +118,24 @@ if takes:
     body = takes.group(1)
     check(body.find('LsfgEnabled.value_or_default()') < body.find('std::lock_guard'),
           'TakesFrame takes the lock before the Enabled check')
+
+# A refusal holds until the settings ask for other shaders: cleared any earlier, the build is retried every frame.
+check(re.search(r'if \(!g_hardRefusal\.empty\(\) && !g_refusedSettings\.SamePrograms\(settings\)\)\s*'
+                r'g_hardRefusal\.clear\(\);', lsfg) and lsfg.count('g_hardRefusal.clear()') == 1,
+      'a hard refusal is not tied to the settings that were refused')
+check(len(re.findall(r'g_hardRefusal = ', lsfg)) == len(re.findall(r'g_refusedSettings = settings;', lsfg)),
+      'a hard refusal that does not record its settings')
+
+# Both shader folders (the override and the cache) hold LSFG 4's modules in the same subfolder.
+source = (repo / 'retoque/lsfg/LsfgShaderSource.cpp').read_text()
+check(source.count('return ReadShader(_dir, rid, out, error);') == 2 and '(lsfg4 ? dir / "lsfg4" : dir)' in source,
+      'a shader source does not read LSFG 4 from the lsfg4 folder')
+
+# LSFG 4's first stage: the header is the committed bytecode.
+precompile = repo / 'retoque/lsfg/precompile'
+header = (precompile / 'Lsfg4_Pyramid_Shader.h').read_text()
+check(bytes(int(b, 16) for b in re.findall(r'0x([0-9a-f]{2})', header)) ==
+      (precompile / 'Lsfg4_Pyramid_Shader.cso').read_bytes(), 'Lsfg4_Pyramid_Shader.h is not its .cso')
 
 if failures:
     for f in failures:

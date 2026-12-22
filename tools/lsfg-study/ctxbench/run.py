@@ -10,7 +10,8 @@ frame. Artifacts go to ~/.cache/lsfg-ctxbench/<name>/, never into the worktree.
   # an older revision's retoque/lsfg, for an identity check against it (its Record has no schedule argument)
   python3 tools/lsfg-study/ctxbench/run.py --name base --baseline 0ba40b6a
   # run only, extra arguments go to the bench: --width --height --flow --performance --fp16 --frames --iterations
-  # --warmup --schedule waves|perpass|ab --output-copy --bgra --dump N
+  # --warmup --schedule waves|perpass|ab --output-copy --bgra --dump N --dump-all --model 3|4
+  # --input may be a folder of 0.png, 1.png, ...; --model 4 needs --shaders <the app's lsfg-cache>/<hash>
   # where the time goes, wave by wave (a build of its own: the timestamps are compiled in only here)
   python3 tools/lsfg-study/ctxbench/run.py --name waves --wave-timing -- --frames 2 --iterations 500 --wave-timing
   python3 tools/lsfg-study/ctxbench/run.py --name head --run-only -- --frames 0 --iterations 2000
@@ -35,7 +36,8 @@ PREFIX = Path.home() / '.local/opt/msvc-wineprefix'
 LSFG_FILES = ('LsfgFrameGen_Dx12.cpp', 'LsfgFrameGen_Dx12.h', 'LsfgGraph.h', 'LsfgDxil.h', 'LsfgShaderSource.cpp',
               'LsfgShaderSource.h')
 # LsfgShaderSource.cpp calls into these since the hash-keyed cache; older revisions have neither.
-LSFG_OPTIONAL = ('LsfgShaderLibrary.cpp', 'LsfgShaderLibrary.h', 'LsfgEnvironment.h')
+LSFG_OPTIONAL = ('LsfgShaderLibrary.cpp', 'LsfgShaderLibrary.h', 'LsfgEnvironment.h', 'LsfgGraph4.h',
+                 'precompile/Lsfg4_Pyramid_Shader.h')
 
 
 def command(args, env, log, cwd, timeout):
@@ -68,7 +70,7 @@ def main():
     if not args.run_only:
         if args.baseline:
             src = work / 'src'
-            (src / 'lsfg').mkdir(parents=True, exist_ok=True)
+            (src / 'lsfg/precompile').mkdir(parents=True, exist_ok=True)
             for name in LSFG_FILES + LSFG_OPTIONAL:
                 shown = subprocess.run(['git', '-C', str(ROOT), 'show', f'{args.baseline}:retoque/lsfg/{name}'],
                                        capture_output=True, check=name not in LSFG_OPTIONAL)
