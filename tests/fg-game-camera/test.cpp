@@ -336,24 +336,27 @@ int main()
     assert(dispatched == 102);
 
     // Real StartNewFrame/GetDispatchIndex choose the queued frame within the allowance, or jump to a
-    // newer frame when it has resources. Delayed constants belong to the older dispatch in either case.
-    for (int branch = 0; branch < 3; branch++)
+    // newer frame when it has resources. An older frame nothing was tagged for (branch 3) is skipped even within
+    // the allowance. Delayed constants belong to the older dispatch in every case.
+    for (int branch = 0; branch < 4; branch++)
     {
         Sl_Inputs queuedInputs;
         DLSSG_Dx12 queued;
-        Config::Instance()->FGAllowedFrameAhead.value = branch == 0 ? 2 : 1;
+        Config::Instance()->FGAllowedFrameAhead.value = branch == 0 || branch == 3 ? 2 : 1;
         queuedInputs.CheckForFrame(&queued, 1000);
         queuedInputs.CaptureGameCamera(&queued, 1000, gameCamera(), true);
         assert(queued.NextDispatch(dispatched).clipToPrevClip[3].x == 7 && dispatched == 1);
         queuedInputs.CheckForFrame(&queued, 1001);
         queuedInputs.CaptureGameCamera(&queued, 1001, gameCamera(), true);
+        if (branch != 3)
+            queued.resources[queued.GetIndex()][FG_ResourceType::Depth] = true;
         queuedInputs.CheckForFrame(&queued, 1002);
         queuedInputs.CaptureGameCamera(&queued, 1002, gameCamera(), true);
         queuedInputs.CaptureGameCamera(&queued, 1001, previous, true);
         if (branch != 2)
             queued.resources[queued.GetIndex()][FG_ResourceType::Depth] = true;
         output = queued.NextDispatch(dispatched);
-        if (branch == 1)
+        if (branch == 1 || branch == 3)
         {
             assert(dispatched == 3 && output.clipToPrevClip[3].x == 7);
         }
