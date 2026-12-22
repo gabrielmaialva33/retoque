@@ -150,7 +150,7 @@ Interpass clamp	패스 간 클램프
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	패스 N+1이 패스 N의 출력을 읽기 전에 패스 N 자체 입력을 기준으로 색상을 유지하며 클램프하고 NaN/Inf를 정화합니다. D3D12 전용이며 끄면 변경되지 않습니다.
 Passes that repeated the change: %u	변경을 반복한 패스: %u
 Re-apply previous change	이전 변경 다시 적용
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	이 패스는 모델을 실행하지 않습니다. 모델을 실행한 마지막 패스의 변경을 반복하므로 두 번째 패스와 비슷해 보이면서 비용은 거의 없습니다. 모델 시간과 추가 비디오 메모리가 들지 않습니다. D3D12 전용입니다.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	이 패스는 모델을 실행하지 않습니다. 모델을 실행한 마지막 패스의 변경을 반복하므로 두 번째 패스와 비슷해 보이면서 비용은 거의 없습니다. 모델 시간과 추가 비디오 메모리가 들지 않습니다.
 Re-apply gain	다시 적용 강도
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	다시 적용하는 각 패스가 더하는 변경의 양입니다. 1.00은 그대로 반복하며, 0.81이 실제 두 번째 패스에 가장 가까웠습니다.
 Saved presets	저장된 프리셋

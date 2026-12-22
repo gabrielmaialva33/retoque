@@ -36,7 +36,7 @@ for signature, qualified, local in (
 # One frozen decision precedes the real creation call and feeds every new startup action.
 create = function(source, 'VkResult VKAPI_CALL hkCreateDevice(')
 assert create.index('const bool chainRequested') < create.index('o_CreateDevice(')
-assert create.count('DlssNrPasses.value_or_default()') == 1
+assert create.count('DlssNr::Reapply::ChainRequested(') == 1 and 'DlssNrPasses' not in create
 assert 'EnableBudgetExtension(chainRequested,' in create
 assert 'HookDevice(*device, chainRequested)' in create
 assert 'if (chainRequested)\n            RegisterCreationObserver' in create

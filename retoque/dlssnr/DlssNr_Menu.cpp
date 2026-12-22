@@ -1255,6 +1255,43 @@ static bool PassChoice(const char* label, std::optional<uint32_t>& field, uint32
     return changed;
 }
 
+static void RenderReapplyGain(Config* config)
+{
+    float gain = DlssNr::Reapply::SanitizeGain(config->DlssNrReapplyGain.value_or_default());
+    if (ImGui::SliderFloat(MenuLayout::FieldLabel(Localization::Label("Re-apply gain###nrReapplyGain")), &gain, 0.0f,
+                           DlssNr::Reapply::MaxGain, "%.2f"))
+        config->DlssNrReapplyGain = DlssNr::Reapply::SanitizeGain(gain);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(Localization::Label("Reset##reapplyGain")))
+        config->DlssNrReapplyGain = DlssNr::Reapply::DefaultGain;
+    HelpMarker("How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came "
+               "closest to a real second pass.");
+}
+
+static void ReapplyHelpMarker()
+{
+    HelpMarker("This pass runs no model. It repeats the change made by the last pass that did, so it looks close "
+               "to a second pass and costs almost nothing: no model time and no extra video memory.");
+}
+
+// Native Vulkan runs one model: a second pass there can only repeat its change
+static void RenderVulkanReapply(Config* config)
+{
+    bool reapply = DlssNr::Reapply::Run(config->GetDlssNrPassSnapshot(), 1) > 0;
+    if (MenuLayout::Checkbox(Localization::Label("Re-apply previous change###nrPassReapply"), &reapply))
+    {
+        auto second = config->GetDlssNrPassOverrides(1);
+        second.Reapply = reapply ? std::optional<bool>(true) : std::nullopt;
+        config->SetDlssNrPassOverrides(1, second);
+        config->SetDlssNrPassCount(reapply ? 2 : 1);
+        if (reapply)
+            config->SetDlssNrIndividualPassSettings(true);
+    }
+    ReapplyHelpMarker();
+    if (reapply)
+        RenderReapplyGain(config);
+}
+
 static void RenderPassControls(Config* config, bool vulkan, bool showIndividualSettings = true)
 {
     ImGui::SeparatorText(Localization::Tr("Sequential model passes"));
@@ -1262,6 +1299,8 @@ static void RenderPassControls(Config* config, bool vulkan, bool showIndividualS
     {
         ImGui::TextWrapped(Localization::Tr("This backend uses one pass with master settings. "
                                             "Sequential passes and individual settings are unavailable."));
+        if (vulkan)
+            RenderVulkanReapply(config);
         return;
     }
 
@@ -1356,20 +1395,9 @@ static void RenderPassControls(Config* config, bool vulkan, bool showIndividualS
             sparse.Reapply = reapply ? std::optional<bool>(true) : std::nullopt;
             changed = true;
         }
-        HelpMarker("This pass runs no model. It repeats the change made by the last pass that did, so it looks close "
-                   "to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.");
+        ReapplyHelpMarker();
         if (reapply)
-        {
-            float gain = DlssNr::Reapply::SanitizeGain(config->DlssNrReapplyGain.value_or_default());
-            if (ImGui::SliderFloat(MenuLayout::FieldLabel(Localization::Label("Re-apply gain###nrReapplyGain")), &gain,
-                                   0.0f, DlssNr::Reapply::MaxGain, "%.2f"))
-                config->DlssNrReapplyGain = DlssNr::Reapply::SanitizeGain(gain);
-            ImGui::SameLine();
-            if (ImGui::SmallButton(Localization::Label("Reset##reapplyGain")))
-                config->DlssNrReapplyGain = DlssNr::Reapply::DefaultGain;
-            HelpMarker("How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came "
-                       "closest to a real second pass.");
-        }
+            RenderReapplyGain(config);
     }
     ImGui::BeginDisabled(sparse.Reapply.value_or(false));
     changed |= PassFloat("Intensity", sparse.Intensity, master.Intensity, 0.0f);

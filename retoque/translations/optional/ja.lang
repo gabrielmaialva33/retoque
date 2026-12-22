@@ -150,7 +150,7 @@ Interpass clamp	パス間クランプ
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	パス N+1 がパス N の出力を読む前に、パス N 自身の入力に対して色相を保ったままクランプし、NaN/Inf を除去します。D3D12 のみ。オフなら変更なし。
 Passes that repeated the change: %u	変更を繰り返したパス: %u
 Re-apply previous change	前の変更を再適用
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	このパスはモデルを実行しません。最後にモデルを実行したパスの変更を繰り返すため、2 回目のパスに近い見た目になり、コストはほとんどかかりません。モデルの処理時間も追加のビデオメモリも不要です。D3D12 のみ。
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	このパスはモデルを実行しません。最後にモデルを実行したパスの変更を繰り返すため、2 回目のパスに近い見た目になり、コストはほとんどかかりません。モデルの処理時間も追加のビデオメモリも不要です。
 Re-apply gain	再適用のゲイン
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	再適用する各パスが加える変更の量です。1.00 はそのまま繰り返し、0.81 が実際の 2 回目のパスに最も近い結果でした。
 Saved presets	保存済みプリセット

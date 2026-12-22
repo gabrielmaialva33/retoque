@@ -150,7 +150,7 @@ Interpass clamp	Interpass-Begrenzung
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Bevor Pass N+1 die Antwort von Pass N liest, wird sie farbtonerhaltend gegen den eigenen Eingang von Pass N begrenzt und auf NaN/Inf bereinigt. Nur D3D12; aus bleibt unverändert.
 Passes that repeated the change: %u	Durchgänge, die die Änderung wiederholt haben: %u
 Re-apply previous change	Vorherige Änderung erneut anwenden
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Dieser Durchgang führt kein Modell aus. Er wiederholt die Änderung des letzten Durchgangs mit Modell, sieht einem zweiten Durchgang also ähnlich und kostet fast nichts: keine Modellzeit und kein zusätzlicher Videospeicher. Nur D3D12.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	Dieser Durchgang führt kein Modell aus. Er wiederholt die Änderung des letzten Durchgangs mit Modell, sieht einem zweiten Durchgang also ähnlich und kostet fast nichts: keine Modellzeit und kein zusätzlicher Videospeicher.
 Re-apply gain	Stärke der erneuten Anwendung
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Wie viel dieser Änderung jeder wiederholende Durchgang hinzufügt: 1.00 wiederholt sie genau, 0.81 kam einem echten zweiten Durchgang am nächsten.
 Saved presets	Gespeicherte Voreinstellungen

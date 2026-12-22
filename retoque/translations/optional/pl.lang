@@ -150,7 +150,7 @@ Interpass clamp	Ograniczenie między przebiegami
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Zanim przebieg N+1 odczyta odpowiedź przebiegu N, ogranicza ją z zachowaniem barwy względem własnego wejścia przebiegu N i oczyszcza NaN/Inf. Tylko D3D12; wyłączone nie wprowadza zmian.
 Passes that repeated the change: %u	Przebiegi, które powtórzyły zmianę: %u
 Re-apply previous change	Zastosuj ponownie poprzednią zmianę
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Ten przebieg nie uruchamia modelu. Powtarza zmianę z ostatniego przebiegu, który go uruchomił, więc wygląda podobnie do drugiego przebiegu i prawie nic nie kosztuje: bez czasu modelu i bez dodatkowej pamięci wideo. Tylko D3D12.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	Ten przebieg nie uruchamia modelu. Powtarza zmianę z ostatniego przebiegu, który go uruchomił, więc wygląda podobnie do drugiego przebiegu i prawie nic nie kosztuje: bez czasu modelu i bez dodatkowej pamięci wideo.
 Re-apply gain	Siła ponownego zastosowania
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Ile tej zmiany dodaje każdy powtarzający przebieg: 1.00 powtarza ją dokładnie, a 0.81 było najbliżej prawdziwego drugiego przebiegu.
 Saved presets	Zapisane ustawienia wstępne

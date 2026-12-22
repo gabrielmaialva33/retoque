@@ -150,7 +150,7 @@ Interpass clamp	Limitation inter-passe
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Avant que la passe N+1 lise la réponse de la passe N, la limite en préservant la teinte par rapport à l'entrée propre de la passe N et assainit NaN/Inf. D3D12 uniquement; désactivé reste inchangé.
 Passes that repeated the change: %u	Passes ayant répété la modification : %u
 Re-apply previous change	Réappliquer la modification précédente
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Cette passe n'exécute pas le modèle. Elle répète la modification de la dernière passe qui l'a exécuté : le résultat est proche d'une deuxième passe pour un coût presque nul, sans temps de modèle ni mémoire vidéo supplémentaire. D3D12 uniquement.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	Cette passe n'exécute pas le modèle. Elle répète la modification de la dernière passe qui l'a exécuté : le résultat est proche d'une deuxième passe pour un coût presque nul, sans temps de modèle ni mémoire vidéo supplémentaire.
 Re-apply gain	Gain de réapplication
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Part de cette modification ajoutée par chaque passe qui la répète : 1.00 la répète exactement, 0.81 s'est le plus approché d'une vraie deuxième passe.
 Saved presets	Préréglages enregistrés

@@ -150,7 +150,7 @@ Interpass clamp	Межпроходное ограничение
 Before pass N+1 reads pass N's answer, clamps it hue-preservingly against pass N's own input and sanitizes NaN/Inf. D3D12 only; off is unchanged.	Перед тем как проход N+1 прочитает ответ прохода N, ограничивает его с сохранением оттенка относительно собственного входа прохода N и очищает NaN/Inf. Только D3D12; выключено -- без изменений.
 Passes that repeated the change: %u	Проходов, повторивших изменение: %u
 Re-apply previous change	Повторно применить предыдущее изменение
-This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory. D3D12 only.	Этот проход не запускает модель. Он повторяет изменение последнего прохода, который её запускал, поэтому похож на второй проход и почти ничего не стоит: без времени модели и без дополнительной видеопамяти. Только D3D12.
+This pass runs no model. It repeats the change made by the last pass that did, so it looks close to a second pass and costs almost nothing: no model time and no extra video memory.	Этот проход не запускает модель. Он повторяет изменение последнего прохода, который её запускал, поэтому похож на второй проход и почти ничего не стоит: без времени модели и без дополнительной видеопамяти.
 Re-apply gain	Сила повторного применения
 How much of that change every re-applying pass adds: 1.00 repeats it exactly, 0.81 came closest to a real second pass.	Какую часть этого изменения добавляет каждый повторяющий проход: 1.00 повторяет его точно, 0.81 оказалось ближе всего к настоящему второму проходу.
 Saved presets	Сохранённые пресеты

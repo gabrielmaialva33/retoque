@@ -33,12 +33,14 @@
 #include <dlssnr/DlssNr_SlTagInventory.h>
 #include <dlssnr/DlssNr_MaskInspection.h>
 #include <misc/DeferredRelease.h>
+#include <dlssnr/DlssNr_Reapply.h>
 #include <dlssnr/DlssNr_WorkingScale.h>
 
 #include <shaders/dlssnr/DlssNr_Vk.h>
 #include <shaders/dlssnr/DlssNr_GuideMatch.h>
 #include <shaders/dlssnr/DlssNr_GuideMatch_Vk.h>
 #include <shaders/dlssnr/DlssNr_MotionProbe_Vk.h>
+#include <shaders/dlssnr/DlssNr_Reapply_Vk.h>
 #include <shaders/dlssnr/DlssNr_Scaler_Vk.h>
 #include <shaders/synth_motion/SynthMotion_Vk.h>
 #include <shaders/dlssnr/DlssNr_PresentHdr_Vk.h>
@@ -252,6 +254,12 @@ struct VkState
     // Refusals in a row for a reason of the frame's own (its geometry, a region, a view): each waits twice as long
     // before the route asks again, from kGuideRetryFirstMs to kGuideRetryMaxMs.
     uint32_t frameRefusals = 0;
+
+    // The passes right after the first that repeat its change (2026-12-22-reapply-pass.md): the pass, made once per
+    // device, and what it writes, at the working size. Neither exists until such a pass is set.
+    DlssNr_Reapply_Vk reapply;
+    OwnedImage reapplied;
+    uint64_t reapplyRetryMs = 0;
 
     std::unique_ptr<DlssNr_Vk> pass;
     // All route-owned GPU objects share this generation. Recorded work pins it until reset/free.
@@ -829,7 +837,7 @@ void Transition(VkCommandBuffer cmd, OwnedImage& img, VkImageLayout to)
 void BeginRouteRecording()
 {
     for (OwnedImage* image : { &g_vk.proxy, &g_vk.keep, &g_vk.proxySmall, &g_vk.output, &g_vk.outputNative, &g_vk.meter,
-                               &g_vk.depthMatched, &g_vk.motionMatched })
+                               &g_vk.depthMatched, &g_vk.motionMatched, &g_vk.reapplied })
         image->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
@@ -1117,6 +1125,69 @@ void RetireImage(OwnedImage& img)
     }
 
     img = OwnedImage {};
+}
+
+// How many passes repeat the model's change on this frame, their pass and image made. Records nothing. One model runs
+// on this route, so only the passes right after the first count. A failure leaves the plain answer, and an allocation
+// is tried again after a minute.
+uint32_t PrepareReapply(uint32_t workWidth, uint32_t workHeight)
+{
+    const auto& cfg = *Config::Instance();
+    const uint32_t run =
+        cfg.DlssNrPasses.value_or_default() > 1 ? DlssNr::Reapply::Run(cfg.GetDlssNrPassSnapshot(), 1) : 0;
+
+    static uint32_t said = 0;
+    if (run != said)
+    {
+        said = run;
+        LOG_INFO("DLSS-NR Vulkan: {} passes repeat the model's change", run);
+    }
+
+    if (run == 0 || (g_vk.reapply.Ready() && g_vk.reapplied.Valid()))
+        return run;
+
+    if (OwnerNowMs() < g_vk.reapplyRetryMs)
+        return 0;
+
+    std::string why;
+    bool lost = false;
+    const VkResult made = g_vk.reapply.Create(g_vk.device, why);
+    if (made == VK_SUCCESS)
+    {
+        if (CreateImageOn(g_vk.device, g_vk.physicalDevice, g_vk.reapplied, workWidth, workHeight,
+                          DlssNr_Reapply_Vk::kFormat, true, &lost))
+            return run;
+
+        why = "its image could not be allocated";
+        // Never recorded, so a half-made image is freed at once, unless the device took it along
+        if (lost)
+            g_vk.reapplied = OwnedImage {};
+        else
+            DestroyImage(g_vk.reapplied);
+    }
+
+    const bool permanent = lost || made == VK_ERROR_DEVICE_LOST || made == VK_ERROR_EXTENSION_NOT_PRESENT;
+    g_vk.reapplyRetryMs = permanent ? UINT64_MAX : OwnerNowMs() + 60000;
+    LOG_WARN("DLSS-NR Vulkan: the change is not repeated: {}", why);
+    return 0;
+}
+
+// The model's change once more for each pass in the run, into the texture it returns, readable by whatever comes next.
+OwnedImage* RecordReapply(VkCommandBuffer cmd, OwnedImage& shown, uint32_t run)
+{
+    const auto& cfg = *Config::Instance();
+
+    TransitionBatch(cmd, cfg.DlssNrLeanBarriers.value_or_default(),
+                    { { &shown, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                      { &g_vk.reapplied, VK_IMAGE_LAYOUT_GENERAL } });
+
+    const float gain = DlssNr::Reapply::SanitizeGain(cfg.DlssNrReapplyGain.value_or_default());
+    g_vk.reapply.Record(cmd, g_vk.output.view, shown.view, g_vk.reapplied.view,
+                        { g_vk.workWidth, g_vk.workHeight, static_cast<float>(run) * gain });
+
+    Transition(cmd, g_vk.reapplied, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    return &g_vk.reapplied;
 }
 
 const char* PrepareGuideMatch(const NVSDK_NGX_Resource_VK& depth, const NVSDK_NGX_Resource_VK& motion,
@@ -1726,8 +1797,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     }
 
     // Admission preflight only until the independent chain generation is integrated. A refused
-    // device keeps the existing one/master route; Passes=1 never calls this observer.
-    if (cfg.DlssNrPasses.value_or_default() > 1)
+    // device keeps the existing one/master route; one model pass never calls this observer.
+    if (DlssNr::Reapply::ChainRequested(cfg))
         VkPresentHost::ChainRecordingAllowed(device, *recording);
 
     if (g_vk.failed)
@@ -2142,6 +2213,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
 
         DestroyImage(g_vk.proxySmall);
         DestroyImage(g_vk.outputNative);
+        DestroyImage(g_vk.reapplied);
+        g_vk.reapplyRetryMs = 0;
 
         // The old generation is quiescent. Keep the existing bounded retired pair as an extra delay;
         // recording pins, not elapsed time or the next resize, prove these resources may retire.
@@ -2527,6 +2600,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     if (zeroGuideReset && probePlan.due)
         probeRecording = ReserveMotionProbe(*recording, probePlan);
 
+    const uint32_t reapplyRun = PrepareReapply(workWidth, workHeight);
+
     BeginRouteRecording();
 
     if (g_vk.feature == nullptr)
@@ -2592,19 +2667,19 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
             f.facts.whitePoint = encode.WhitePoint;
             f.facts.frame = g_vk.frames + 1;
             f.facts.present = State::Instance().frameCount;
-            f.facts.settings =
-                std::format("stage=vulkan-after-upscale render={}x{} compose={}x{} model={}x{} scale={} passes=1 "
-                            "preset={} style={} intensity={} structure={} tone={} skin={} mask={} "
-                            "apply={} white_source={} white_point={} detail={} colour={} max_ratio={} min_ratio={} "
-                            "transfer={} reversible={} highlight_recovery={} residual_limit={} debug={} compare={}",
-                            guideWidth, guideHeight, width, height, workWidth, workHeight, workScale,
-                            cfg.DlssNrPreset.value_or_default(), cfg.DlssNrStyle.value_or_default(),
-                            cfg.DlssNrIntensity.value_or_default(), cfg.DlssNrLocalStructure.value_or_default(),
-                            cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
-                            cfg.DlssNrAutoMask.value_or_default(), encode.ApplyModel, wpSource, encode.WhitePoint,
-                            encode.TransferStrength, encode.ColourStrength, encode.MaxRatio, encode.MinRatio,
-                            encode.Transfer, encode.ReversibleMode, encode.HighlightRecovery, encode.ResidualLimit,
-                            cfg.DlssNrDebugView.value_or_default(), cfg.DlssNrCompare.value_or_default());
+            f.facts.settings = std::format(
+                "stage=vulkan-after-upscale render={}x{} compose={}x{} model={}x{} scale={} passes=1 reapplied={} "
+                "preset={} style={} intensity={} structure={} tone={} skin={} mask={} "
+                "apply={} white_source={} white_point={} detail={} colour={} max_ratio={} min_ratio={} "
+                "transfer={} reversible={} highlight_recovery={} residual_limit={} debug={} compare={}",
+                guideWidth, guideHeight, width, height, workWidth, workHeight, workScale, reapplyRun,
+                cfg.DlssNrPreset.value_or_default(), cfg.DlssNrStyle.value_or_default(),
+                cfg.DlssNrIntensity.value_or_default(), cfg.DlssNrLocalStructure.value_or_default(),
+                cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
+                cfg.DlssNrAutoMask.value_or_default(), encode.ApplyModel, wpSource, encode.WhitePoint,
+                encode.TransferStrength, encode.ColourStrength, encode.MaxRatio, encode.MinRatio, encode.Transfer,
+                encode.ReversibleMode, encode.HighlightRecovery, encode.ResidualLimit,
+                cfg.DlssNrDebugView.value_or_default(), cfg.DlssNrCompare.value_or_default());
             if (cfg.DlssNrUseProxy.value_or_default())
                 f.refusal = PairCapture::kReasonProxy;
             else if (cfg.DlssNrCompare.value_or_default())
@@ -2874,15 +2949,16 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     // bilinear tap the Nx answer would otherwise get, which aliases the model's detail into noise. On
     // failure it falls back to the Nx pair (modelInput + output), the old behaviour.
     OwnedImage* resolveProxy = modelInput;
-    OwnedImage* resolveAnswer = &g_vk.output;
+    OwnedImage* answer = reapplyRun ? RecordReapply(cmdBuffer, *modelInput, reapplyRun) : &g_vk.output;
+    OwnedImage* resolveAnswer = answer;
 
     if (superDownBatch)
     {
-        TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
-                        { { &g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
-                          { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
+        TransitionBatch(
+            cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+            { { answer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
 
-        VkImageInfo dsin = ImageInfoOf(g_vk.output);
+        VkImageInfo dsin = ImageInfoOf(*answer);
         VkImageInfo dsout = ImageInfoOf(g_vk.outputNative);
 
         if (g_vk.superDown->Dispatch(cmdBuffer, *superDownBatch, dsin, dsout))
@@ -3313,6 +3389,8 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
 
         DestroyImage(g_vk.proxySmall);
         DestroyImage(g_vk.outputNative);
+        DestroyImage(g_vk.reapplied);
+        g_vk.reapplyRetryMs = 0;
         RetireImage(g_vk.depthRetired);
         RetireImage(g_vk.motionRetired);
         g_vk.depthRetired = g_vk.depthMatched;
@@ -3610,6 +3688,7 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
     g_vk.preFormat = colour->Resource.ImageViewInfo.Format;
     g_vk.prePreset = (int) cfg.DlssNrPreset.value_or_default();
     g_vk.preLastRecording = *recording;
+    const uint32_t reapplyRun = PrepareReapply(workWidth, workHeight);
     // Pins and the complete dispatch budget precede even the model feature-create commands.
     emitted = true; // conservative after reservation: any later failure retains the recording
     BeginRouteRecording();
@@ -3834,15 +3913,16 @@ static bool RecordPreUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* p
     DlssNrConstants resolve = encode;
     resolve.Mode = DlssNrMode_Resolve;
     OwnedImage* resolveProxy = modelInput;
-    OwnedImage* resolveAnswer = &g_vk.output;
+    OwnedImage* answer = reapplyRun ? RecordReapply(cmdBuffer, *modelInput, reapplyRun) : &g_vk.output;
+    OwnedImage* resolveAnswer = answer;
 
     if (superDownBatch)
     {
-        TransitionBatch(cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
-                        { { &g_vk.output, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
-                          { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
+        TransitionBatch(
+            cmdBuffer, cfg.DlssNrLeanBarriers.value_or_default(),
+            { { answer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { &g_vk.outputNative, VK_IMAGE_LAYOUT_GENERAL } });
 
-        VkImageInfo dsin = ImageInfoOf(g_vk.output);
+        VkImageInfo dsin = ImageInfoOf(*answer);
         VkImageInfo dsout = ImageInfoOf(g_vk.outputNative);
 
         if (g_vk.superDown->Dispatch(cmdBuffer, *superDownBatch, dsin, dsout))
@@ -4233,6 +4313,15 @@ void FreeRouteObjects()
     g_vk.guideMatchTransient.clear();
     g_vk.guideMatchFailures = 0;
 
+    RetireImage(g_vk.reapplied);
+    if (g_vk.reapply.Ready())
+    {
+        const VkDevice owner = g_vk.reapply.Device();
+        DeferredRelease::Enqueue([retired = g_vk.reapply]() mutable { retired.Destroy(); }, (uint64_t) owner);
+    }
+    g_vk.reapply.Abandon();
+    g_vk.reapplyRetryMs = 0;
+
     g_vk.pass.reset();
     g_vk.superUp.reset();
     g_vk.superDown.reset();
@@ -4310,6 +4399,9 @@ void ShutdownVk(bool deviceAlive)
         g_vk.guideMatchSizeFailure.clear();
         g_vk.guideMatchTransient.clear();
         g_vk.guideMatchFailures = 0;
+        g_vk.reapplied = OwnedImage {};
+        g_vk.reapply.Abandon();
+        g_vk.reapplyRetryMs = 0;
 
         g_vk.device = VK_NULL_HANDLE;
         g_vk.width = 0;

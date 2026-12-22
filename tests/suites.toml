@@ -356,7 +356,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 180
-summary = "D3D12 passes that repeat the last model pass's change: per-pixel rule, gain, settings and surface routing for every shape of 1..10 passes with and without the interpass clamp (13 rule mutants and seven source mutants rejected)."
+summary = "Passes that repeat the last model pass's change: per-pixel rule, gain, settings and surface routing for every shape of 1..10 passes with and without the interpass clamp (13 rule mutants and seven source mutants rejected), and the wiring of both native Vulkan routes (five more). vulkan.py, run by hand, checks the Vulkan pass on a GPU."
 
 [nr-saved-presets]
 path = "nr-saved-presets"
