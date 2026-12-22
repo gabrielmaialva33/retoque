@@ -36,6 +36,8 @@ state = (repo / 'OptiScaler/State.h').read_text()
 members = header[header.index('    // The DLSSG and Reflex options'):header.index('    sl::ViewportHandle')]
 pending = next(line for line in header.splitlines() if 'bool _mfgReinitPending' in line)
 unit = (here / 'fakes.h').read_text().replace('// @cache-members@', pending + '\n' + members)
+queue = '\n'.join(line for line in header.splitlines() if 'sl::DLSSGQueueParallelismMode _' in line)
+unit = unit.replace('// @queue-members@', queue)
 optional = config_header[config_header.index('enum HasDefaultValue'):config_header.index('constexpr inline int UnboundKey')]
 unit = unit.replace('// @optional@', optional)
 declarations = '\n'.join(re.search(r'^    CustomOptional<[^\n]+> ' + field + r'[^;]*;',
@@ -55,7 +57,7 @@ unit += '\n' + (here / 'cases.cpp').read_text()
 cases = ('unchanged', 'dlssg-retry', 'reflex-retry', 'generations', 'dlssg-generation-retry',
          'reflex-generation-retry', 'mfg-transition', 'mfg-off-retry', 'mfg-count-reversal', 'mfg-latest-count-retry',
          'mfg-menu-transition', 'menu', 'dynamic-reflex', 'fg-enabled-matrix', 'fg-enabled-toggles', 'live-count',
-         'out-of-vram-note')
+         'out-of-vram-note', 'queue-parallelism')
 with tempfile.TemporaryDirectory(prefix='retoque-fg-dlssg-options-') as directory:
     cpp, binary = Path(directory) / 'test.cpp', Path(directory) / 'test'
     cpp.write_text(unit)

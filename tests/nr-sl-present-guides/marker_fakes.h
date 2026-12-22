@@ -28,7 +28,8 @@ enum class RenderAPI
 enum class FGInput
 {
     Other,
-    DLSSG
+    DLSSG,
+    NvngxFG
 };
 namespace GameQuirk
 {
@@ -90,5 +91,13 @@ void MarkerEnd() { ++ends; }
 } // namespace DlssNr::SlPresent
 struct StreamlineHooks
 {
+    static sl::Result SendGameMarker(sl::PCLMarker, const sl::FrameToken&);
     static sl::Result hkslPCLSetMarker(sl::PCLMarker, const sl::FrameToken&);
 };
+// The FG overlap's pacing (upstream 8dd0d6c3), called after the marker went out
+unsigned paced = 0, pacedAfter = 0;
+void PaceGamePresent(sl::PCLMarker, const sl::FrameToken&)
+{
+    ++paced;
+    pacedAfter = forwarded;
+}

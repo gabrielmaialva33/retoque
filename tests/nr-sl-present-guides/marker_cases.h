@@ -24,9 +24,16 @@ int main()
     assert(starts == 2 && State::Instance().slFGInputs.marks == 1);
     StreamlineHooks::hkslPCLSetMarker(PCLMarker::ePresentEnd, 45);
     assert(forwarded == 7 && ends == 4);
+    assert(paced == 7 && pacedAfter == 7);
+    // DLSSG via Nvngx leaves the hook early: the NR present path still sees both present markers.
+    State::Instance().activeFgInput = FGInput::NvngxFG;
+    StreamlineHooks::hkslPCLSetMarker(PCLMarker::ePresentStart, 47);
+    assert(forwarded == 8 && starts == 3 && startedToken == 47 && ends == 4);
+    StreamlineHooks::hkslPCLSetMarker(PCLMarker::ePresentEnd, 47);
+    assert(forwarded == 9 && ends == 5 && paced == 9 && pacedAfter == 9);
     o_slPCLSetMarker = nullptr;
     assert(StreamlineHooks::hkslPCLSetMarker(PCLMarker::ePresentStart, 46) == Result::eErrorFeatureMissing);
-    assert(forwarded == 7 && starts == 2 && ends == 5);
+    assert(forwarded == 9 && starts == 3 && ends == 6);
     assert(InputCollection::getInstance().presentMarks == 6);
     puts("PASS: actual PCL marker hook preserves forwarding/FG and observes only accepted SL2 D3D12 markers when "
          "enabled");

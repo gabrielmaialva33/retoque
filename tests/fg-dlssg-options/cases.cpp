@@ -57,6 +57,35 @@ static void generations()
     require(StreamlineProxy::reflexCalls.size() == 2, "game Reflex override must force a resend");
 }
 
+// The Vulkan output drops back to the blocking mode while FG stays on, with nothing else changed (upstream 8dd0d6c3).
+static void queueParallelism()
+{
+    using Mode = sl::DLSSGQueueParallelismMode;
+    DLSSG_Common output;
+    output.setQueueParallelism(Mode::eBlockNoClientQueues);
+    output.SetOptions(true);
+    output.SetOptions(true);
+    require(StreamlineProxy::dlssgCalls.size() == 1, "an applied queue mode must not be resent");
+    require(StreamlineProxy::dlssgCalls.back().queueParallelismMode == Mode::eBlockNoClientQueues,
+            "the queue mode was not sent");
+    Config::Instance()->FGDLSSGInterpolationCount = 3;
+    output.SetOptions(true);
+    require(StreamlineProxy::dlssgCalls.back().mode == sl::DLSSGMode::eOff &&
+                StreamlineProxy::dlssgCalls.back().queueParallelismMode == Mode::eBlockNoClientQueues,
+            "the MFG eOff must keep the queue mode of the eOn before it");
+    output.SetOptions(true);
+    output.setQueueParallelism(Mode::eBlockPresentingClientQueue);
+    StreamlineProxy::dlssgResult = sl::Result::eErrorNotInitialized;
+    output.SetOptions(true);
+    StreamlineProxy::dlssgResult = sl::Result::eOk;
+    output.SetOptions(true);
+    require(StreamlineProxy::dlssgCalls.size() == 5, "a refused queue mode must retry on the next frame");
+    require(StreamlineProxy::dlssgCalls.back().queueParallelismMode == Mode::eBlockPresentingClientQueue,
+            "the fallback queue mode was not sent");
+    output.SetOptions(true);
+    require(StreamlineProxy::dlssgCalls.size() == 5, "the fallback queue mode must be cached");
+}
+
 static void mfgTransition()
 {
     DLSSG_Common output;
@@ -324,6 +353,8 @@ int main(int argc, char** argv)
             retry(true, false);
         else if (name == "reflex-retry")
             retry(false, false);
+        else if (name == "queue-parallelism")
+            queueParallelism();
         else if (name == "generations")
             generations();
         else if (name == "dlssg-generation-retry")

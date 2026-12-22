@@ -167,6 +167,12 @@ static std::atomic<unsigned> g_dlssgOptionsGeneration { 0 };
 static sl::ViewportHandle lastDlssgViewport { 0 };
 static sl::DLSSGOptions lastDlssgOptions {};
 void FillDlssgInputState(sl::DLSSGState&) {}
+// Only logs in production (upstream 8dd0d6c3).
+struct FGOverlapStreamlineHost_Dx12
+{
+    static void ReportInputsFence(void*) {}
+};
+
 struct StreamlineHooks
 {
   private:

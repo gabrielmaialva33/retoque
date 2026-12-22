@@ -143,6 +143,10 @@ struct NvngxReprojection_Dx12
 {
     static void FeatureReleased() {}
 };
+struct FGOverlapCore_Dx12
+{
+    static void FeatureReleased(const void*) {}
+};
 // @handle@
 class Nvngx_FG
 {
