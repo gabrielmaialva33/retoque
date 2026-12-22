@@ -689,6 +689,9 @@
     <ClInclude Include="..\retoque\proxies\NgxDriverShutdown.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\proxies\NgxCreateParamsRestore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\proxies\StreamlineSessionPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>

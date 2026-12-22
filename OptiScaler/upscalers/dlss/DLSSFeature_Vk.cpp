@@ -4,6 +4,7 @@
 
 #include "DLSSFeature_Vk.h"
 #include <imgui/ImGuiNotify.hpp>
+#include <proxies/NgxCreateParamsRestore.h>
 
 PFN_VULKAN_CreateFeature DLSSFeatureVk::CreateFeature() const
 {
@@ -75,6 +76,7 @@ bool DLSSFeatureVk::InitInternal(VkCommandBuffer InCmdList, NVSDK_NGX_Parameter*
 
         if (CreateFeature() != nullptr)
         {
+            const NgxCreateParamsRestore restoreParams(InParameters);
             ProcessInitParams(InParameters);
 
             _p_dlssHandle = &_dlssHandle;

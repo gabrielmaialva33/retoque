@@ -4,6 +4,7 @@
 #include <Config.h>
 #include <upscalers/nvngx/Nvngx_RR.h>
 #include <imgui/ImGuiNotify.hpp>
+#include <proxies/NgxCreateParamsRestore.h>
 
 PFN_D3D12_CreateFeature DLSSDFeatureDx12::CreateFeature() const
 {
@@ -71,6 +72,7 @@ bool DLSSDFeatureDx12::InitDLSSD(ID3D12GraphicsCommandList* InCommandList, NVSDK
 
     if (CreateFeature() != nullptr)
     {
+        const NgxCreateParamsRestore restoreParams(InParameters);
         ProcessInitParams(InParameters);
 
         _p_dlssdHandle = &_dlssdHandle;

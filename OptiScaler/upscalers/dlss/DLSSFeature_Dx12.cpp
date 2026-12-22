@@ -3,6 +3,7 @@
 #include <dxgi1_4.h>
 #include <Config.h>
 #include <imgui/ImGuiNotify.hpp>
+#include <proxies/NgxCreateParamsRestore.h>
 
 PFN_D3D12_CreateFeature DLSSFeatureDx12::CreateFeature() const
 {
@@ -70,6 +71,7 @@ bool DLSSFeatureDx12::InitDLSS(ID3D12GraphicsCommandList* InCommandList, NVSDK_N
 
     if (CreateFeature() != nullptr)
     {
+        const NgxCreateParamsRestore restoreParams(InParameters);
         ProcessInitParams(InParameters);
 
         // Dead Space's Streamline frees its resource release callback with the plugin, so NGX called a stale one

@@ -1532,6 +1532,14 @@ tier = "host"
 timeout = 60
 summary = "NGX D3D12/Vulkan output-handle assignment: garbage input and previous live handle under ASan/UBSan."
 
+[ngx-create-params]
+path = "ngx-create-params"
+domain = "compat"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 60
+summary = "DLSS and Ray Reconstruction create overrides (FreeMemOnReleaseFeature, Streamline's allocator callbacks): the create sees them, the game's parameter block gets its own values back whether the create succeeds or not. Two mutants and a guard on the six create paths. No NGX, no GPU."
+
 [library-check-skip]
 path = "library-check-skip"
 domain = "platform"

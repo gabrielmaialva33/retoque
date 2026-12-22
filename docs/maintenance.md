@@ -92,6 +92,9 @@ Do not assume the main branch still points where another session left it; inspec
 | [2026-12-19](linux-proton/upstream-20261219.md) | Original interposer first, exact Vulkan swapchains, sRGB, LFX2, live D3D12/Vulkan switching, modern menu theme, GT-16-Rich and XeFG foreign presents; runtime qualification pending |
 | [2026-12-22](linux-proton/upstream-20261222.md) | Stage 1 cherry-picks: Nvngx FG swapchain upgrade, render above display size, FG frame ids, Flip Meter and GPU-time crashes, LFX2; stage 2 multi-upscaler tracking; stage 3 FG overlap, off by default; runtime qualification pending |
 
+Fixes taken from a review of other forks: [2026-12-09](linux-proton/fork-ports-20261209.md),
+[2026-12-22](linux-proton/fork-fixes-20261222.md).
+
 The archived [patch table](history/maintainer-notes-20261029.md#linux--proton-patches-this-forks-own-layer)
 preserves earlier decisions, including ports deliberately not taken. Check current source before reusing its
 open-PR status.

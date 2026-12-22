@@ -3,6 +3,7 @@
 #include <Config.h>
 #include <dlssnr/DlssNr_Dx11Scene.h>
 #include <imgui/ImGuiNotify.hpp>
+#include <proxies/NgxCreateParamsRestore.h>
 
 #include <dxgi.h>
 
@@ -73,6 +74,7 @@ bool DLSSFeatureDx11::InitInternal(ID3D11DeviceContext* InContext, NVSDK_NGX_Par
 
         if (CreateFeature() != nullptr)
         {
+            const NgxCreateParamsRestore restoreParams(InParameters);
             ProcessInitParams(InParameters);
 
             _p_dlssHandle = &_dlssHandle;

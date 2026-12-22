@@ -5,6 +5,7 @@
 #include "DLSSDFeature_Vk.h"
 #include <upscalers/nvngx/Nvngx_RR.h>
 #include <imgui/ImGuiNotify.hpp>
+#include <proxies/NgxCreateParamsRestore.h>
 
 bool DLSSDFeatureVk::InitInternal(VkCommandBuffer InCmdList, NVSDK_NGX_Parameter* InParameters)
 {
@@ -48,6 +49,7 @@ bool DLSSDFeatureVk::InitInternal(VkCommandBuffer InCmdList, NVSDK_NGX_Parameter
 
         LOG_INFO("Creating DLSSD feature");
 
+        const NgxCreateParamsRestore restoreParams(InParameters);
         ProcessInitParams(InParameters);
 
         _p_dlssdHandle = &_dlssdHandle;
