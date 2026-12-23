@@ -9,12 +9,9 @@ from pathlib import Path
 import re
 import struct
 
-VARIANTS = ('bcus', 'bcds_bicubic', 'bcds_catmull', 'bcds_lanczos2', 'bcds_lanczos3',
-            'bcds_kaiser2', 'bcds_kaiser3', 'bcds_magc', 'fsr_easu')
-UPSTREAM = ('precompile/bcus_Shader_Vk.h', 'precompile/bcds_bicubic_Shader_Vk.h',
-            'precompile/bcds_catmull_Shader_Vk.h', 'precompile/bcds_lanczos2_Shader_Vk.h',
-            'precompile/bcds_lanczos3_Shader_Vk.h', 'precompile/bcds_kaiser2_Shader_Vk.h',
-            'precompile/bcds_kaiser3_Shader_Vk.h', 'precompile/bcds_magc_Shader_Vk.h',
+VARIANTS = ('bcus', 'bcds_catmull', 'bcds_lanczos3', 'bcds_magc', 'fsr_easu')
+UPSTREAM = ('precompile/bcus_Shader_Vk.h', 'precompile/bcds_catmull_Shader_Vk.h',
+            'precompile/bcds_lanczos3_Shader_Vk.h', 'precompile/bcds_magc_Shader_Vk.h',
             'fsr1/FSR_EASU_Shader_Vk.h')
 
 

@@ -54,7 +54,7 @@ def generate(root, destination):
                       r'^std::optional\s*<\s*DlssNr_Scaler_Vk::Batch\s*>\s+DlssNr_Scaler_Vk::Reserve\s*\(',
                       r'^bool\s+DlssNr_Scaler_Vk::Dispatch\s*\(']
     else:
-        signatures = [r'^Scaler\s+OS_Vk::ActiveScaler\s*\(', r'^bool\s+OS_Vk::Dispatch\s*\(']
+        signatures = [r'^bool\s+OS_Vk::Dispatch\s*\(']
     functions = '\n\n'.join(extract(source, signature) for signature in signatures)
     unit = destination/'scaler.cpp'
     unit.write_text(f'#define TEST_RECORDING_SCALER {int(modern)}\n' +

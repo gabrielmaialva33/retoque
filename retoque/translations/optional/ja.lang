@@ -257,7 +257,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	1x を超えるとモデルはスーパーサンプリングします: 新しいディテールは生まれず、コストは面積に比例して増えます。Ray Reconstruction がすでにこのフレームのノイズを除去しています。
 Model resolution: set by RR Working scale on this route	モデル解像度: このルートでは RR 作業スケールで設定
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	スーパーサンプリング %.2fx: モデルはネイティブ以上の解像度で実行され、その後\nダウンサンプリングされます。実験的であり、コストがかかります -- 面積に比例して時間が増加します。
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	モデルのネイティブ以上の結果を表示サイズに平均化して戻すフィルター -- これにより、スーパーサンプリングでノイズが増えるのではなく「減る」ようになります。シャープなフィルター (Lanczos3, Kaiser3) はディテールを最も多く残し、ソフトなもの (Bicubic, Catmull-Rom) はリンギングが穏やかです。「出力スケーリング」のダウンスケーラーとは独立しているため、両者は異なっていても同時に動作できます。
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	モデルのネイティブ以上の結果を表示サイズに平均化して戻すフィルター -- これにより、スーパーサンプリングでノイズが増えるのではなく「減る」ようになります。シャープなフィルター (Lanczos3) はディテールを最も多く残し、ソフトなもの (Bicubic) はリンギングが穏やかです。「出力スケーリング」のダウンスケーラーとは独立しているため、両者は異なっていても同時に動作できます。
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	ゲームではなくモデルの入力を拡大縮小します。縦横を半分にするとピクセル数は\n4 分の 1 になりますが、処理時間も同じ割合で減るとは限りません。細部がぼやける場合があります。\n\n自動の場合、RTX 20/30 は半分、RTX 40/50 は等倍です。\nスライダーで自動設定を上書きできますが、非対応のハードウェアは使えません。
 Matched residual, sharp	一致した残差、シャープ
 Matched residual + DLSS	一致した残差 + DLSS
@@ -385,11 +385,7 @@ the present hook's backbuffer copy could not be created	Present フックのバ�
 the present hook's dummy temporals could not be created	Present フックのダミーテンポラルを作成できませんでした
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.

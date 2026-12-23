@@ -214,14 +214,28 @@ enum class Scaler : uint32_t
 {
     FSR1 = 0,
     Bicubic = 1,
-    CatmullRom = 2,
-    Lanczos2 = 3,
+    // Don't reuse 2, 3, 5 and 6. Older ini files have them for scalers that no longer exist, Config::Reload maps
+    // them to the remaining ones
     Lanczos3 = 4,
-    Kaiser2 = 5,
-    Kaiser3 = 6,
     Magic = 7,
     Count
 };
+
+// The remaining scaler closest in look to one an older ini file or saved preset names
+inline Scaler SupportedScaler(Scaler scaler)
+{
+    switch (static_cast<uint32_t>(scaler))
+    {
+    case 2: // Catmull-Rom
+    case 3: // Lanczos2
+    case 5: // Kaiser2
+        return Scaler::Bicubic;
+    case 6: // Kaiser3
+        return Scaler::Lanczos3;
+    default:
+        return scaler;
+    }
+}
 
 enum class ForceReflex : uint32_t
 {

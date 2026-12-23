@@ -118,6 +118,16 @@ int main(int, char** argv)
     CHECK(other.DlssNrStyle.value_or_default() == 0u && other.DlssNrPostGamma.value_or_default() == 0.0f);
     CHECK(other.DlssNrScalingDownscaler.value_or_default() == Scaler::Lanczos3);
     CHECK(other.DlssNrAutoMask.value_or_default() && other.GetDlssNrPassCount() == 10);
+    // Scalers that no longer exist become the closest one that does
+    for (const auto& [saved, kept] : std::initializer_list<std::pair<const char*, Scaler>> {
+             { "0", Scaler::FSR1 }, { "1", Scaler::Bicubic }, { "2", Scaler::Bicubic }, { "3", Scaler::Bicubic },
+             { "4", Scaler::Lanczos3 }, { "5", Scaler::Bicubic }, { "6", Scaler::Lanczos3 }, { "7", Scaler::Magic } })
+    {
+        write(folder / "scaler.ini", std::string("[DlssNr]\nPresetVersion=1\nScalingDownscaler=") + saved + "\n");
+        Config old;
+        CHECK(P::Load("scaler", old) == nullptr && old.DlssNrScalingDownscaler.value_or_default() == kept);
+    }
+    fs::remove(folder / "scaler.ini");
     CHECK(other.DlssNrMinRatio.value_or_default() == 0.5f && other.DlssNrCadence.value_or_default() == 1u);
     DlssNrPassSettings styled;
     styled.Style = 1;

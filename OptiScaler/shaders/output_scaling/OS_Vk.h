@@ -11,17 +11,16 @@ enum class Scaler : uint32_t;
 class OS_Vk : public Shader_Vk
 {
     bool _upsample = false;
+    bool _useFsr1 = false;
 
-    // Scaler::Count means "no override -- read the global OutputScalingDownscaler and size from the
-    // current feature", i.e. exactly the Output Scaling / Magnifier behaviour. Neural Rendering passes
-    // its own DlssNrScalingDownscaler, which also switches Dispatch to sizing from the passed images.
-    Scaler _scalerOverride;
-    Scaler ActiveScaler() const;
+    // Size the dispatch from the images passed in, not from the current feature
+    bool _sizeFromImages = false;
 
   public:
-    OS_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice, bool InUpsample);
-    OS_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice, bool InUpsample,
-          Scaler InScalerOverride);
+    OS_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice, float InRatio);
+
+    // Neural Rendering picks its own filter (DlssNrScalingDownscaler), independent of Output Scaling's
+    OS_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice, bool InUpsample, Scaler InScaler);
     ~OS_Vk() = default;
 
     // Wrappers to maintain the original public API while using the generalized base methods

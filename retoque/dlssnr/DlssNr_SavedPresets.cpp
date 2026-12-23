@@ -99,7 +99,7 @@ template <class T> std::optional<T> FromText(const char* text)
     else if constexpr (std::is_same_v<T, Scaler>)
     {
         const auto value = PassConfig::UInt(text, static_cast<uint32_t>(Scaler::Count) - 1);
-        return value ? std::optional(static_cast<Scaler>(*value)) : std::nullopt;
+        return value ? std::optional(SupportedScaler(static_cast<Scaler>(*value))) : std::nullopt;
     }
     else
         return PassConfig::UInt(text, UINT32_MAX);

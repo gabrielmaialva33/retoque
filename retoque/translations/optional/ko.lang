@@ -257,7 +257,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	1x를 넘으면 모델이 슈퍼샘플링합니다: 새 디테일은 없고 비용은 면적에 비례해 늘어납니다. Ray Reconstruction이 이미 이 프레임의 노이즈를 제거합니다.
 Model resolution: set by RR Working scale on this route	모델 해상도: 이 경로에서는 RR 작업 배율로 설정됨
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	슈퍼샘플링 %.2fx: 모델이 네이티브보다 높은(ABOVE) 해상도에서 실행된 뒤\n다시 다운샘플링됩니다. 실험적이며 비용이 큽니다 -- 시간이 면적에 비례해 늘어납니다.
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	네이티브보다 큰 모델 결과를 평균하여 디스플레이 크기로 되돌리는 필터입니다 --\n이 필터 덕분에 슈퍼샘플링이 노이즈를 늘리지 않고 오히려 줄입니다(LESS). 더 선명한\n필터(Lanczos3, Kaiser3)는 디테일을 가장 많이 보존하고, 부드러운 필터(Bicubic,\nCatmull-Rom)는 링잉이 덜합니다. 출력 스케일링 다운스케일러와는 독립적이므로\n둘을 서로 다르게, 동시에 실행할 수 있습니다.
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	네이티브보다 큰 모델 결과를 평균하여 디스플레이 크기로 되돌리는 필터입니다 --\n이 필터 덕분에 슈퍼샘플링이 노이즈를 늘리지 않고 오히려 줄입니다(LESS). 더 선명한\n필터(Lanczos3)는 디테일을 가장 많이 보존하고, 부드러운 필터(Bicubic)는\n링잉이 덜합니다. 출력 스케일링 다운스케일러와는 독립적이므로\n둘을 서로 다르게, 동시에 실행할 수 있습니다.
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	게임이 아닌 모델 입력 크기를 조절합니다. 가로와 세로를 절반으로 줄이면 픽셀 수는\n4분의 1이 되지만 처리 시간도 그만큼 줄어드는 것은 아닙니다. 세부 묘사가 흐려질 수 있습니다.\n\n자동은 RTX 20/30에서 절반, RTX 40/50에서 전체 크기를 사용합니다.\n슬라이더로 자동 설정을 바꿔도 미지원 하드웨어를 사용할 수는 없습니다.
 Matched residual, sharp	매치된 잔차, 선명
 Matched residual + DLSS	매치된 잔차 + DLSS
@@ -385,11 +385,7 @@ the present hook's backbuffer copy could not be created	present 후크의 백버
 the present hook's dummy temporals could not be created	present 후크의 더미 시간 데이터를 만들 수 없습니다
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.

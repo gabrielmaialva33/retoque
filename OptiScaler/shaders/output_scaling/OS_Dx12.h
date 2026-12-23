@@ -15,12 +15,7 @@ class OS_Dx12 : public Shader_Dx12
 {
   private:
     bool _upsample = false;
-
-    // Which downscaler this instance was built for. Scaler::Count means "no override -- read the global
-    // OutputScalingDownscaler", so the ordinary Output Scaling constructor behaves exactly as before.
-    // Neural Rendering passes its own DlssNrScalingDownscaler here so the two pick filters independently.
-    Scaler _scalerOverride;
-    Scaler ActiveScaler() const;
+    bool _useFsr1 = false;
 
     FrameDescriptorHeap _frameHeaps[OS_NUM_OF_HEAPS];
 
@@ -40,8 +35,10 @@ class OS_Dx12 : public Shader_Dx12
     bool IsUpsampling() const { return _upsample; }
     bool CanRender() const { return _init && _buffer != nullptr; }
 
-    OS_Dx12(std::string InName, ID3D12Device* InDevice, bool InUpsample);
-    OS_Dx12(std::string InName, ID3D12Device* InDevice, bool InUpsample, Scaler InScalerOverride);
+    OS_Dx12(std::string InName, ID3D12Device* InDevice, float InRatio);
+
+    // Neural Rendering picks its own filter (DlssNrScalingDownscaler), independent of Output Scaling's
+    OS_Dx12(std::string InName, ID3D12Device* InDevice, bool InUpsample, Scaler InScaler);
 
     ~OS_Dx12();
 };

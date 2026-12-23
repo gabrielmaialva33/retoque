@@ -585,7 +585,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrPeripheryWork.set_from_config(readUInt("DlssNr", "PeripheryWork"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
-                DlssNrScalingDownscaler.set_from_config(*v);
+                DlssNrScalingDownscaler.set_from_config(SupportedScaler(*v));
             else
                 DlssNrScalingDownscaler.reset();
 
@@ -963,7 +963,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             OutputScalingEnabled.set_from_config(readBool("OutputScaling", "Enabled"));
 
             if (auto v = readEnum<Scaler>("OutputScaling", "Downscaler"))
-                OutputScalingDownscaler.set_from_config(*v);
+                OutputScalingDownscaler.set_from_config(SupportedScaler(*v));
             else
                 OutputScalingDownscaler.reset();
 

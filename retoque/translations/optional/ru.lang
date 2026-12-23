@@ -257,7 +257,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	Выше 1x модель выполняет суперсэмплинг: новых деталей нет, а стоимость растет с площадью. Ray Reconstruction уже убирает шум из этого кадра.
 Model resolution: set by RR Working scale on this route	Разрешение модели: задается параметром "Рабочий масштаб RR" на этом маршруте
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	Суперсэмплинг %.2fx: модель работает ВЫШЕ нативного разрешения, затем\nрезультат уменьшается обратно. Экспериментально и затратно -- время растет с площадью.
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	Фильтр, который усредняет ответ модели выше нативного обратно до размера экрана, --\nименно он превращает суперсэмплинг в МЕНЬШИЙ шум, а не в больший. Более резкие\nфильтры (Lanczos3, Kaiser3) сохраняют больше деталей; более мягкие (Bicubic,\nCatmull-Rom) дают меньше звона. Не зависит от фильтра уменьшения в "Масштабирование вывода",\nпоэтому они могут различаться и работать одновременно.
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	Фильтр, который усредняет ответ модели выше нативного обратно до размера экрана, --\nименно он превращает суперсэмплинг в МЕНЬШИЙ шум, а не в больший. Более резкие\nфильтры (Lanczos3) сохраняют больше деталей; более мягкие (Bicubic)\nдают меньше звона. Не зависит от фильтра уменьшения в "Масштабирование вывода",\nпоэтому они могут различаться и работать одновременно.
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	Масштабирует вход модели, а не игру. При половинном размере пикселей в четыре раза\nменьше, но время может не сократиться вчетверо. Мелкие детали могут стать менее чёткими.\n\nАвто: половинный размер на RTX 20/30, полный на RTX 40/50.\nПолзунок заменяет автонастройку, но не делает оборудование совместимым.
 Matched residual, sharp	Согласованный остаток, резкий
 Matched residual + DLSS	Согласованный остаток + DLSS
@@ -385,11 +385,7 @@ the present hook's backbuffer copy could not be created	не удалось со
 the present hook's dummy temporals could not be created	не удалось создать фиктивные временные данные для хука present
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.
