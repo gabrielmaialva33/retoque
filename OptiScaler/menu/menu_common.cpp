@@ -46,6 +46,9 @@
 #include <low_latency/input/camera_scan.h>
 #include <low_latency/input/ue_camera.h>
 #include <shaders/reproject/CameraLatch.h>
+#ifdef OPTI_LIMITER_TEST
+#include <shaders/rcas/RCAS_Common.h>
+#endif
 #include <framegen/flipmeter/FlipMeterFG_Dx12.h>
 #include <framegen/flipmeter/FlipMeterFG_Vk.h>
 #include <framegen/flipmeter/FlipMeterSwapChain.h>
@@ -108,6 +111,9 @@ static bool fgHotkeyLeftDefault = false; // FG hotkey temporarily overrode Defau
 static int fgHotkeySavedOverride = -1;   // Override DLSSG Ratio with value before Off, -1 = Default
 static bool inputFps = false;
 static bool inputFpsCycle = false;
+#ifdef OPTI_LIMITER_TEST
+static bool inputLimiterPreset = false;
+#endif
 static uint64_t lastInputTick = 0;
 constexpr uint64_t debounceThreshold = 1000;
 
@@ -994,6 +1000,9 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Menu key pressed, will be switching FPS mode");
         CheckShortcut(config->DlssNrToggleKey.value_or_default(), inputDlssNr,
                       "Neural Rendering key pressed, will be toggling the pass");
+#ifdef OPTI_LIMITER_TEST
+        CheckShortcut(VK_DELETE, inputLimiterPreset, "Limiter preset key pressed, will be switching preset");
+#endif
     }
     else if (capturingKey)
     {
@@ -2797,6 +2806,16 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 StreamlineHooks::updateDlssgOptions();
             }
         }
+#ifdef OPTI_LIMITER_TEST
+        if (inputLimiterPreset)
+        {
+            inputLimiterPreset = false;
+
+            // Delete also edits text in the menu
+            if (RCAS_Common::LimiterTestActive() && !(_isVisible && io.WantTextInput))
+                config->LimiterPreset = (config->LimiterPreset.value_or_default() + 1) % 3;
+        }
+#endif
 
         if (inputMenu)
         {
@@ -2941,6 +2960,30 @@ void MenuCommon::UpdateVersionAndStartupNotifications(RenderMenuContext& ctx)
     }
 }
 
+#ifdef OPTI_LIMITER_TEST
+static bool LimiterPresetVisible(IFeature* feature)
+{
+    return feature != nullptr && !feature->IsFrozen() && RCAS_Common::LimiterTestActive() &&
+           Config::Instance()->LimiterShowPreset.value_or_default();
+}
+
+// Bottom right, the splash and the default FPS overlay are on the left
+static void DrawLimiterPreset()
+{
+    const auto preset = Config::Instance()->LimiterPreset.value_or_default();
+    const auto text = StrFmt("Limiters: %s", RCAS_Common::LimiterPresetNames[preset]);
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float size = std::max(14.0f, display.y / 60.0f);
+    const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+    const ImVec2 pos(display.x - textSize.x - size, display.y - textSize.y - size);
+
+    auto drawList = ImGui::GetForegroundDrawList();
+    drawList->AddText(ImGui::GetFont(), size, ImVec2(pos.x + 1.0f, pos.y + 1.0f), IM_COL32_BLACK, text.c_str());
+    drawList->AddText(ImGui::GetFont(), size, pos,
+                      ImGui::ColorConvertFloat4ToU32(toneMapColor(ImVec4(1.0f, 1.0f, 1.0f, 1.0f))), text.c_str());
+}
+#endif
+
 void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -2958,7 +3001,11 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
 
     if ((!config->DisableSplash.value_or_default() && now > splashStart && now < splashLimit) ||
         config->ShowFps.value_or_default() || _isVisible || ImGui::notifications.size() > 0 || scanIndicator ||
-        (config->DlssNrCompare.value_or_default() != 0 && config->DlssNrCompareTags.value_or_default()))
+        (config->DlssNrCompare.value_or_default() != 0 && config->DlssNrCompareTags.value_or_default())
+#ifdef OPTI_LIMITER_TEST
+        || LimiterPresetVisible(ctx.currentFeature)
+#endif
+    )
     {
         if (!_isUWP)
         {
@@ -8711,6 +8758,35 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
                                 "Trained on rendered scenes including Sponza and Bistro,\n"
                                 "using supersampled reference images.");
 
+#ifdef OPTI_LIMITER_TEST
+                    if (RCAS_Common::LimiterTestActive())
+                    {
+                        int preset = config->LimiterPreset.value_or_default();
+                        if (ImGui::Combo("Limiter Preset", &preset, RCAS_Common::LimiterPresetNames, 3))
+                            config->LimiterPreset = preset;
+
+                        ShowTooltip("Delete key cycles the presets.\n\n"
+                                    "PRODUCTION: Low-P, HC and HM on\n"
+                                    "LOW-P OFF: only Low-P disabled\n"
+                                    "ALL OFF: Low-P, HC and HM disabled");
+
+                        for (int i = 0; i < 3; i++)
+                        {
+                            float presetSharpness =
+                                config->LimiterSharpness[i].value_or(config->Sharpness.value_or_default());
+
+                            if (ImGui::SliderFloat(StrFmt("Strength %s", RCAS_Common::LimiterPresetNames[i]).c_str(),
+                                                   &presetSharpness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                                config->LimiterSharpness[i] = presetSharpness;
+
+                            ShowTooltip("Used instead of Strength and the game's value while this preset is active.\n"
+                                        "Follows Strength until it's changed.");
+                        }
+
+                        ConfigCheckbox("Show Preset Name", config->LimiterShowPreset);
+                    }
+#endif
+
                     const char* optiViews[] = { "Normal", "Sharpening map", "Change magnitude" };
                     int optiView = std::clamp(config->OptiSharpenDebugView.value_or_default(), 0, 2);
 
@@ -12878,6 +12954,11 @@ bool MenuCommon::RenderMenu()
     UpdateFrameTimeAverages(ctx);
     RenderPerformanceOverlay(ctx);
     RenderExposureScanIndicator(ctx.config->FpsOverlayAlpha.value_or_default());
+#ifdef OPTI_LIMITER_TEST
+
+    if (ctx.newFrame && LimiterPresetVisible(ctx.currentFeature))
+        DrawLimiterPreset();
+#endif
 
     // 4) Draw the full settings menu last so popups and child windows keep their existing behavior.
     RenderMainMenuWindow(ctx);
