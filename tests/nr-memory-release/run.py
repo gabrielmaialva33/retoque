@@ -172,7 +172,7 @@ dlssg = (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Common.cpp').read_text(encoding
 set_options = body(dlssg, 'bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)')
 assert set_options.count('NoteOutOfVram(DlssNr::MemoryRelease::NowMs())') == 1
 assert set_options.index('NoteOutOfVram') < set_options.index("LOG_ERROR(\"Couldn't set DLSSG options"), \
-    'noted on the same failure the log line reports'
+    'noted before the result is judged'
 for path, text in (('Streamline_Hooks.cpp', hooks), ('DLSSG_Common.cpp', dlssg)):
     assert '#include <dlssnr/DlssNr_MemoryRelease.h>' in text, path
 
