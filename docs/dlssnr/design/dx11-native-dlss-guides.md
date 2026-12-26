@@ -80,9 +80,9 @@ The game calls `NVSDK_NGX_D3D11_CreateFeature` and `_EvaluateFeature`, which Opt
    `:475`), and `DlssNr::EvaluateAfterUpscale(cmdList, InParameters, Dx12CommandQueue, ...)` runs on
    the same list (`:495`). Depth and motion come out of the same block as the game's own, so the NR
    pass sees the real guides, and the present-time ring captures them too when `HookMethod=2`.
-4. The list is executed, a D3D12 fence signalled, and `SyncDx12ToDx11` (`:251`) waits for it. On Linux
-   with a bridge swapchain that wait is on the CPU, because a GPU-side D3D11 wait on D3D12 can deadlock
-   when vkd3d-proton maps several D3D12 queues onto one `VkQueue` (`:243-249`); otherwise it is a GPU
+4. The list is executed, a D3D12 fence signalled, and `SyncDx12ToDx11` makes the D3D11 context wait for it
+   on the GPU. Until upstream `7c163702` (2026-12-26) Linux with a bridge swapchain waited on the CPU, for
+   fear of a deadlock when vkd3d-proton maps several D3D12 queues onto one `VkQueue`; it is now a GPU
    wait on the D3D11 context. Then `CopyBackOutput` (`:558`, `CopyUpscalerOutputToDx11`, `:995`)
    copies the shared output into the game's D3D11 output texture.
 5. The parameter block is restored (`:505-`), so the game's own pointers are back.
