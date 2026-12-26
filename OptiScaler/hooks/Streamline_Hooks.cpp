@@ -1920,15 +1920,18 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
     const bool gameRequestsFg = newOptions.mode != sl::DLSSGMode::eOff;
     const auto recordGameRequest = [&viewport, gameRequestsFg](sl::Result result)
     {
-        if (gameRequestsFg && result != sl::Result::eOk)
+        // eWarnOutOfVRAM is only a warning, Streamline applied the options
+        const bool applied = result == sl::Result::eOk || result == sl::Result::eWarnOutOfVRAM;
+
+        if (gameRequestsFg && !applied)
             MfgUnlock::RefuseBelowAda("slDLSSGSetOptions", static_cast<uint32_t>(result));
 
-        // DLSS-G refusing its options for lack of video memory feeds [DlssNr] ReleaseWhenOff's release decision
-        // (DlssNr_MemoryRelease.h). The result is passed through unchanged.
+        // It feeds [DlssNr] ReleaseWhenOff's release decision (DlssNr_MemoryRelease.h). The result is passed through
+        // unchanged.
         if (result == sl::Result::eWarnOutOfVRAM)
             DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
 
-        if (result == sl::Result::eOk && !replayingDlssgOptions &&
+        if (applied && !replayingDlssgOptions &&
             StreamlineDlssgRequest::Accept(State::Instance().dlssgGameViewports, (uint32_t) viewport))
             State::Instance().dlssgGameRequestsFg.store(gameRequestsFg, std::memory_order_relaxed);
 

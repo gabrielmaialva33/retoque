@@ -48,7 +48,9 @@ assert request < setter.index('if (state.activeFgInput != FGInput::DLSSG && stat
 # Published only once Streamline accepted the call, and only from the one viewport that drives DLSS-G (kkyleeb21's
 # D18 0.4.1, 3f61eb29): a failed call changed nothing, and two viewports would toggle the one signal between them.
 publish = setter[request:]
-assert re.search(r'result == sl::Result::eOk\s*&&\s*!replayingDlssgOptions\s*&&\s*StreamlineDlssgRequest::Accept\(\s*State::Instance\(\)\.dlssgGameViewports,'
+# eWarnOutOfVRAM is a warning, the options were applied
+assert 'applied = result == sl::Result::eOk || result == sl::Result::eWarnOutOfVRAM;' in publish
+assert re.search(r'applied\s*&&\s*!replayingDlssgOptions\s*&&\s*StreamlineDlssgRequest::Accept\(\s*State::Instance\(\)\.dlssgGameViewports,'
                  r'\s*\(uint32_t\) viewport\)\)\s*State::Instance\(\)\.dlssgGameRequestsFg\.store\(gameRequestsFg,', publish)
 assert setter.count('dlssgGameRequestsFg.store(') == 1
 assert 'return o_slDLSSGSetOptions(' not in setter                     # every call to Streamline goes through it
