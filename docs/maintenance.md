@@ -91,6 +91,7 @@ Do not assume the main branch still points where another session left it; inspec
 | [2026-12-14](linux-proton/upstream-20261214.md) | Live Nvngx FG switching, reprojection, D3D-on-Vulkan present modes, ReShade unwrap, bridge/provider/Streamline fixes, OptiSharpen B50-E1, LFX2 Vulkan and option cleanup; runtime qualification pending |
 | [2026-12-19](linux-proton/upstream-20261219.md) | Original interposer first, exact Vulkan swapchains, sRGB, LFX2, live D3D12/Vulkan switching, modern menu theme, GT-16-Rich and XeFG foreign presents; runtime qualification pending |
 | [2026-12-22](linux-proton/upstream-20261222.md) | Stage 1 cherry-picks: Nvngx FG swapchain upgrade, render above display size, FG frame ids, Flip Meter and GPU-time crashes, LFX2; stage 2 multi-upscaler tracking; stage 3 FG overlap, off by default; runtime qualification pending |
+| [2026-12-26](linux-proton/upstream-20261226.md) | Fewer output scalers, steadier GPU times, OptiSharpen texture strength, DLSS-G VRAM warning, XeLL render submit deferral, Vulkan and DX11 interop ordering; runtime qualification pending |
 
 Fixes taken from a review of other forks: [2026-12-09](linux-proton/fork-ports-20261209.md),
 [2026-12-22](linux-proton/fork-fixes-20261222.md).
