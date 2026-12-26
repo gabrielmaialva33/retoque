@@ -254,7 +254,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	Acima de 1x o modelo faz supersampling: nenhum detalhe novo, e o custo cresce com a área. O Ray Reconstruction já remove o ruído deste quadro.
 Model resolution: set by RR Working scale on this route	Resolução do modelo: definida pela escala de trabalho RR nesta rota
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	Supersampling %.2fx: o modelo roda ACIMA da resolução nativa e depois\né reduzido de volta. Experimental e caro -- o tempo cresce com a área.
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	O filtro que reduz a resposta do modelo acima da nativa ao tamanho da tela --\né o que faz o supersampling dar MENOS ruído, e não mais. Filtros mais\nnítidos (Lanczos3, Kaiser3) preservam mais detalhe; os mais suaves (Bicubic,\nCatmull-Rom) causam menos halo. Independente do redutor do Output Scaling,\nentão os dois podem ser diferentes e rodar ao mesmo tempo.
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	O filtro que reduz a resposta do modelo acima da nativa ao tamanho da tela --\né o que faz o supersampling dar MENOS ruído, e não mais. Filtros mais\nnítidos (Lanczos3) preservam mais detalhe; os mais suaves (Bicubic)\ncausam menos halo. Independente do redutor do Output Scaling,\nentão os dois podem ser diferentes e rodar ao mesmo tempo.
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	Muda a escala da entrada do modelo, não a do jogo. Metade do tamanho usa um quarto\ndos pixels, mas não necessariamente um quarto do tempo. Detalhes finos podem perder nitidez.\n\nAuto usa metade do tamanho nas RTX 20/30 e o tamanho total nas RTX 40/50.\nMover o controle substitui o Auto, mas não torna o hardware compatível.
 Matched residual, sharp	Resíduo correspondente, nítido
 Matched residual + DLSS	Resíduo correspondente + DLSS
@@ -382,11 +382,7 @@ the present hook's backbuffer copy could not be created	a cópia do backbuffer d
 the present hook's dummy temporals could not be created	os temporais fictícios do hook de present não puderam ser criados
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.

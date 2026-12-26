@@ -60,6 +60,8 @@ struct State
 namespace Util
 {
 inline HWND GetProcessWindow() { return reinterpret_cast<HWND>(0x10); }
+// Production runs it on a bigger stack when the caller's is small
+template <typename F> auto RunWithStackHeadroom(F&& fn) { return fn(); }
 } // namespace Util
 
 // The menu: Render runs the test's hook while it is drawing; a destroyed menu is poisoned and freed, so drawing with

@@ -36,7 +36,7 @@ enum class Reason
 {
     Keep,
     LowHeadroom,   // DXGI budget minus current usage is below MinHeadroomBytes
-    DlssgOutOfVram // DLSS-G recently refused its options with eWarnOutOfVRAM
+    DlssgOutOfVram // DLSS-G recently answered its options with eWarnOutOfVRAM
 };
 
 // headroomBytes is empty when the DXGI query is unavailable or failed: an unknown reading never frees on its own.

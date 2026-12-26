@@ -468,16 +468,16 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
 
     // Upscaler GPU time computation. Like the FG path, this only feeds the performance display, so
     // the readback heap is Map/Unmap'd on the present path only while the display is on screen.
+    // Dx11wDx12SC does it for DX11 with DX12 interop. FG can present from its own thread and the D3D11 context is the
+    // game's
     if (willPresent && (fg == nullptr || !fg->IsActive() || fg->IsPaused()) &&
+        State::Instance().swapchainInteropApi != SwapchainInteropApi::Dx11wDx12 &&
         (Config::Instance()->ShowFps.value_or_default() || State::Instance().menuVisible))
     {
         ID3D11Device* dx11Device = nullptr;
 
-        // If using DX11 with DX12 interop
-        if (State::Instance().swapchainInteropApi == SwapchainInteropApi::Dx11wDx12)
-            dx11Device = State::Instance().currentD3D11Device;
         // If DX12
-        else if (cq != nullptr)
+        if (cq != nullptr)
             UpscalerInstances::ReadGpuTimes(cq, nullptr);
         // If DX11
         else

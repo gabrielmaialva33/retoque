@@ -717,7 +717,7 @@ domain = "transport"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 300
-summary = "Production Vulkan GPU timer (GpuTime_Vk, owned by every Shader_Vk since upstream e199fac4 replaced UpscalerTime_Vk): three-pair ring, nonblocking NOT_READY retry, no publication on error, single consumption, pool lifetime, under scripted API fakes. No frame-identity or GPU synchronization coverage."
+summary = "Production Vulkan GPU timer (GpuTime_Vk, owned by every Shader_Vk since upstream e199fac4 replaced UpscalerTime_Vk): eight-pair ring, nonblocking NOT_READY retry, no publication on error or of a previous use, last time kept until the next, pool lifetime, under scripted API fakes. No frame-identity or GPU synchronization coverage."
 
 [fg-synth-policy]
 path = "fg-synth-policy"
@@ -1046,7 +1046,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Production common DLSS-G option caching, failed-write retries, generation invalidation, MFG restart and menu interlock with real SDK types, and the eWarnOutOfVRAM note for [DlssNr] ReleaseWhenOff on a refused write."
+summary = "Production common DLSS-G option caching, failed-write retries, generation invalidation, MFG restart and menu interlock with real SDK types, and eWarnOutOfVRAM as an applied, polled warning noted for [DlssNr] ReleaseWhenOff."
 
 [fg-provider-d3d12]
 path = "fg-provider-d3d12"

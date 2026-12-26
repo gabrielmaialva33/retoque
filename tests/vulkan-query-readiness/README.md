@@ -25,11 +25,16 @@ class to it.
 - No device, or a failed `vkCreateQueryPool`: nothing recorded, nothing polled, nothing destroyed.
   `ScopedGpuTime_Vk` with no timer or no command buffer does nothing.
 - Start without End never arms a read.
-- Three start/end pairs in one pool. Start advances the ring and records a reset of its pair and a
-  top-of-pipe timestamp; End records the bottom-of-pipe timestamp and arms the pair. A read targets
-  the oldest pair, so a recording is read two recordings later.
+- Eight start/end pairs in one pool. Start advances the ring and records a reset of its pair and a
+  top-of-pipe timestamp; End records the bottom-of-pipe timestamp and arms the pair. A read goes from the
+  newest pair to the oldest and leaves the last two alone, which may not be submitted yet, so a recording is
+  read two recordings later. Pairs older than a published one are dropped.
+- The published time is returned again until the next one finishes, and for at most 30 reads after the last
+  Start (upstream `d2fd6af9`).
+- Start on a pair used before queries it once and keeps its old start: a read that still returns that value
+  belongs to the previous use and is not published.
 - `VK_NOT_READY`, with plausible, partial or no writes: no publication, and the same pair is polled
-  again until it succeeds; a published pair is consumed.
+  again until it succeeds; a published pair is not polled again.
 - Query errors: no publication. The pair stays armed and is read again until it succeeds or the ring
   records over it (upstream's behaviour; the deleted class consumed an error once).
 - A completed pair whose end precedes its start publishes nothing and is consumed.
@@ -44,7 +49,7 @@ filters (`hkvkQueuePresentKHR` drops upscaler times of 100 ms and more).
 
 The suite also compiles the upstream interop API and exercises missing counter lookup, overlapping
 Evaluate rejection, ring exhaustion, timeline completion before timestamp polling, both availability
-words, NOT_READY/error retries, single consumption, and quarantine after aborted or markerless submits.
+words, NOT_READY/error retries, the sample kept until the next one, and quarantine after aborted or markerless submits.
 The fake API scripts only query/counter results; slot selection, reuse and publication execute the
 production methods. These are host state-machine checks, not evidence of real GPU completion.
 
@@ -56,8 +61,8 @@ With the `result != VK_SUCCESS` return removed from `ReadGpuTime` (a scratch cop
 ## Limits
 
 This proves the host readiness and consumption logic only. It does not establish submission, GPU
-completion, synchronization or frame identity: a pair is reused every three recordings, and a
-retained read can overlap a new recording of the same pair (the
+completion, synchronization or frame identity: a pair is reused every eight recordings, and
+telling a previous use apart relies on its start timestamp having changed (the
 [Vulkan query-results specification](https://docs.vulkan.org/refpages/latest/refpages/source/vkGetQueryPoolResults.html)
-describes this stale-availability hazard). It does not validate a real driver, timestamp valid bits or
+describes the stale-availability hazard). It does not validate a real driver, timestamp valid bits or
 wrap, multiple threads, or in-game statistics.

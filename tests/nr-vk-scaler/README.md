@@ -22,11 +22,11 @@ sampler, three descriptor sets and mapped buffer. The NR constructor executes
 unchanged, including checked buffer allocation and replacement of the unused base
 pipeline with the matching NR-only RGBA16F module. Tests reject incompatible output
 formats without effects, preserve failure ownership, prevent the old pipeline from
-becoming a fallback, and compare selected shader bytes for all 16 filter/direction
+becoming a fallback, and compare selected shader bytes for all eight filter/direction
 combinations.
 
 `python3 tests/nr-vk-scaler/run.py` first checks the actual embedded SPIR-V for all
-nine variants: RGBA16F storage, set 0/binding 2, four-component writes, `CSMain`,
+five variants: RGBA16F storage, set 0/binding 2, four-component writes, `CSMain`,
 original workgroup sizes, and byte identity with `precompile/scaler/*.spv`.
 `shader_contract.py --upstream-root .` applies that contract to the inherited
 upstream arrays as a regression control; it is expected to fail for those arrays.

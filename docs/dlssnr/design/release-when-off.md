@@ -28,10 +28,12 @@ All of these, checked at most once a second while NR is off:
 - something is resident (`g_compose` exists);
 - memory is tight: DXGI `QueryVideoMemoryInfo` (local segment of the NR device's adapter — the existing
   `Dx12Internal::VideoMemory`) reports under 1 GiB of headroom (`budget - usage < MinHeadroomBytes`), **or**
-  DLSS-G refused its options with `eWarnOutOfVRAM` in the last 10 s. An unknown/failed budget reading never
+  DLSS-G answered its options with `eWarnOutOfVRAM` in the last 10 s. An unknown/failed budget reading never
   frees on its own; the out-of-VRAM note is independent evidence and does.
 
-The out-of-VRAM note is recorded where the refusal arrives: the game's own `slDLSSGSetOptions`
+`eWarnOutOfVRAM` is a warning, not a refusal: Streamline applies the options and returns it on every call while
+over the budget (upstream `9a86df4d`), so frame generation keeps running and OptiScaler's own push is sent again
+each frame until it ends. The note is recorded where the result arrives: the game's own `slDLSSGSetOptions`
 (`StreamlineHooks::hkslDLSSGSetOptions`, in its existing result-recording lambda) and OptiScaler's own
 DLSS-G options push (`DLSSG_Common::SetOptions`, which bypasses the hook through the raw export). Results
 pass through unchanged; the note is one relaxed atomic store.

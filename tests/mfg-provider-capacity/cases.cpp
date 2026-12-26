@@ -189,7 +189,14 @@ int main(int argc, char** argv)
         MfgUnlock::ampere.Finish(true);
         options.flags = sl::DLSSGFlags::eRetainResourcesWhenOff;
         if (name == "ampere-options-refused")
+        {
+            // Over the VRAM budget is a warning, not the refusal that ends the unlock
+            Provider::setResult = sl::Result::eWarnOutOfVRAM;
+            set();
+            StreamlineHooks::followDlssgProviderLimit();
+            require(Provider::sent.mode == sl::DLSSGMode::eOn, "a VRAM warning ended the unlock");
             Provider::setResult = sl::Result::eErrorInvalidParameter;
+        }
         require(set() == Provider::setResult && Provider::sent.mode == sl::DLSSGMode::eOn, "first request changed");
         Provider::setResult = sl::Result::eOk;
         if (name == "ampere-create-refused")
@@ -207,7 +214,8 @@ int main(int argc, char** argv)
         // OptiScaler makes the FG swapchain (OptiFG + XeFG), so the game's DLSS-G hooks were cleared at plugin load
         // (retoque/hooks/Streamline_OwnFgSwapchain.h): its DLSS-G goes out off, without retained resources, whatever it
         // or the ratio override asks, and its own request is still what PauseWithoutFrameGen reads
-        const auto retain = [] {
+        const auto retain = []
+        {
             return (std::to_underlying(Provider::sent.flags) &
                     std::to_underlying(sl::DLSSGFlags::eRetainResourcesWhenOff)) != 0;
         };
@@ -263,6 +271,13 @@ int main(int argc, char** argv)
         Provider::setResult = sl::Result::eOk;
         set();
         require(!state.dlssgGameRequestsFg, "accepted FG off not recorded");
+        options.mode = sl::DLSSGMode::eOn;
+        Provider::setResult = sl::Result::eWarnOutOfVRAM; // applied, over the VRAM budget
+        require(set() == sl::Result::eWarnOutOfVRAM, "the warning was not returned to the game");
+        require(state.dlssgGameRequestsFg, "FG on applied with a VRAM warning was not recorded");
+        options.mode = sl::DLSSGMode::eOff;
+        set();
+        require(!state.dlssgGameRequestsFg, "FG off applied with a VRAM warning was not recorded");
         options.mode = sl::DLSSGMode::eOn;
         state.activeFgOutput = FGOutput::DLSSG; // our own DLSS-G: the game's call goes out as off
         Provider::setResult = sl::Result::eErrorNotInitialized;

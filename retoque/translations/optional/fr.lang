@@ -257,7 +257,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	Au-delà de 1x, le modèle sur-échantillonne : aucun nouveau détail, et le coût croît avec la surface. Ray Reconstruction débruite déjà cette image.
 Model resolution: set by RR Working scale on this route	Résolution du modèle : fixée par Échelle de travail RR sur cette route
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	Sur-échantillonnage %.2fx : le modèle s'exécute AU-DESSUS de la résolution native, puis\nest sous-échantillonné. Expérimental et coûteux -- le temps augmente avec la surface.
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	Le filtre qui ramène par moyenne la réponse supérieure à la native du modèle à la taille d'affichage --\nc'est ce qui fait du sur-échantillonnage MOINS de bruit plutôt que plus. Les filtres plus nets\n(Lanczos3, Kaiser3) gardent le plus de détails ; les plus doux (Bicubic,\nCatmull-Rom) limitent mieux le ringing. Indépendant du réducteur de Mise à l'échelle de sortie,\nles deux peuvent donc différer et fonctionner en même temps.
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	Le filtre qui ramène par moyenne la réponse supérieure à la native du modèle à la taille d'affichage --\nc'est ce qui fait du sur-échantillonnage MOINS de bruit plutôt que plus. Les filtres plus nets\n(Lanczos3) gardent le plus de détails ; les plus doux (Bicubic)\nlimitent mieux le ringing. Indépendant du réducteur de Mise à l'échelle de sortie,\nles deux peuvent donc différer et fonctionner en même temps.
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	Modifie la taille de l'entrée du modèle, pas celle du jeu. À mi-taille, il traite un quart\ndes pixels, pas forcément en un quart du temps. Les détails fins peuvent être moins nets.\n\nAuto : mi-taille sur RTX 20/30, pleine taille sur RTX 40/50.\nLe curseur remplace Auto, mais ne rend pas le matériel compatible.
 Matched residual, sharp	Résidu mis en correspondance, net
 Matched residual + DLSS	Résidu mis en correspondance + DLSS
@@ -385,11 +385,7 @@ the present hook's backbuffer copy could not be created	la copie du backbuffer d
 the present hook's dummy temporals could not be created	les données temporelles factices du hook de present n'ont pas pu être créées
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.

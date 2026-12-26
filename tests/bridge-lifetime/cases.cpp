@@ -1426,6 +1426,16 @@ void takeoverCases()
         assert(creates == 0 && logWarnings == warningsBefore + 1 && f.presenter.releases == 0);
         assert(!f.sc->_presenterGate.Closed() && f.sc->_refcount == 1 && MenuOverlayDx::cleanups == 0);
         assert(f.sc->Present(1, 0) == S_OK && f.presenter.presents == 1 && f.real.presents == 1);
+        // The upscalers' GPU times are read here, on the game's thread, and only for a display that is on screen
+        f.sc->_dx11Context = &f.context;
+        assert(f.sc->Present(1, 0) == S_OK && UpscalerInstances::gpuTimeReads == 0);
+        Config::Instance()->ShowFps.value = true;
+        assert(f.sc->Present(1, 0) == S_OK && UpscalerInstances::gpuTimeReads == 1);
+        Config::Instance()->ShowFps.value = false;
+        State::Instance().menuVisible = true;
+        assert(f.sc->Present(1, 0) == S_OK && UpscalerInstances::gpuTimeReads == 2);
+        State::Instance().menuVisible = false;
+        f.sc->_dx11Context = nullptr;
         FGHooks::interopPresenter = true;
     }
 

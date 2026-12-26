@@ -208,8 +208,61 @@ template <class Output> void cases(uint64_t threshold, uint64_t frames_awake)
     }
 }
 
+// Upstream's rule (edb4f6e1): a sleep on the submitting thread between RENDERSUBMIT_START and its end moves the start
+// after the sleep. XeLL's own sleep before the input sample counts like the game's.
+void rendersubmit()
+{
+    auto& on = Config::Instance()->LowLatencySleepBeforeInput.value;
+    on = false;
+    {
+        Game<XeLL> game;
+        std::string last;
+        for (uint32_t id = 1; id <= 6; ++id)
+        {
+            game.sleep(id);
+            game.mark(id, M::SIMULATION_START);
+            game.mark(id, M::SIMULATION_END);
+            g_trace.clear();
+            game.mark(id, M::RENDERSUBMIT_START);
+            game.sleep(id + 1);
+            game.mark(id, M::RENDERSUBMIT_END);
+            game.mark(id, M::PRESENT_START);
+            last = g_trace;
+            CHECK(last == (id <= 3 ? "RZr" : "ZRr"));
+        }
+        // No sleep in it anymore: sent at the end, then right away again
+        for (uint32_t id = 7; id <= 10; ++id)
+        {
+            g_trace.clear();
+            game.mark(id, M::RENDERSUBMIT_START);
+            CHECK(g_trace == (id <= 9 ? "" : "R"));
+            game.mark(id, M::RENDERSUBMIT_END);
+            CHECK(g_trace == "Rr");
+        }
+    }
+    on = true;
+    {
+        // The next frame's input is marked, and slept for, inside the render submit
+        Game<XeLL> game;
+        for (uint64_t id = 1; id <= 40; ++id)
+        {
+            game.mark(id, M::SIMULATION_START);
+            game.mark(id, M::SIMULATION_END);
+            game.mark(id, M::PRESENT_START, 2);
+            g_trace.clear();
+            game.mark(id, M::RENDERSUBMIT_START);
+            game.mark(id + 1, M::INPUT_SAMPLE);
+            const std::string before = g_trace;
+            game.mark(id, M::RENDERSUBMIT_END);
+            CHECK(id <= 30 || before == "ZR"); // right after the sleep, not at the end
+        }
+        CHECK(game.input > 3 && g_trace == "ZRr");
+    }
+}
+
 int main()
 {
+    rendersubmit();
     cases<XeLL>(10, 10);
     cases<LatencyFlex2>(20, 19);
     std::puts("PASS: XeLL and LatencyFleX 2 sleep once per frame, before the input only where it is safe");

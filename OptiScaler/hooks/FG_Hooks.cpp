@@ -1862,22 +1862,16 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
     if (fg != nullptr && willPresent && fg->IsActive() && !fg->IsPaused() &&
         (config->ShowFps.value_or_default() || state.menuVisible))
     {
-        if (state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 && state.currentD3D11Device != nullptr)
+        // Dx11wDx12SC reads them for the interop, FG presents from its own thread and the D3D11 context is the game's
+        if (state.swapchainInteropApi == SwapchainInteropApi::None && currentCommandQueue != nullptr &&
+            state.currentFeature != nullptr)
         {
-            // Native D3D12 upscalers can also run on an interop swapchain, they aren't read with the context
-            Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-            state.currentD3D11Device->GetImmediateContext(context.GetAddressOf());
-
-            if (context)
-                UpscalerInstances::ReadGpuTimes(nullptr, context.Get());
-        }
-        else if (state.swapchainInteropApi == SwapchainInteropApi::None && currentCommandQueue != nullptr &&
-                 state.currentFeature != nullptr)
-        {
-            UpscalerInstances::ReadGpuTimes(currentCommandQueue, nullptr);
+            std::optional<DetailedGpuTime> fgTime;
 
             if (auto fgGpuTime = fg->ReadGpuTime(currentCommandQueue))
-                state.detailedGpuTimes.emplace_back(DetailedGpuTime { fg->Name(), fgGpuTime.value(), false });
+                fgTime = DetailedGpuTime { fg->Name(), fgGpuTime.value(), false };
+
+            UpscalerInstances::ReadGpuTimes(currentCommandQueue, nullptr, std::move(fgTime));
         }
     }
 
@@ -2093,9 +2087,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
     if (state.swapchainInteropApi == SwapchainInteropApi::None)
         Hudfix_Dx12::PresentEnd();
 
-    // DXVK's DXGI presents through Vulkan where the limiter already sleeps
+    // Also with DXVK's DXGI, the limiter in the Vulkan present leaves the FG outputs to this one
     if (willPresent && !state.reflexLimitsFps && state.activeFgOutput != FGOutput::NoFG &&
-        !IdentifyGpu::getPrimaryGpu().dxgiIsDxvk && !InputCommon::can_limit_fps())
+        !InputCommon::can_limit_fps())
     {
         FrameLimit::sleep(fg != nullptr ? fg->IsActive() && !fg->IsPaused() : false);
     }

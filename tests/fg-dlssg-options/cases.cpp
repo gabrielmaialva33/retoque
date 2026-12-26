@@ -323,22 +323,25 @@ static void liveCount()
 
 static void outOfVramNote()
 {
-    // A DLSS-G options refusal with eWarnOutOfVRAM is noted for [DlssNr] ReleaseWhenOff's release decision
-    // (docs/dlssnr/design/release-when-off.md). The refusal still fails the write and retries as any failed
-    // write does.
+    // eWarnOutOfVRAM is only a warning: Streamline applied the options. It is noted for [DlssNr] ReleaseWhenOff's
+    // release decision (docs/dlssnr/design/release-when-off.md), and the options are sent again on every frame until
+    // the warning ends, so the note stays recent.
     DLSSG_Common output;
     require(output.SetOptions(true), "first frame must dispatch");
     const auto before = DlssNr::MemoryRelease::lastOutOfVramMs.load(std::memory_order_relaxed);
     ++StreamlineHooks::dlssgGeneration; // an identical write is cached out; a game override forces the resend
     StreamlineProxy::dlssgResult = sl::Result::eWarnOutOfVRAM;
-    output.SetOptions(true);
+    require(output.SetOptions(true), "options applied with a warning must not stop the frame");
     const auto noted = DlssNr::MemoryRelease::lastOutOfVramMs.load(std::memory_order_relaxed);
-    require(noted != 0 && noted != before, "an eWarnOutOfVRAM refusal must be noted");
+    require(noted != 0 && noted != before, "an eWarnOutOfVRAM result must be noted");
     require(DlssNr::MemoryRelease::SinceOutOfVram(DlssNr::MemoryRelease::NowMs()).has_value(),
             "the note must read as recent on the same clock");
+    require(output.SetOptions(true), "still over the budget, still applied");
+    require(StreamlineProxy::dlssgCalls.size() == 3, "the warning must be polled while it lasts");
     StreamlineProxy::dlssgResult = sl::Result::eOk;
-    require(output.SetOptions(true), "the next frame must retry and succeed");
-    require(StreamlineProxy::dlssgCalls.size() == 3, "the refused options were consumed anyway");
+    require(output.SetOptions(true), "back under the budget");
+    require(output.SetOptions(true), "unchanged options");
+    require(StreamlineProxy::dlssgCalls.size() == 4, "the cache must work again once the warning ends");
 }
 
 int main(int argc, char** argv)

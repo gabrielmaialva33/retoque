@@ -39,6 +39,7 @@ print(f'PASS: all {len(known)} [DlssNr] keys decided, {len(held)} in a preset')
 
 optional = config_h[config_h.index('enum HasDefaultValue'):config_h.index('constexpr inline int UnboundKey')]
 scaler = re.search(r'enum class Scaler : uint32_t\s*\{.*?\};', config_h, re.S)[0]
+scaler += '\n' + re.search(r'inline Scaler SupportedScaler\(.*?\n\}', config_h, re.S)[0]
 wanted = held + ['Enabled', 'Stage']
 fields = [re.search(r'^    CustomOptional<[^;\n]+> DlssNr' + key + r' \{[^;]*;', config_h, re.M)[0] for key in wanted]
 api = config_h[config_h.index('    DlssNrPassSnapshot GetDlssNrPassSnapshot'):

@@ -46,6 +46,7 @@
 #include <low_latency/input/camera_scan.h>
 #include <low_latency/input/ue_camera.h>
 #include <shaders/reproject/CameraLatch.h>
+#include <shaders/rcas/RCAS_Common.h>
 #include <framegen/flipmeter/FlipMeterFG_Dx12.h>
 #include <framegen/flipmeter/FlipMeterFG_Vk.h>
 #include <framegen/flipmeter/FlipMeterSwapChain.h>
@@ -108,6 +109,9 @@ static bool fgHotkeyLeftDefault = false; // FG hotkey temporarily overrode Defau
 static int fgHotkeySavedOverride = -1;   // Override DLSSG Ratio with value before Off, -1 = Default
 static bool inputFps = false;
 static bool inputFpsCycle = false;
+#ifdef OPTI_LIMITER_TEST
+static bool inputLimiterPreset = false;
+#endif
 static uint64_t lastInputTick = 0;
 constexpr uint64_t debounceThreshold = 1000;
 
@@ -994,6 +998,9 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Menu key pressed, will be switching FPS mode");
         CheckShortcut(config->DlssNrToggleKey.value_or_default(), inputDlssNr,
                       "Neural Rendering key pressed, will be toggling the pass");
+#ifdef OPTI_LIMITER_TEST
+        CheckShortcut(VK_DELETE, inputLimiterPreset, "Limiter preset key pressed, will be switching preset");
+#endif
     }
     else if (capturingKey)
     {
@@ -2797,6 +2804,16 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 StreamlineHooks::updateDlssgOptions();
             }
         }
+#ifdef OPTI_LIMITER_TEST
+        if (inputLimiterPreset)
+        {
+            inputLimiterPreset = false;
+
+            // Delete also edits text in the menu
+            if (RCAS_Common::LimiterTestActive() && !(_isVisible && io.WantTextInput))
+                config->LimiterPreset = (config->LimiterPreset.value_or_default() + 1) % 3;
+        }
+#endif
 
         if (inputMenu)
         {
@@ -2941,6 +2958,30 @@ void MenuCommon::UpdateVersionAndStartupNotifications(RenderMenuContext& ctx)
     }
 }
 
+#ifdef OPTI_LIMITER_TEST
+static bool LimiterPresetVisible(IFeature* feature)
+{
+    return feature != nullptr && !feature->IsFrozen() && RCAS_Common::LimiterTestActive() &&
+           Config::Instance()->LimiterShowPreset.value_or_default();
+}
+
+// Bottom right, the splash and the default FPS overlay are on the left
+static void DrawLimiterPreset()
+{
+    const auto preset = Config::Instance()->LimiterPreset.value_or_default();
+    const auto text = StrFmt("Limiters: %s", RCAS_Common::LimiterPresetNames[preset]);
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float size = std::max(14.0f, display.y / 60.0f);
+    const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+    const ImVec2 pos(display.x - textSize.x - size, display.y - textSize.y - size);
+
+    auto drawList = ImGui::GetForegroundDrawList();
+    drawList->AddText(ImGui::GetFont(), size, ImVec2(pos.x + 1.0f, pos.y + 1.0f), IM_COL32_BLACK, text.c_str());
+    drawList->AddText(ImGui::GetFont(), size, pos,
+                      ImGui::ColorConvertFloat4ToU32(toneMapColor(ImVec4(1.0f, 1.0f, 1.0f, 1.0f))), text.c_str());
+}
+#endif
+
 void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -2958,7 +2999,11 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
 
     if ((!config->DisableSplash.value_or_default() && now > splashStart && now < splashLimit) ||
         config->ShowFps.value_or_default() || _isVisible || ImGui::notifications.size() > 0 || scanIndicator ||
-        (config->DlssNrCompare.value_or_default() != 0 && config->DlssNrCompareTags.value_or_default()))
+        (config->DlssNrCompare.value_or_default() != 0 && config->DlssNrCompareTags.value_or_default())
+#ifdef OPTI_LIMITER_TEST
+        || LimiterPresetVisible(ctx.currentFeature)
+#endif
+    )
     {
         if (!_isUWP)
         {
@@ -3132,7 +3177,7 @@ void MenuCommon::UpdateFrameTimeAverages(RenderMenuContext& ctx)
         }
 
         float lastFT = static_cast<float>(state.frameTimes.empty() ? 0.0f : state.frameTimes.back());
-        float lastUT = static_cast<float>(state.upscaleTimes.empty() ? 0.0f : state.upscaleTimes.back());
+        float lastUT = static_cast<float>(state.LastUpscalerTime());
 
         if (!fgOutputPresentRate.TakeIntervals([](double ms) { gFrameTimes.Push(static_cast<float>(ms)); }))
             gFrameTimes.Push(lastFT);
@@ -3522,7 +3567,7 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
             summed.frameTime += frameTime;
             summed.averageFrameTime += averageFrameTime;
             summed.lastFrameTime += state.frameTimes.empty() ? 0.0 : state.frameTimes.back();
-            summed.lastUpscalerTime += state.upscaleTimes.empty() ? 0.0 : state.upscaleTimes.back();
+            summed.lastUpscalerTime += state.LastUpscalerTime();
             summed.averageUpscalerTime += averageUpscalerFT;
             summedFrames++;
 
@@ -6892,6 +6937,43 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
                     "Needs VRR, set it a bit below the display's refresh rate.\n"
                     "Replaces the Frame Gen multiplier while on.");
 
+        const auto showDriverPacing =
+            [](AmdExtFlipMeterMode mode, uint32_t pacerType, double flipErrorMs = 0.0, bool ofVkd3dProton = false)
+        {
+            const bool frameIndex = mode == AmdExtFlipMeterMode_FrameIndex;
+            const bool flipQueue = pacerType == AmdExtFlipMeterPacer_HwFlipQueue;
+
+            if (ofVkd3dProton)
+            {
+                ImGui::TextColored(StatusOk(), "vkd3d-proton pacing: %s, %s",
+                                   mode == AmdExtFlipMeterMode_FixedRate ? "fixed rate" : "smoothed frame time",
+                                   flipQueue ? "held by the compositor" : "held by vkd3d-proton");
+                ShowTooltip("Fixed rate: shows every frame at the time OptiScaler gives it\n"
+                            "Smoothed frame time: used for the multipliers\n\n"
+                            "The compositor holds the frames with Wine's Wayland driver,\n"
+                            "with Xwayland vkd3d-proton does");
+            }
+            else
+            {
+                ImGui::TextColored(StatusOk(), "Driver pacing: %s, %s",
+                                   frameIndex ? "frame index mode" : "adaptive mode",
+                                   flipQueue ? "hardware flip queue" : "driver timer");
+                ShowTooltip("Adaptive mode: smooths the frame time, used for the multipliers\n"
+                            "on DX12 below the display's refresh rate\n"
+                            "Frame index mode: follows the last frame time, used for the rest\n\n"
+                            "Hardware flip queue: the display hardware holds the frames\n"
+                            "Driver timer: the driver holds them, the hardware flip queue\n"
+                            "needs Windows 11 22H2 or later");
+            }
+
+            if (flipErrorMs > 0.0)
+            {
+                ImGui::Text("Uneven by %.2f ms", flipErrorMs);
+                ShowTooltip("How much the time between two shown frames differs\n"
+                            "from the usual one on average, as the driver reports it");
+            }
+        };
+
         if (flipMeterVk != nullptr)
         {
             const auto status = flipMeterVk->GetStatus();
@@ -6902,14 +6984,12 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
             }
             else if (status.metering && status.markResult != VK_SUCCESS)
             {
-                ImGui::TextColored(StatusError(), "Driver pacing: the driver doesn't pace the presents (%d)",
+                ImGui::TextColored(StatusError(), "Driver pacing: refused, paced by OptiScaler (%d)",
                                    (int) status.markResult);
             }
             else if (status.metering)
             {
-                ImGui::TextColored(StatusOk(), "Driver pacing: %s",
-                                   status.mode == AmdExtFlipMeterMode_FrameIndex ? "frame index mode"
-                                                                                 : "adaptive mode");
+                showDriverPacing(status.mode, status.pacerType);
             }
             else if (status.generatedFrames != 0)
             {
@@ -6929,6 +7009,35 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
             {
                 ImGui::TextColored(StatusError(), "The driver rejected the config: %d, status %u",
                                    (int) status.configResult, status.configStatus);
+
+                switch ((int) status.configResult)
+                {
+                case AmdVkFramePacingResult_UnsupportedAsic:
+                case AmdVkFramePacingResult_FeatureDisabled:
+                case AmdVkFramePacingResult_UnsupportedFeature:
+                    ImGui::TextWrapped("Frame pacing is disabled in the driver or not supported.");
+                    break;
+
+                case AmdVkFramePacingResult_UnsupportedMaxGenFrames:
+                    ImGui::TextWrapped("Too many generated frames for the driver.");
+                    break;
+
+                case AmdVkFramePacingResult_InvalidPacingMode:
+                    ImGui::TextWrapped("The driver doesn't support the pacing mode.");
+                    break;
+
+                case AmdVkFramePacingResult_CompositionActive:
+                    ImGui::TextWrapped("The window is composed by Windows. Try closing overlays and windows on top of "
+                                       "the game.");
+                    break;
+
+                case AmdVkFramePacingResult_NoSessionsAvailable:
+                    ImGui::TextWrapped("Another app is using the driver's pacing, only one per GPU can.");
+                    break;
+
+                default:
+                    break;
+                }
             }
 
             if (status.supported && (int) status.maxGeneratedFrames < FlipMeterFG_Dx12::ProviderMaxInterpolationCount())
@@ -6946,7 +7055,7 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
             // While no frames are generated the FG status already says it's off
             if (status.metering && FAILED(status.presentResult))
             {
-                ImGui::TextColored(StatusError(), "Driver pacing: the driver doesn't pace the flips (%08X, status %u)",
+                ImGui::TextColored(StatusError(), "Driver pacing: refused, paced by OptiScaler (%08X, status %u)",
                                    (UINT) status.presentResult, status.presentStatus);
 
                 switch (status.presentStatus)
@@ -6955,15 +7064,10 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
                     ImGui::TextWrapped("The driver doesn't see the game as a fullscreen app flipped straight to the "
                                        "display. Try exclusive fullscreen and closing overlays (Discord, Steam, Game "
                                        "Bar, RTSS) and windows on top of the game.");
-                    ShowTooltip("Status 7: the driver's window manager doesn't report the swapchain's window\n"
-                                "in its fullscreen state, the window is likely composed by DWM\n"
-                                "or shown on an overlay plane");
                     break;
 
                 case AmdExtFlipMeterStatus_NoPacingInfo:
                     ImGui::TextWrapped("The driver got flips without usable pacing info.");
-                    ShowTooltip("Status 8: a flip came without a flip meter Present, with a target time of 0\n"
-                                "or with more generated frames than configured");
                     break;
 
                 case AmdExtFlipMeterStatus_Retry:
@@ -6973,9 +7077,7 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
                 case AmdExtFlipMeterStatus_NotAvailable:
                     ImGui::TextWrapped("The driver refuses to pace the flips. When this stays, VSync is likely forced "
                                        "in the driver.");
-                    ShowTooltip("Status 11: the window is fine but the flips aren't eligible. The driver doesn't\n"
-                                "pace flips it VSyncs itself unless Gmx_DriverFramePacingSupportedModes has bit 0x20.\n"
-                                "Also what it reports right after a config change, before the first flip.");
+                    ShowTooltip("Also shows for a moment after the settings change");
                     break;
 
                 default:
@@ -6986,20 +7088,20 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
             else if (targetFps > 0.0f && constantSupported)
             {
                 ImGui::TextColored(StatusOk(), "Constant %.0f FPS, paced by %s", targetFps,
-                                   status.metering ? "the driver" : "OptiScaler");
+                                   !status.metering       ? "OptiScaler"
+                                   : status.ofVkd3dProton ? "vkd3d-proton"
+                                                          : "the driver");
 
                 ImGui::Text("Latency: %.1f ms", status.latencyMs);
                 ShowTooltip("Time from when the game started a frame until it's shown.\n"
                             "Rises after a hitch and comes back down within seconds.");
+
+                if (status.metering)
+                    showDriverPacing(status.mode, status.pacerType, status.flipErrorMs, status.ofVkd3dProton);
             }
             else if (status.metering)
             {
-                ImGui::TextColored(StatusOk(), "Driver pacing: %s",
-                                   status.mode == AmdExtFlipMeterMode_FrameIndex ? "frame index mode"
-                                                                                 : "adaptive mode");
-                ShowTooltip("AMD driver flip metering holds the flips of the generated frames\n"
-                            "Adaptive mode is FSR's and paces one generated frame,\n"
-                            "frame index mode paces more");
+                showDriverPacing(status.mode, status.pacerType, status.flipErrorMs, status.ofVkd3dProton);
             }
             else if (status.generatedFrames != 0)
             {
@@ -7013,6 +7115,28 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
             {
                 ImGui::TextColored(StatusError(), "The driver rejected the config: %08X, status %u",
                                    (UINT) status.configResult, status.configStatus);
+
+                switch (status.configStatus)
+                {
+                case AmdExtFlipMeterStatus_Disabled:
+                    ImGui::TextWrapped("Flip metering is disabled in the driver or not supported.");
+                    break;
+
+                case AmdExtFlipMeterStatus_TooManyGeneratedFrames:
+                    ImGui::TextWrapped("Too many generated frames for the driver.");
+                    break;
+
+                case AmdExtFlipMeterStatus_ModeNotSupported:
+                    ImGui::TextWrapped("The driver doesn't support the pacing mode.");
+                    break;
+
+                case AmdExtFlipMeterStatus_NoFreeSession:
+                    ImGui::TextWrapped("Another app is using the driver's flip metering, only one per GPU can.");
+                    break;
+
+                default:
+                    break;
+                }
             }
 
             const int providerMax = FlipMeterFG_Dx12::ProviderMaxInterpolationCount();
@@ -8685,31 +8809,86 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
                 ShowTooltip("Areas that are more red will have more sharpness applied\n"
                             "Green areas will get reduced sharpness");
 
+                const char* optiModels[] = { "Natural D10", "B50-E1", "Crisp D10 p50" };
+                int optiModel =
+                    std::clamp(config->OptiSharpenModel.value_or_default(), 0, IM_ARRAYSIZE(optiModels) - 1);
+
+                if (ImGui::Combo("Model", &optiModel, optiModels, IM_ARRAYSIZE(optiModels)))
+                    config->OptiSharpenModel = optiModel;
+
+                ShowTooltip("Natural D10\n"
+                            "Balanced sharpening with a natural look.\n"
+                            "Trained on HDR photos and synthetic scenes with simulated TAA.\n\n"
+                            "B50-E1\n"
+                            "Fewer dark outlines and a higher strength range.\n"
+                            "Trained using a blend of Natural-V4p2 and a DLSS M teacher.\n\n"
+                            "Crisp D10 p50\n"
+                            "Stronger sharpening for a crisper image.\n"
+                            "Trained on the same data as Natural, with sharper targets.");
+
+#ifndef OPTI_LIMITER_TEST // The limiter test shaders have no texture boost
+                const auto& style = ImGui::GetStyle();
+                const float spacing = style.ItemInnerSpacing.x;
+                const float buttonsWidth = ImGui::CalcTextSize("Light").x + ImGui::CalcTextSize("Strong").x +
+                                           style.FramePadding.x * 4.0f + spacing * 2.0f;
+                float texture = config->OptiSharpenTexture.value_or_default();
+
+                // The preset buttons take part of the row, the label stays in line with the other ones
+                ImGui::BeginGroup();
+                ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - buttonsWidth);
+                if (ImGui::SliderFloat("##TextureStrength", &texture, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+                    config->OptiSharpenTexture = texture;
+
+                ImGui::SameLine(0.0f, spacing);
+                if (ImGui::Button("Light"))
+                    config->OptiSharpenTexture = 1.5f;
+
+                ImGui::SameLine(0.0f, spacing);
+                if (ImGui::Button("Strong"))
+                    config->OptiSharpenTexture = 2.9f;
+
+                ImGui::SameLine(0.0f, spacing);
+                ImGui::TextUnformatted("Texture Strength");
+                ImGui::EndGroup();
+
+                ShowTooltip("Brings out fine texture on top of the sharpening.\n"
+                            "Doesn't depend on Strength, it also works when that's 0.\n\n"
+                            "0 is off, 1.5 is light, 2.9 is strong.");
+#endif
+
                 if (auto ch = ScopedCollapsingHeader("OptiSharpen Parameters"); ch.IsHeaderOpen())
                 {
                     ScopedIndent indent {};
                     ImGui::Spacing();
 
-                    const char* optiModels[] = { "Natural D10", "B50-E1", "Crisp D10 p50", "GT-16-Rich" };
-                    int optiModel =
-                        std::clamp(config->OptiSharpenModel.value_or_default(), 0, IM_ARRAYSIZE(optiModels) - 1);
+#ifdef OPTI_LIMITER_TEST
+                    if (RCAS_Common::LimiterTestActive())
+                    {
+                        int preset = config->LimiterPreset.value_or_default();
+                        if (ImGui::Combo("Limiter Preset", &preset, RCAS_Common::LimiterPresetNames, 3))
+                            config->LimiterPreset = preset;
 
-                    if (ImGui::Combo("Model", &optiModel, optiModels, IM_ARRAYSIZE(optiModels)))
-                        config->OptiSharpenModel = optiModel;
+                        ShowTooltip("Delete key cycles the presets.\n\n"
+                                    "PRODUCTION: Low-P, HC and HM on\n"
+                                    "LOW-P OFF: only Low-P disabled\n"
+                                    "ALL OFF: Low-P, HC and HM disabled");
 
-                    ShowTooltip("Natural D10\n"
-                                "Balanced sharpening with a natural look.\n"
-                                "Trained on HDR photos and synthetic scenes with simulated TAA.\n\n"
-                                "B50-E1\n"
-                                "Fewer dark outlines and a higher strength range.\n"
-                                "Trained using a blend of Natural-V4p2 and a DLSS M teacher.\n\n"
-                                "Crisp D10 p50\n"
-                                "Stronger sharpening for a crisper image.\n"
-                                "Trained on the same data as Natural, with sharper targets.\n\n"
-                                "GT-16-Rich\n"
-                                "Enhanced fine detail and texture recovery.\n"
-                                "Trained on rendered scenes including Sponza and Bistro,\n"
-                                "using supersampled reference images.");
+                        for (int i = 0; i < 3; i++)
+                        {
+                            float presetSharpness =
+                                config->LimiterSharpness[i].value_or(config->Sharpness.value_or_default());
+
+                            if (ImGui::SliderFloat(StrFmt("Strength %s", RCAS_Common::LimiterPresetNames[i]).c_str(),
+                                                   &presetSharpness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                                config->LimiterSharpness[i] = presetSharpness;
+
+                            ShowTooltip("Used instead of Strength and the game's value while this preset is active.\n"
+                                        "Follows Strength until it's changed.");
+                        }
+
+                        ConfigCheckbox("Show Preset Name", config->LimiterShowPreset);
+                    }
+#endif
 
                     const char* optiViews[] = { "Normal", "Sharpening map", "Change magnitude" };
                     int optiView = std::clamp(config->OptiSharpenDebugView.value_or_default(), 0, 2);
@@ -8727,6 +8906,7 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
                     {
                         config->OptiSharpenModel.reset();
                         config->OptiSharpenDebugView.reset();
+                        config->OptiSharpenTexture.reset();
                     }
                 }
             }
@@ -9004,21 +9184,13 @@ void MenuCommon::RenderOutputScalingSettings(RenderMenuContext& ctx)
             // clang-format off
                     std::vector<MenuOption<Scaler>> ds_options = {
                         { Scaler::FSR1, "FSR1",
-                            "Default option.\nGood enough image quality and very fast." },
+                            "Default option.\nThe fastest one, good enough up to a ratio of 2.0.\nBicubic is used above that." },
                         { Scaler::Bicubic, "Bicubic",
-                            "Fastest traditional option.\nProduces a very soft/blurry image, but might be okay for downscaling." },
-                        { Scaler::CatmullRom, "Catmull-Rom",
-                            "Designed primarily for downscaling.\nRetains good contrast with minimal artefacts, but softer than Lanczos." },
-                        { Scaler::Lanczos2, "Lanczos2",
-                            "Lighter and faster than Lanczos3.\nLess prone to ringing artefacts, but slightly blurrier." },
+                            "Smooth, without halos around edges.\nSofter than Lanczos3, but cheaper." },
                         { Scaler::Lanczos3, "Lanczos3",
-                            "Heavier version of Lanczos2.\nOffers the sharpest image, but is the most prone to ringing.\nConsidered the best along with Kaiser3." },
-                        { Scaler::Kaiser2, "Kaiser2",
-                            "Similar to Lanczos2.\nSmoother and less prone to artefacts than Lanczos, but slightly blurrier." },
-                        { Scaler::Kaiser3, "Kaiser3",
-                            "Similar to Lanczos3.\nFar less prone to artefacting than Lanczos3, but much heavier on the GPU.\nConsidered the best along with Lanczos3." },
+                            "The sharpest image, but also the heaviest on the GPU.\nCan have slight halos around edges." },
                         { Scaler::Magic, "MAGIC",
-                            "Specialised to prevent artifacts.\nEliminates harsh halos for a natural look, but can appear slightly soft." }
+                            "The softest image, but with the least moire.\nCheaper than Bicubic." }
                     };
             // clang-format on
 
@@ -12045,13 +12217,13 @@ void MenuCommon::RenderUpscalerTimeGraph(RenderMenuContext& ctx)
     // Combined time of all the active upscalers
     if (ctx.upscalers.size() > 1)
     {
-        ImGui::Text("Upscalers (%zu): %.2fms (avg: %.2fms)", ctx.upscalers.size(), state.upscaleTimes.back(),
+        ImGui::Text("Upscalers (%zu): %.2fms (avg: %.2fms)", ctx.upscalers.size(), state.LastUpscalerTime(),
                     averageUpscalerFT);
         ShowTooltip(UpscalerListTooltip(ctx.upscalers).c_str());
     }
     else
     {
-        ImGui::Text("Upscaler GPU time: %.2fms (avg: %.2fms)", state.upscaleTimes.back(), averageUpscalerFT);
+        ImGui::Text("Upscaler GPU time: %.2fms (avg: %.2fms)", state.LastUpscalerTime(), averageUpscalerFT);
     }
 
     PlotLinesWithRange(
@@ -12099,7 +12271,13 @@ void MenuCommon::RenderShaderTimes(RenderMenuContext& ctx)
 
     const std::optional<double> nrTime = DlssNr::LastGpuTime();
 
-    if (!IsUpscalerActive(currentFeature) || (state.detailedGpuTimes.empty() && !nrTime.has_value()))
+    std::vector<DetailedGpuTime> detailedTimes;
+    {
+        std::lock_guard lock(state.frameTimeMutex);
+        detailedTimes = state.detailedGpuTimes;
+    }
+
+    if (!IsUpscalerActive(currentFeature) || (detailedTimes.empty() && !nrTime.has_value()))
         return;
 
     SectionTitle("Per shader GPU times");
@@ -12109,7 +12287,7 @@ void MenuCommon::RenderShaderTimes(RenderMenuContext& ctx)
         bool hasExtra = false;
         uint32_t lastInstance = 0;
 
-        for (auto& [name, time, includedInUpscalerTime, instance] : state.detailedGpuTimes)
+        for (auto& [name, time, includedInUpscalerTime, instance] : detailedTimes)
         {
             if (!includedInUpscalerTime)
             {
@@ -12154,7 +12332,7 @@ void MenuCommon::RenderShaderTimes(RenderMenuContext& ctx)
             ImGui::TextDisabled("Extra shaders:");
             ImGui::TableNextColumn();
             ImGui::TextDisabled("");
-            for (auto& [name, time, includedInUpscalerTime, instance] : state.detailedGpuTimes)
+            for (auto& [name, time, includedInUpscalerTime, instance] : detailedTimes)
             {
                 if (includedInUpscalerTime)
                     continue;
@@ -12880,6 +13058,11 @@ bool MenuCommon::RenderMenu()
     UpdateFrameTimeAverages(ctx);
     RenderPerformanceOverlay(ctx);
     RenderExposureScanIndicator(ctx.config->FpsOverlayAlpha.value_or_default());
+#ifdef OPTI_LIMITER_TEST
+
+    if (ctx.newFrame && LimiterPresetVisible(ctx.currentFeature))
+        DrawLimiterPreset();
+#endif
 
     // 4) Draw the full settings menu last so popups and child windows keep their existing behavior.
     RenderMainMenuWindow(ctx);

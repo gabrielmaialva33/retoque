@@ -125,23 +125,11 @@ DlssNr_Scaler_Vk::DlssNr_Scaler_Vk(std::string InName, VkDevice InDevice, VkPhys
     {
         switch (_scaler)
         {
-        case Scaler::Bicubic:
-            shaderCode.assign(nr_bcds_bicubic_spv, nr_bcds_bicubic_spv + sizeof(nr_bcds_bicubic_spv));
-            break;
-        case Scaler::CatmullRom:
+        case Scaler::Bicubic: // Catmull-Rom, as in OS_Vk
             shaderCode.assign(nr_bcds_catmull_spv, nr_bcds_catmull_spv + sizeof(nr_bcds_catmull_spv));
-            break;
-        case Scaler::Lanczos2:
-            shaderCode.assign(nr_bcds_lanczos2_spv, nr_bcds_lanczos2_spv + sizeof(nr_bcds_lanczos2_spv));
             break;
         case Scaler::Lanczos3:
             shaderCode.assign(nr_bcds_lanczos3_spv, nr_bcds_lanczos3_spv + sizeof(nr_bcds_lanczos3_spv));
-            break;
-        case Scaler::Kaiser2:
-            shaderCode.assign(nr_bcds_kaiser2_spv, nr_bcds_kaiser2_spv + sizeof(nr_bcds_kaiser2_spv));
-            break;
-        case Scaler::Kaiser3:
-            shaderCode.assign(nr_bcds_kaiser3_spv, nr_bcds_kaiser3_spv + sizeof(nr_bcds_kaiser3_spv));
             break;
         case Scaler::Magic:
             shaderCode.assign(nr_bcds_magc_spv, nr_bcds_magc_spv + sizeof(nr_bcds_magc_spv));

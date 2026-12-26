@@ -489,7 +489,7 @@ struct State
     void* currentFeature = nullptr;
     SwapchainInteropApi swapchainInteropApi = SwapchainInteropApi::Dx11wDx12;
     bool fgResetCapturedResources = false, fgOnlyUseCapturedResources = false, fgChanged = false;
-    bool scChanged = false, SCAllowTearing = false;
+    bool scChanged = false, SCAllowTearing = false, menuVisible = false;
     bool realExclusiveFullscreen = false, SCExclusiveFullscreen = false, isRunningOnLinux = false;
     float screenWidth = 0, screenHeight = 0, lastMipBias = 0, lastMipBiasMax = 0;
     static State& Instance()
@@ -516,12 +516,19 @@ struct Config
     ConfigValue<bool> DlssNrEnabled { false };
     ConfigValue<bool> FGHUDFix { false };
     ConfigValue<uint32_t> DlssNrHookMethod { 1 };
+    ConfigValue<bool> ShowFps { false };
     static Config* Instance()
     {
         static Config config;
         return &config;
     }
 };
+namespace UpscalerInstances
+{
+// The bridge reads the upscalers' GPU times on the game's thread, only while something shows them
+inline int gpuTimeReads = 0;
+template <class Context> void ReadGpuTimes(std::nullptr_t, Context*) { ++gpuTimeReads; }
+} // namespace UpscalerInstances
 namespace FGHooks
 {
 // Which presenter was last cleared, and how often: a wrapper that gave its presenter up clears it once and never again.

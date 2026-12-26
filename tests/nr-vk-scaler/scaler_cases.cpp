@@ -37,18 +37,6 @@
 #pragma GCC diagnostic pop
 #endif
 
-enum class Scaler : uint32_t
-{
-    Bicubic,
-    CatmullRom,
-    Lanczos2,
-    Lanczos3,
-    Kaiser2,
-    Kaiser3,
-    Magic,
-    FSR1,
-    Count
-};
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -287,7 +275,8 @@ Shader_Vk::~Shader_Vk()
 // Only the upstream constructor's resource creation is replaced. Both baseline and fork
 // receive the same valid pipeline, sampler and exactly three initially unused descriptor sets.
 OS_Vk::OS_Vk(std::string name, VkDevice device, VkPhysicalDevice physical, bool up, Scaler scaler)
-    : Shader_Vk(std::move(name), device, physical), _upsample(up), _scalerOverride(scaler)
+    : Shader_Vk(std::move(name), device, physical), _upsample(up), _useFsr1(scaler == Scaler::FSR1),
+      _sizeFromImages(true)
 {
     _pipeline = fresh<VkPipeline>();
     pipelines.insert(id(_pipeline));
@@ -304,18 +293,6 @@ static UpscaleShaderConstants fsr1Constants {};
 struct ScopedGpuTime_Vk
 {
     ScopedGpuTime_Vk(GpuTime_Vk*, VkCommandBuffer) { ++effects; }
-};
-struct Config
-{
-    struct Value
-    {
-        Scaler value_or_default() { return Scaler::Bicubic; }
-    } OutputScalingDownscaler;
-    static Config* Instance()
-    {
-        static Config value;
-        return &value;
-    }
 };
 struct Feature
 {
@@ -550,7 +527,8 @@ void failedConstruction()
         require(!pass.Reserve(cmd, 1), "failed allocation admitted reservation");
         before.unchanged();
     }
-    for (auto invalid : { Scaler::Count, static_cast<Scaler>(0xffffffffu) })
+    for (auto invalid :
+         { Scaler::Count, static_cast<Scaler>(0xffffffffu), static_cast<Scaler>(2), static_cast<Scaler>(6) })
     {
         Pass pass("invalid scaler", f.device, f.physical, false, invalid);
         Snapshot before;
@@ -636,24 +614,22 @@ void selectedPipelineBytes()
 #if TEST_NR_RGBA_SHADERS
     Fixture f;
     const auto initial = pipelines.size();
-    const std::vector<std::vector<char>> down = { { std::begin(nr_bcds_bicubic_spv), std::end(nr_bcds_bicubic_spv) },
-                                                  { std::begin(nr_bcds_catmull_spv), std::end(nr_bcds_catmull_spv) },
-                                                  { std::begin(nr_bcds_lanczos2_spv), std::end(nr_bcds_lanczos2_spv) },
-                                                  { std::begin(nr_bcds_lanczos3_spv), std::end(nr_bcds_lanczos3_spv) },
-                                                  { std::begin(nr_bcds_kaiser2_spv), std::end(nr_bcds_kaiser2_spv) },
-                                                  { std::begin(nr_bcds_kaiser3_spv), std::end(nr_bcds_kaiser3_spv) },
-                                                  { std::begin(nr_bcds_magc_spv), std::end(nr_bcds_magc_spv) },
-                                                  { std::begin(nr_fsr_easu_spv), std::end(nr_fsr_easu_spv) } };
-    for (bool up : { false, true })
-        for (uint32_t filter = 0; filter < 8; ++filter)
+    const std::vector<char> up { std::begin(nr_bcus_spv), std::end(nr_bcus_spv) };
+    const std::vector<char> easu { std::begin(nr_fsr_easu_spv), std::end(nr_fsr_easu_spv) };
+    const std::vector<std::pair<Scaler, std::vector<char>>> down = {
+        { Scaler::FSR1, easu },
+        { Scaler::Bicubic, { std::begin(nr_bcds_catmull_spv), std::end(nr_bcds_catmull_spv) } },
+        { Scaler::Lanczos3, { std::begin(nr_bcds_lanczos3_spv), std::end(nr_bcds_lanczos3_spv) } },
+        { Scaler::Magic, { std::begin(nr_bcds_magc_spv), std::end(nr_bcds_magc_spv) } }
+    };
+    for (bool upsample : { false, true })
+        for (const auto& [filter, bytes] : down)
         {
             selectedShader.clear();
             {
-                Pass pass("selection", f.device, f.physical, up, static_cast<Scaler>(filter));
-                const auto expected = up && filter != 7
-                                          ? std::vector<char>(std::begin(nr_bcus_spv), std::end(nr_bcus_spv))
-                                          : down[filter];
-                require(selectedShader == expected, "selected pipeline bytes differ from requested NR filter");
+                Pass pass("selection", f.device, f.physical, upsample, filter);
+                require(selectedShader == (upsample && filter != Scaler::FSR1 ? up : bytes),
+                        "selected pipeline bytes differ from requested NR filter");
                 require(pass.CanRender(), "replacement pipeline not renderable");
                 require(pipelines.size() == initial + 1, "successful replacement retained base pipeline");
             }

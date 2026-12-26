@@ -672,6 +672,17 @@ static const sl::ResourceTag* WithoutBackbufferTag(const sl::ResourceTag* tags, 
     return kept.data();
 }
 
+// The FG overlap copies the game's images for the evaluates of the game's own Streamline and has to know their states.
+// OptiScaler's Streamline gets its tags from DLSSG_Dx12, which reports them itself
+static void ReportTags(const sl::ResourceTag* tags, uint32_t numTags)
+{
+    if (State::Instance().activeFgInput != FGInput::NvngxFG)
+        return;
+
+    for (uint32_t i = 0; i < numTags; i++)
+        FGOverlapStreamlineHost_Dx12::ReportTag(tags[i]);
+}
+
 sl::Result StreamlineHooks::hkslSetTag(const sl::ViewportHandle& viewport, const sl::ResourceTag* tags,
                                        uint32_t numTags, sl::CommandBuffer* cmdBuffer)
 {
@@ -773,6 +784,8 @@ sl::Result StreamlineHooks::hkslSetTag(const sl::ViewportHandle& viewport, const
     if (numTags == 0)
         return sl::Result::eOk;
 
+    ReportTags(tags, numTags);
+
     auto result = o_slSetTag(viewport, tags, numTags, cmdBuffer);
     return result;
 }
@@ -871,6 +884,8 @@ sl::Result StreamlineHooks::hkslSetTagForFrame(const sl::FrameToken& frame, cons
 
     if (numResources == 0)
         return sl::Result::eOk;
+
+    ReportTags(resources, numResources);
 
     auto result = o_slSetTagForFrame(frame, viewport, resources, numResources, cmdBuffer);
     return result;
@@ -1905,15 +1920,18 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
     const bool gameRequestsFg = newOptions.mode != sl::DLSSGMode::eOff;
     const auto recordGameRequest = [&viewport, gameRequestsFg](sl::Result result)
     {
-        if (gameRequestsFg && result != sl::Result::eOk)
+        // eWarnOutOfVRAM is only a warning, Streamline applied the options
+        const bool applied = result == sl::Result::eOk || result == sl::Result::eWarnOutOfVRAM;
+
+        if (gameRequestsFg && !applied)
             MfgUnlock::RefuseBelowAda("slDLSSGSetOptions", static_cast<uint32_t>(result));
 
-        // DLSS-G refusing its options for lack of video memory feeds [DlssNr] ReleaseWhenOff's release decision
-        // (DlssNr_MemoryRelease.h). The result is passed through unchanged.
+        // It feeds [DlssNr] ReleaseWhenOff's release decision (DlssNr_MemoryRelease.h). The result is passed through
+        // unchanged.
         if (result == sl::Result::eWarnOutOfVRAM)
             DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
 
-        if (result == sl::Result::eOk && !replayingDlssgOptions &&
+        if (applied && !replayingDlssgOptions &&
             StreamlineDlssgRequest::Accept(State::Instance().dlssgGameViewports, (uint32_t) viewport))
             State::Instance().dlssgGameRequestsFg.store(gameRequestsFg, std::memory_order_relaxed);
 

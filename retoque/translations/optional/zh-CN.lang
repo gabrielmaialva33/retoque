@@ -257,7 +257,7 @@ Not on this route right now: the game is not running Ray Reconstruction, so "Mod
 Above 1x the model supersamples: no new detail, and cost grows with the area. Ray Reconstruction already denoises this frame.	高于 1x 时模型进行超级采样：不会带来新细节，开销随面积增长。Ray Reconstruction 已经对此帧降噪。
 Model resolution: set by RR Working scale on this route	模型分辨率：在此路线上由“RR 工作比例”设定
 Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.	超级采样 %.2fx：模型在高于原生的分辨率下运行，然后再采样缩小。实验性功能，开销很高——耗时随面积增长。
-The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	将模型高于原生分辨率的结果平均缩回显示尺寸的滤波器——正是它让超级采样带来更少而不是更多的噪点。较锐利的滤波器（Lanczos3、Kaiser3）保留最多细节；较柔和的（Bicubic、Catmull-Rom）振铃更轻。它独立于“输出缩放”的缩小器，因此两者可以不同并同时运行。
+The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)\nare gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.	将模型高于原生分辨率的结果平均缩回显示尺寸的滤波器——正是它让超级采样带来更少而不是更多的噪点。较锐利的滤波器（Lanczos3）保留最多细节；较柔和的（Bicubic）振铃更轻。它独立于“输出缩放”的缩小器，因此两者可以不同并同时运行。
 Scales the model input, not the game. Half size processes a quarter\nof the pixels, not necessarily in a quarter of the time. Fine detail can soften.\n\nAuto uses half size on RTX 20/30 and full size on RTX 40/50.\nMoving the slider overrides Auto. It cannot enable unsupported hardware.	只缩放模型输入，不改变游戏分辨率。宽高减半后，像素数变为四分之一，\n但耗时不一定降至四分之一。细节可能变模糊。\n\n自动模式在 RTX 20/30 上使用一半尺寸，在 RTX 40/50 上使用完整尺寸。\n拖动滑块会覆盖自动设置，但不能让不兼容的硬件运行模型。
 Matched residual, sharp	匹配残差（锐利）
 Matched residual + DLSS	匹配残差 + DLSS
@@ -385,11 +385,7 @@ the present hook's backbuffer copy could not be created	无法创建 Present 挂
 the present hook's dummy temporals could not be created	无法创建 Present 挂钩的虚拟时间性数据
 FSR1	FSR1
 Bicubic	Bicubic
-Catmull-Rom	Catmull-Rom
-Lanczos2	Lanczos2
 Lanczos3	Lanczos3
-Kaiser2	Kaiser2
-Kaiser3	Kaiser3
 MAGIC	MAGIC
 x	x
 # 2026-10-04: the redesigned menu's tabs, groups, card and section titles, and the Custom tab picker.

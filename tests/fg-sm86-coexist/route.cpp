@@ -86,6 +86,8 @@ int* o_NvAPI_GPU_GetArchInfo = nullptr;
 #define GET_ID(name) name
 struct Util
 {
+    // Production runs it on a bigger stack when the caller's is small
+    template <typename F> static auto RunWithStackHeadroom(F&& fn) { return fn(); }
     static HMODULE GetCallerModule(void* provider) { return provider; }
     static int MillisecondsNow() { return 0; }
 };

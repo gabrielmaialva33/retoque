@@ -2390,22 +2390,22 @@ void RenderMenu(Config* config, float menuResScale)
 
         if (scalePercent > 100)
         {
-            static const char* dsNames[] = { Localization::Label("FSR1"),        Localization::Label("Bicubic"),
-                                             Localization::Label("Catmull-Rom"), Localization::Label("Lanczos2"),
-                                             Localization::Label("Lanczos3"),    Localization::Label("Kaiser2"),
-                                             Localization::Label("Kaiser3"),     Localization::Label("MAGIC") };
-            int ds = (int) config->DlssNrScalingDownscaler.value_or_default();
-            if (ds < 0 || ds >= IM_ARRAYSIZE(dsNames))
-                ds = (int) Scaler::Lanczos3;
+            static const Scaler dsScalers[] = { Scaler::FSR1, Scaler::Bicubic, Scaler::Lanczos3, Scaler::Magic };
+            static const char* dsNames[] = { Localization::Label("FSR1"), Localization::Label("Bicubic"),
+                                             Localization::Label("Lanczos3"), Localization::Label("MAGIC") };
+            int ds = 2;
+            for (int i = 0; i < IM_ARRAYSIZE(dsScalers); i++)
+                if (dsScalers[i] == config->DlssNrScalingDownscaler.value_or_default())
+                    ds = i;
 
             if (ImGui::Combo(MenuLayout::FieldLabel(Localization::Label("Downscaler (NR)")), &ds, dsNames,
                              IM_ARRAYSIZE(dsNames)))
-                config->DlssNrScalingDownscaler = (Scaler) ds;
+                config->DlssNrScalingDownscaler = dsScalers[ds];
 
             HelpMarker("The filter that averages the model's above-native answer back to display size --"
                        "\nthis is what turns supersampling into LESS noise rather than more. Sharper"
-                       "\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,"
-                       "\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling"
+                       "\nfilters (Lanczos3) keep the most detail; softer ones (Bicubic)"
+                       "\nare gentler on ringing. Independent of the Output Scaling"
                        "\ndownscaler, so the two can differ and run at the same time.");
         }
 

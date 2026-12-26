@@ -25,11 +25,17 @@ def block(source, anchor):
 rule = (ROOT / 'retoque/misc/LatencyInputSleep.h').read_text()
 xell = (TECH / 'll_xell.cpp').read_text()
 lfx2 = (TECH / 'll_latencyflex2.cpp').read_text()
+xell_header = (TECH / 'll_xell.h').read_text()
+defer_members = xell_header[xell_header.index('    static constexpr uint32_t defer_switch_threshold'):
+                            xell_header.index('    decltype(&xellDestroyContext)')]
 marker_types = block((TECH / 'low_latency_tech.h').read_text(), 'enum class MarkerType') + ';'
 
 FAKES = '''#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <optional>
+#include <string>
+#include <thread>
 struct IUnknown;
 %s
 struct MarkerParams { uint64_t frame_id; MarkerType marker_type; };
@@ -37,6 +43,8 @@ inline uint32_t g_thread = 1;
 inline int g_sleeps = 0;
 inline uint32_t GetCurrentThreadId() { return g_thread; }
 #define LOG_ERROR(...) ((void) 0)
+#define LOG_INFO(...) ((void) 0)
+inline std::string g_trace; // XeLL only: 'Z' = slept, 'R' = render submit start, 'r' = its end
 struct Option { bool value = false; bool value_or_default() const { return value; } };
 struct Config { Option LowLatencySleepBeforeInput; static Config* Instance() { static Config c; return &c; } };
 enum xell_latency_marker_type_t { XELL_SIMULATION_START, XELL_SIMULATION_END, XELL_RENDERSUBMIT_START,
@@ -45,8 +53,17 @@ struct XeLL
 {
     uint64_t simulation_start_last_id {}, sleep_last_id {};
     LatencyInputSleep input_sleep;
-    void xell_sleep(uint32_t) { ++g_sleeps; }
-    void add_marker(uint32_t, xell_latency_marker_type_t) {}
+    bool markers_only = false;
+%s
+    void xell_sleep(uint32_t) { ++g_sleeps; g_trace += 'Z'; }
+    void add_marker(uint32_t, xell_latency_marker_type_t type)
+    {
+        if (type == XELL_RENDERSUBMIT_START || type == XELL_RENDERSUBMIT_END)
+            g_trace += type == XELL_RENDERSUBMIT_START ? 'R' : 'r';
+    }
+    void note_sleep_in_rendersubmit();
+    void flush_deferred_rendersubmit_same_thread();
+    void finish_rendersubmit(uint32_t);
     void set_marker(IUnknown*, const MarkerParams&);
     void sleep(std::optional<uint32_t>);
 };
@@ -67,8 +84,11 @@ threshold = re.search(r'call_spot_switch_threshold = (\d+);', (TECH / 'll_latenc
 def run(folder, rule_text, xell_text, lfx2_text):
     folder.mkdir()
     slices = [block(xell_text, 'void XeLL::set_marker('), block(xell_text, 'void XeLL::sleep('),
+              block(xell_text, 'void XeLL::note_sleep_in_rendersubmit('),
+              block(xell_text, 'void XeLL::flush_deferred_rendersubmit_same_thread('),
+              block(xell_text, 'void XeLL::finish_rendersubmit('),
               block(lfx2_text, 'void LatencyFlex2::set_marker('), block(lfx2_text, 'void LatencyFlex2::sleep(')]
-    (folder / 'slices.h').write_text(rule_text + FAKES % (marker_types, threshold) + '\n'.join(slices))
+    (folder / 'slices.h').write_text(rule_text + FAKES % (marker_types, defer_members, threshold) + '\n'.join(slices))
     built = subprocess.run(['g++', '-std=c++20', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
                             '-Wno-switch', '-Wno-unused-variable', '-fsanitize=address,undefined', f'-I{folder}', str(HERE / 'cases.cpp'),
                             '-o', str(folder / 'cases')], capture_output=True, text=True)
@@ -92,7 +112,13 @@ MUTANTS = [  # (source index, text, replacement)
     (0, 'return slept_id.exchange(0) == 0;', 'return slept_id == 0;'),
     (0, 'return slept_id.exchange(0) == 0;', 'return true;'),
     (1, '!slept && ', ''),
-    (1, 'if (input_sleep.on_sleep())\n        ', ''),
+    (1, 'if (input_sleep.on_sleep())\n    {', '{'),
+    (1, '            note_sleep_in_rendersubmit();\n            xell_sleep(frame_id);\n            flush_deferred',
+     '            xell_sleep(frame_id);\n            flush_deferred'),
+    (1, '            xell_sleep(frame_id);\n            flush_deferred_rendersubmit_same_thread();',
+     '            xell_sleep(frame_id);'),
+    (1, '        note_sleep_in_rendersubmit();\n        xell_sleep((uint32_t) sleep_last_id);',
+     '        xell_sleep((uint32_t) sleep_last_id);'),
     (2, ' && !slept', ''),
     (2, 'if (input_sleep.on_sleep())\n        ', ''),
     (2, 'simulation_framecount + 1)', 'simulation_framecount)'),

@@ -187,7 +187,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         off.mode = sl::DLSSGMode::eOff;
         off.queueParallelismMode = _queueParallelism;
         const auto result = StreamlineProxy::DLSSGSetOptions()(_viewport, off);
-        if (result != sl::Result::eOk)
+        if (result != sl::Result::eOk && result != sl::Result::eWarnOutOfVRAM)
         {
             LOG_ERROR("Couldn't disable DLSSG for MFG count change, error: {}", magic_enum::enum_name(result));
             return false;
@@ -232,19 +232,32 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
     // the two always move together, so leaving it out would work by coincidence rather than by
     // construction, and the day a flag moves on its own it would go unsent with nothing to show.
     const unsigned int dlssgGeneration = StreamlineHooks::dlssgOptionsGeneration();
-    sl::Result dlssgSetOptionsResult = sl::Result::eOk;
+    bool optionsApplied = true;
 
     if (options.mode != _lastDlssgMode || options.numFramesToGenerate != _lastDlssgFrames ||
         dynamicTarget != _lastDlssgDynamicTarget || options.flags != _lastDlssgFlags ||
-        dlssgGeneration != _lastDlssgGeneration || _queueParallelism != _appliedQueueParallelism)
+        dlssgGeneration != _lastDlssgGeneration || _queueParallelism != _appliedQueueParallelism || _overVRAMBudget)
     {
-        dlssgSetOptionsResult = StreamlineProxy::DLSSGSetOptions()(_viewport, options);
+        const auto dlssgSetOptionsResult = StreamlineProxy::DLSSGSetOptions()(_viewport, options);
 
-        if (dlssgSetOptionsResult != sl::Result::eOk)
+        // Only a warning, Streamline applies the options and returns it on every call while over the VRAM budget.
+        // Sent again on the next frame then, to see when it ends and to keep [DlssNr] ReleaseWhenOff's release
+        // decision (DlssNr_MemoryRelease.h) current.
+        const bool overVRAMBudget = dlssgSetOptionsResult == sl::Result::eWarnOutOfVRAM;
+        optionsApplied = dlssgSetOptionsResult == sl::Result::eOk || overVRAMBudget;
+
+        if (overVRAMBudget)
         {
-            // Feeds [DlssNr] ReleaseWhenOff's release decision (DlssNr_MemoryRelease.h); the refusal still fails.
-            if (dlssgSetOptionsResult == sl::Result::eWarnOutOfVRAM)
-                DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
+            DlssNr::MemoryRelease::NoteOutOfVram(DlssNr::MemoryRelease::NowMs());
+
+            if (!_overVRAMBudget)
+                LOG_WARN("Streamline is over the VRAM budget, expect lower performance");
+        }
+
+        _overVRAMBudget = overVRAMBudget;
+
+        if (!optionsApplied)
+        {
             LOG_ERROR("Couldn't set DLSSG options, error: {}", magic_enum::enum_name(dlssgSetOptionsResult));
         }
         else
@@ -257,7 +270,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         }
     }
 
-    if (dlssgSetOptionsResult == sl::Result::eOk)
+    if (optionsApplied)
     {
         if (_framesToInterpolate != targetCount)
         {
@@ -301,7 +314,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         }
     }
 
-    return dlssgSetOptionsResult == sl::Result::eOk;
+    return optionsApplied;
 }
 
 bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t mvWidth, uint32_t mvHeight)

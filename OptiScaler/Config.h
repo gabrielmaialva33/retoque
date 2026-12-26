@@ -214,14 +214,28 @@ enum class Scaler : uint32_t
 {
     FSR1 = 0,
     Bicubic = 1,
-    CatmullRom = 2,
-    Lanczos2 = 3,
+    // Don't reuse 2, 3, 5 and 6. Older ini files have them for scalers that no longer exist, Config::Reload maps
+    // them to the remaining ones
     Lanczos3 = 4,
-    Kaiser2 = 5,
-    Kaiser3 = 6,
     Magic = 7,
     Count
 };
+
+// The remaining scaler closest in look to one an older ini file or saved preset names
+inline Scaler SupportedScaler(Scaler scaler)
+{
+    switch (static_cast<uint32_t>(scaler))
+    {
+    case 2: // Catmull-Rom
+    case 3: // Lanczos2
+    case 5: // Kaiser2
+        return Scaler::Bicubic;
+    case 6: // Kaiser3
+        return Scaler::Lanczos3;
+    default:
+        return scaler;
+    }
+}
 
 enum class ForceReflex : uint32_t
 {
@@ -985,9 +999,18 @@ class Config
     CustomOptional<int> BabaNeuralDebugView { 0 };         // 0 = normal, 1 = sharpening map, 2 = residual map
 
     // OptiSharpen
-    // 0 = Natural D10, 1 = B50-E1, 2 = Crisp D10 p50, 3 = GT-16-Rich (fp32 on Dx11, fp16 packed on Dx12 / Vulkan)
-    CustomOptional<int> OptiSharpenModel { 0 };
-    CustomOptional<int> OptiSharpenDebugView { 0 }; // 0 = normal, 1 = sharpening map, 2 = change magnitude
+    // 0 = Natural D10, 1 = B50-E1, 2 = Crisp D10 p50 (fp32 on Dx11, fp16 packed on Dx12 / Vulkan)
+    CustomOptional<int> OptiSharpenModel { 1 };
+    CustomOptional<int> OptiSharpenDebugView { 0 };    // 0 = normal, 1 = sharpening map, 2 = change magnitude
+    CustomOptional<float> OptiSharpenTexture { 1.5f }; // 0 = off, 1.5 = light, 2.9 = strong
+#ifdef OPTI_LIMITER_TEST
+    // B50-E1 limiter comparison, test builds only. 0 = production, 1 = Low-P off, 2 = Low-P, HC and HM off
+    CustomOptional<int> LimiterPreset { 0 };
+    CustomOptional<bool> LimiterShowPreset { true };
+    CustomOptional<float, NoDefault> LimiterSharpness[3]; // Per preset, no value means Sharpness
+    static constexpr const char* LimiterSharpnessKeys[3] = { "LimiterSharpnessProduction", "LimiterSharpnessLowPOff",
+                                                             "LimiterSharpnessAllOff" };
+#endif
 
     // MAS
     CustomOptional<bool> MotionSharpnessEnabled { false };

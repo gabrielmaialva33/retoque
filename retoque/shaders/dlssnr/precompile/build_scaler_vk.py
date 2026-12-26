@@ -16,8 +16,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-VARIANTS = ('bcus', 'bcds_bicubic', 'bcds_catmull', 'bcds_lanczos2', 'bcds_lanczos3',
-            'bcds_kaiser2', 'bcds_kaiser3', 'bcds_magc', 'fsr_easu')
+VARIANTS = ('bcus', 'bcds_catmull', 'bcds_lanczos3', 'bcds_magc', 'fsr_easu')
 FLAGS = ('-spirv', '-fspv-target-env=vulkan1.0', '-T', 'cs_6_0', '-E', 'CSMain',
          '-O3', '-Qstrip_debug', '-D', 'VK_MODE')
 HEADER = 'DlssNr_Scaler_Shaders_Vk.h'
