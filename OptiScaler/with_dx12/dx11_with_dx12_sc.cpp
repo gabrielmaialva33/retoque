@@ -10,6 +10,7 @@
 #include <wrapped/wrapped_factory.h>
 
 #include <hudfix/Hudfix_Dx11.h>
+#include <upscalers/UpscalerInstances.h>
 #include <resource_tracking/ResTrack_dx11.h>
 #include <shaders/synth_motion/SynthMotion_Handoff.h>
 #include <dlssnr/DlssNrFeature_Dx12.h>
@@ -1029,6 +1030,12 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
     }
 
     const bool fgHookedPresenter = _PresenterDrawsOverlay();
+
+    // Has to be on the game's thread, FG's present thread can't use the immediate context.
+    // Native D3D12 upscalers can also run on an interop swapchain, they aren't read with the context.
+    // Only feeds the performance display, like in LocalPresent.
+    if (_dx11Context != nullptr && (Config::Instance()->ShowFps.value_or_default() || State::Instance().menuVisible))
+        UpscalerInstances::ReadGpuTimes(nullptr, _dx11Context);
 
     // The game-facing DX11 swapchain is never presented in this wrapper.
     // For a plain external DX12 presenter, draw Opti's overlay here.
