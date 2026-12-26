@@ -52,34 +52,6 @@ struct StreamlineProxy
         };
     }
 };
-struct Backend
-{
-    float _cameraFar[4] { 100, 100, 100, 100 }, _cameraNear[4] { 1, 1, 1, 1 };
-    float _cameraVFov[4] { 1, 1, 1, 1 }, _cameraAspectRatio[4] { 1, 1, 1, 1 };
-    float _cameraPosition[4][3] {}, _cameraUp[4][3] {}, _cameraForward[4][3] {}, _cameraRight[4][3] {};
-#ifdef HAVE_CAMERA
-    DlssgGameCamera<4> _gameCamera;
-#endif
-    bool infinite = false, inverted = false;
-    bool IsInfiniteDepth() { return infinite; }
-    bool IsInvertedDepth() { return inverted; }
-    sl::Constants Dispatch(uint64_t willDispatchFrame)
-    {
-        auto fIndex = willDispatchFrame % 4;
-        (void) fIndex;
-        // @camera@
-    }
-    void Store(uint64_t frame, const sl::Constants& data)
-    {
-#ifdef HAVE_CAMERA
-        _gameCamera.BeginFrame(frame);
-        _gameCamera.Store(frame, data, true);
-#else
-        (void) frame;
-        (void) data;
-#endif
-    }
-};
 struct IFGFeature
 {
     uint64_t _frameCount = 0, _lastDispatchedFrame = 0, _lastFGFrame = 0, _targetFrame = 0, _presentFrame = 0;
@@ -128,9 +100,15 @@ enum class FGOutput
     NoFG,
     XeFG
 };
+enum class FGNvngxReplacement
+{
+    None,
+    Nukem
+};
 struct State
 {
     FGOutput activeFgOutput = FGOutput::NoFG;
+    FGNvngxReplacement activeFgNvngx = FGNvngxReplacement::None;
     uint64_t fgLastFrame = 0;
     static inline IFGFeature* current = nullptr;
     static inline IFGFeature*& currentFG = current;
@@ -155,8 +133,36 @@ namespace StreamlineHooks
 sl::RenderAPI RenderApi() { return sl::RenderAPI::eCount; }
 } // namespace StreamlineHooks
 using UINT64 = uint64_t;
+struct Backend
+{
+    float _cameraFar[4] { 100, 100, 100, 100 }, _cameraNear[4] { 1, 1, 1, 1 };
+    float _cameraVFov[4] { 1, 1, 1, 1 }, _cameraAspectRatio[4] { 1, 1, 1, 1 };
+    float _cameraPosition[4][3] {}, _cameraUp[4][3] {}, _cameraForward[4][3] {}, _cameraRight[4][3] {};
+#ifdef HAVE_CAMERA
+    DlssgGameCamera<4> _gameCamera;
+#endif
+    bool infinite = false, inverted = false;
+    bool IsInfiniteDepth() { return infinite; }
+    bool IsInvertedDepth() { return inverted; }
+    sl::Constants Dispatch(uint64_t willDispatchFrame)
+    {
+        auto fIndex = willDispatchFrame % 4;
+        (void) fIndex;
+        // @camera@
+    }
+    void Store(uint64_t frame, const sl::Constants& data)
+    {
+#ifdef HAVE_CAMERA
+        _gameCamera.BeginFrame(frame);
+        _gameCamera.Store(frame, data, true);
+#else
+        (void) frame;
+        (void) data;
+#endif
+    }
+};
 // @frame-counter@
-struct DLSSG_Dx12 : Backend, IFGFeature
+struct DLSSG_Common : Backend, IFGFeature
 {
     sl::Constants NextDispatch(uint64_t& dispatchedFrame)
     {
@@ -166,6 +172,7 @@ struct DLSSG_Dx12 : Backend, IFGFeature
     }
     void BeginGameCameraFrame(uint64_t frame) { _gameCamera.BeginFrame(frame); }
     void SetGameCamera(uint64_t frame, const sl::Constants& data, bool valid) { _gameCamera.Store(frame, data, valid); }
+    // @SetGameConstants@
     void Deactivate()
     {
         // @Deactivate@
@@ -278,7 +285,7 @@ int main()
 
     // Exact SL->logical mapping, including a high initial external ID and delayed constants.
     Sl_Inputs inputs;
-    DLSSG_Dx12 dlssg;
+    DLSSG_Common dlssg;
     inputs.CheckForFrame(&dlssg, 100);
     inputs.CaptureGameCamera(&dlssg, 100, gameCamera(), true);
     assert(dlssg.Dispatch(1).clipToPrevClip[3].x == 7);
@@ -293,9 +300,53 @@ int main()
     assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 2);
     inputs.CaptureGameCamera(&dlssg, 101, gameCamera(), false);
     assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 1);
+    // Unreal's camera is forwarded like any other, except the position: its own one doesn't follow the world.
     inputs.engineType = sl::EngineType::eUnreal;
-    inputs.CaptureGameCamera(&dlssg, 101, gameCamera(), true);
-    assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 1);
+    auto unreal = gameCamera();
+    unreal.cameraViewToClip[2] = { 0.1f, 0.2f, 0, 1 };
+    unreal.cameraViewToClip[3] = { 0, 0, 10, 0 };
+    unreal.clipToCameraView[2] = { 0, 0, 0, 0.1f };
+    unreal.clipToCameraView[3] = { -0.05f, -0.2f / 3, 1, 0 };
+    unreal.cameraPos = { 0.001f, 0.002f, 0.003f };
+    unreal.cameraUp = { 0, 1, 0 };
+    unreal.cameraRight = { 1, 0, 0 };
+    unreal.cameraFwd = { 0, 0, 1 };
+    dlssg._cameraPosition[2][0] = 1234;
+    inputs.CaptureGameCamera(&dlssg, 101, unreal, true);
+    output = dlssg.Dispatch(2);
+    assert(output.cameraViewToClip[3].z == 10 && output.clipToPrevClip[3].x == 7);
+    assert(output.cameraPos.x == 1234 && output.cameraPos.y == 0 && output.cameraUp.y == 1);
+
+    // A replacement reads near and far out of the rebuilt projection, only the movement is the game's.
+    State::Instance().activeFgNvngx = FGNvngxReplacement::Nukem;
+    output = dlssg.Dispatch(2);
+    assert(output.cameraViewToClip[0].x == 1 && output.clipToPrevClip[3].x == 7 && output.prevClipToClip[3].x == -7);
+    State::Instance().activeFgNvngx = FGNvngxReplacement::None;
+
+    // How the motion vectors read comes from the game, unless it didn't say.
+    unreal.cameraMotionIncluded = sl::Boolean::eFalse;
+    unreal.motionVectors3D = sl::Boolean::eTrue;
+    unreal.motionVectorsInvalidValue = 5;
+    inputs.CaptureGameCamera(&dlssg, 101, unreal, true);
+    output = dlssg.Dispatch(2);
+    assert(output.cameraMotionIncluded == sl::Boolean::eFalse && output.motionVectors3D == sl::Boolean::eTrue);
+    assert(output.motionVectorsInvalidValue == 5 && output.mvecScale.x == 0.5f);
+    unreal.cameraMotionIncluded = unreal.motionVectors3D = sl::Boolean::eInvalid;
+    inputs.CaptureGameCamera(&dlssg, 101, unreal, true);
+    output = dlssg.Dispatch(2);
+    assert(output.cameraMotionIncluded == sl::Boolean::eTrue && output.motionVectors3D == sl::Boolean::eFalse);
+
+    // Without that projection the position is the game's for this frame, whatever the input's slot holds by now.
+    auto placed = gameCamera();
+    placed.cameraPos = { 5, 6, 7 };
+    placed.cameraUp = { 0, 1, 0 };
+    placed.cameraRight = { 1, 0, 0 };
+    placed.cameraFwd = { 0, 0, 1 };
+    inputs.CaptureGameCamera(&dlssg, 101, placed, true);
+    output = dlssg.Dispatch(2);
+    assert(output.cameraPos.x == 5 && output.cameraPos.y == 6 && output.cameraPos.z == 7);
+    dlssg._cameraPosition[2][0] = 0;
+    inputs.CaptureGameCamera(&dlssg, 101, gameCamera(), false);
     inputs.engineType = sl::EngineType::eCount;
     inputs.CaptureGameCamera(&dlssg, 999, previous, true);
     assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 1);
@@ -314,9 +365,17 @@ int main()
     dlssg.ReleaseObjects();
     assert(dlssg.Dispatch(6).cameraViewToClip[0].x == 1);
 
+    // Streamline 1 has no frame registration of its own: the constants belong to the output's current frame.
+    DLSSG_Common sl1;
+    sl1.StartNewFrame();
+    sl1.SetGameConstants(gameCamera());
+    assert(sl1.Dispatch(sl1.FrameCount()).clipToPrevClip[3].x == 7);
+    sl1.StartNewFrame();
+    assert(sl1.Dispatch(sl1.FrameCount()).clipToPrevClip[3].x == 0);
+
     // Present overwrites the logical counter with its own ID; it must not change the old input mapping.
     Sl_Inputs presentedInputs;
-    DLSSG_Dx12 presentedBackend;
+    DLSSG_Common presentedBackend;
     State::current = &presentedBackend;
     presentedInputs.CheckForFrame(&presentedBackend, 100);
     presentedInputs.CaptureGameCamera(&presentedBackend, 100, gameCamera(), true);
@@ -341,7 +400,7 @@ int main()
     for (int branch = 0; branch < 4; branch++)
     {
         Sl_Inputs queuedInputs;
-        DLSSG_Dx12 queued;
+        DLSSG_Common queued;
         Config::Instance()->FGAllowedFrameAhead.value = branch == 0 || branch == 3 ? 2 : 1;
         queuedInputs.CheckForFrame(&queued, 1000);
         queuedInputs.CaptureGameCamera(&queued, 1000, gameCamera(), true);
@@ -388,7 +447,7 @@ int main()
     do
     {
         sl::Constants camera;
-        if (concurrent.Apply(42, camera))
+        if (concurrent.Apply(42, camera, true))
             assert(camera.clipToPrevClip[3].x == -camera.prevClipToClip[3].x);
     } while (!done);
     writer.join();

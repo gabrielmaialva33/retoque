@@ -201,6 +201,22 @@ static void menu()
     require(StreamlineProxy::dlssgCalls.back().flags == sl::DLSSGFlags {}, "closing menu must clear retain flag");
 }
 
+static void menuDetection()
+{
+    constexpr auto detection = sl::DLSSGFlags::eEnableFullscreenMenuDetection;
+    DLSSG_Common output;
+    output.SetOptions(true);
+    require(!(StreamlineProxy::dlssgCalls.back().flags & detection), "menu detection must be off by default");
+    Config::Instance()->FGDLSSGFullscreenMenuDetection = true;
+    output.SetOptions(true);
+    output.SetOptions(true);
+    require(StreamlineProxy::dlssgCalls.size() == 2 && (StreamlineProxy::dlssgCalls.back().flags & detection),
+            "turning menu detection on must resend DLSSG options once");
+    State::Instance().activeFgNvngx = FGNvngxReplacement::Nukem;
+    output.SetOptions(true);
+    require(!(StreamlineProxy::dlssgCalls.back().flags & detection), "an nvngx replacement has no menu detection");
+}
+
 static void dynamicReflex()
 {
     DLSSG_Common output;
@@ -376,6 +392,8 @@ int main(int argc, char** argv)
             mfgMenuTransition();
         else if (name == "menu")
             menu();
+        else if (name == "menu-detection")
+            menuDetection();
         else if (name == "dynamic-reflex")
             dynamicReflex();
         else if (name == "fg-enabled-matrix")

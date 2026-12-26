@@ -21,8 +21,14 @@
 // @optional@
 // @fg-enums@
 
+enum class FGNvngxReplacement
+{
+    None,
+    Nukem
+};
 struct State
 {
+    FGNvngxReplacement activeFgNvngx = FGNvngxReplacement::None;
     FGInput activeFgInput = FGInput::NoFG;
     FGOutput activeFgOutput = FGOutput::NoFG;
     struct
@@ -54,6 +60,7 @@ struct Config
     // @fg-config@
     Setting<float> FGDLSSGFramerateTargetDMFG { 120.0f };
     Setting<bool> FGDLSSGReflexBoost { false };
+    Setting<bool> FGDLSSGFullscreenMenuDetection { false };
     int FGInterpolationCount(int count) { return count; }
     static bool FGCanFollowGame();
     bool FGFollowsGame() const;

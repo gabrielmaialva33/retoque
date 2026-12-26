@@ -42,7 +42,7 @@ void Sl_Inputs::CheckForFrame(IFGFeature* fg, uint32_t frameId)
         _currentFrameId++;
         _frameIdIndex[_currentIndex] = _currentFrameId;
         _cameraFrameIndex[_currentIndex] = fg->FrameCount();
-        if (auto dlssg = dynamic_cast<DLSSG_Dx12*>(fg))
+        if (auto dlssg = dynamic_cast<DLSSG_Common*>(fg))
             dlssg->BeginGameCameraFrame(_cameraFrameIndex[_currentIndex]);
     }
     else if (frameId != 0 && frameId > _currentFrameId)
@@ -58,7 +58,7 @@ void Sl_Inputs::CheckForFrame(IFGFeature* fg, uint32_t frameId)
         _currentFrameId = frameId;
         _frameIdIndex[_currentIndex] = _currentFrameId;
         _cameraFrameIndex[_currentIndex] = fg->FrameCount();
-        if (auto dlssg = dynamic_cast<DLSSG_Dx12*>(fg))
+        if (auto dlssg = dynamic_cast<DLSSG_Common*>(fg))
             dlssg->BeginGameCameraFrame(_cameraFrameIndex[_currentIndex]);
     }
 }
@@ -76,7 +76,7 @@ int Sl_Inputs::IndexForFrameId(uint32_t frameId) const
 
 void Sl_Inputs::CaptureGameCamera(IFGFeature* fg, uint32_t frameId, const sl::Constants& data, bool valid)
 {
-    auto dlssg = dynamic_cast<DLSSG_Dx12*>(fg);
+    auto dlssg = dynamic_cast<DLSSG_Common*>(fg);
     if (dlssg == nullptr)
         return;
 
@@ -87,7 +87,7 @@ void Sl_Inputs::CaptureGameCamera(IFGFeature* fg, uint32_t frameId, const sl::Co
 
     // Keep the external SL ID separate from the counter actually used by GetDispatchIndex.
     // Delayed constants can update only their registered frame, never today's current slot.
-    dlssg->SetGameCamera(_cameraFrameIndex[index], data, valid && engineType != sl::EngineType::eUnreal);
+    dlssg->SetGameCamera(_cameraFrameIndex[index], data, valid);
 }
 
 bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
