@@ -72,8 +72,8 @@ struct State
     }
 };
 
-// GpuTime_Vk keeps three start/end pairs, one per buffered frame.
-static constexpr uint32_t kPairs = 3;
+// GpuTime_Vk keeps eight start/end pairs, more than the frames in flight.
+static constexpr uint32_t kPairs = 8;
 
 struct Reply
 {

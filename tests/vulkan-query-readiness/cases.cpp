@@ -5,8 +5,9 @@ static void Record(GpuTime_Vk& timer)
 }
 
 // The ring starts at pair 0 and Start advances before recording, so the first three recordings land on
-// pairs 1, 2, 0, and a read looks at the pair after the current one: the oldest. One recording is
-// therefore read two recordings later, and the first poll after three recordings targets pair 1.
+// pairs 1, 2, 3. A read goes from the newest pair to the oldest but leaves the last two alone, their
+// command buffers may not be submitted yet. One recording is therefore read two recordings later, and
+// the first poll after three recordings targets pair 1.
 static void PrimeOldestPair(GpuTime_Vk& timer)
 {
     Record(timer);
@@ -80,13 +81,39 @@ int main(int argc, char** argv)
                                                  { 'R', 4 },
                                                  { 'T', 4 },
                                                  { 'T', 5 },
-                                                 { 'R', 0 },
-                                                 { 'T', 0 },
-                                                 { 'T', 1 } },
-              "per pair: reset, start, end; pairs advance 1, 2, 0");
+                                                 { 'R', 6 },
+                                                 { 'T', 6 },
+                                                 { 'T', 7 } },
+              "per pair: reset, start, end; pairs advance 1, 2, 3");
         replies.push_back({ VK_SUCCESS, { 100, 1500100 } });
-        Near(timer.ReadGpuTime(), 3.0, "the oldest pair is read, scaled by timestampPeriod");
+        Near(timer.ReadGpuTime(), 3.0, "the only pair old enough is read, scaled by timestampPeriod");
         Check(polled == std::vector<uint32_t> { 2 }, "the first poll targets pair 1");
+        // The time stays until the next one finishes, or until the pass has not run for 30 reads
+        for (int i = 0; i < 29; ++i)
+            Near(timer.ReadGpuTime(), 3.0, "the last time is returned again");
+        Check(!timer.ReadGpuTime().has_value() && polled.size() == 1, "a pass that stopped has no time");
+    }
+    else if (name == "reuse")
+    {
+        PrimeOldestPair(timer);
+        replies.push_back({ VK_SUCCESS, { 100, 1500100 } });
+        Near(timer.ReadGpuTime(), 3.0, "pair 1 publishes");
+        for (int i = 0; i < 5; ++i)
+            Record(timer); // pairs 4 to 7, 0
+        Check(polled.size() == 1, "a pair never used before is not queried by Start");
+        replies.push_back({ VK_SUCCESS, { 100, 1500100 } }); // Start of pair 1 keeps its previous start
+        replies.push_back({ VK_NOT_READY, { 0, 0 } });       // pairs 2 and 3 were never read
+        replies.push_back({ VK_NOT_READY, { 0, 0 } });
+        for (int i = 0; i < 3; ++i)
+            Record(timer);
+        Check(polled == std::vector<uint32_t> { 2, 2, 4, 6 }, "a reused pair is queried once, before its reset");
+        replies.push_back({ VK_SUCCESS, { 100, 1500100 } });  // pair 1: the GPU did not get to the reset yet
+        replies.push_back({ VK_SUCCESS, { 2000, 1002000 } }); // pair 0
+        Near(timer.ReadGpuTime(), 2.0, "a previous use's result is not published, the next older pair is");
+        Check(polled == std::vector<uint32_t> { 2, 2, 4, 6, 2, 0 }, "newest first");
+        replies.push_back({ VK_SUCCESS, { 5000, 505000 } });
+        Near(timer.ReadGpuTime(), 1.0, "pair 1 publishes once its new result is there");
+        Check(polled.size() == 7, "pairs older than a published one are dropped");
     }
     else if (name == "not-ready-retry")
     {
@@ -102,7 +129,8 @@ int main(int argc, char** argv)
         replies.push_back({ VK_SUCCESS, { 100, 1500100 } });
         Near(timer.ReadGpuTime(), 3.0, "the retained pair publishes once it is ready");
         Check(polled == std::vector<uint32_t> { 2, 2, 2, 2 }, "the same pair is polled until ready");
-        Check(!timer.ReadGpuTime().has_value() && polled.size() == 4, "a published pair is consumed");
+        Near(timer.ReadGpuTime(), 3.0, "the published time stays");
+        Check(polled.size() == 4, "a published pair is consumed");
     }
     else if (name == "errors")
     {
@@ -148,7 +176,8 @@ int main(int argc, char** argv)
         Check(!timer.ReadInteropGpuTime(), "missing end availability retains the slot");
         replies.push_back({ VK_SUCCESS, { 100, 1, 1500100, 1 }, 4 });
         Near(timer.ReadInteropGpuTime(), 3.0, "finished copy-back with available timestamps publishes");
-        Check(!timer.ReadInteropGpuTime(), "interop sample consumed once");
+        Near(timer.ReadInteropGpuTime(), 3.0, "the interop sample stays until the next one");
+        Check(polled.size() == 3, "its slot is not polled again");
         Check(recorded == std::vector<Command> { { 'R', 0 }, { 'T', 0 }, { 'T', 1 } },
               "no reset while waiting for completion or availability");
         Check(timer.StartInterop(commandBuffer), "completed slot can be recorded again");
@@ -171,7 +200,7 @@ int main(int argc, char** argv)
     }
     else if (name == "interop-abort")
     {
-        for (int index = 0; index < 3; ++index)
+        for (uint32_t index = 0; index < kPairs; ++index)
         {
             Check(timer.StartInterop(commandBuffer), "free slot available before quarantine");
             if (index == 0)

@@ -119,9 +119,14 @@ int main(int, char** argv)
     CHECK(other.DlssNrScalingDownscaler.value_or_default() == Scaler::Lanczos3);
     CHECK(other.DlssNrAutoMask.value_or_default() && other.GetDlssNrPassCount() == 10);
     // Scalers that no longer exist become the closest one that does
-    for (const auto& [saved, kept] : std::initializer_list<std::pair<const char*, Scaler>> {
-             { "0", Scaler::FSR1 }, { "1", Scaler::Bicubic }, { "2", Scaler::Bicubic }, { "3", Scaler::Bicubic },
-             { "4", Scaler::Lanczos3 }, { "5", Scaler::Bicubic }, { "6", Scaler::Lanczos3 }, { "7", Scaler::Magic } })
+    for (const auto& [saved, kept] : std::initializer_list<std::pair<const char*, Scaler>> { { "0", Scaler::FSR1 },
+                                                                                             { "1", Scaler::Bicubic },
+                                                                                             { "2", Scaler::Bicubic },
+                                                                                             { "3", Scaler::Bicubic },
+                                                                                             { "4", Scaler::Lanczos3 },
+                                                                                             { "5", Scaler::Bicubic },
+                                                                                             { "6", Scaler::Lanczos3 },
+                                                                                             { "7", Scaler::Magic } })
     {
         write(folder / "scaler.ini", std::string("[DlssNr]\nPresetVersion=1\nScalingDownscaler=") + saved + "\n");
         Config old;
