@@ -44,6 +44,12 @@ comparison or a debug view on screen, or under the driver proxy.
 - Visible: the number, dimmed, with "Show all settings" on.
 - Log: one INFO line when the verdict changes, `DLSS-NR effect: the edit moves ...`.
 
+## What was checked
+
+`tests/nr-effect` runs the rule on the CPU. `tests/nr-effect-d3d12` runs the production pass and bytecode on a GPU
+(vkd3d-proton, RTX 4090, 2026-12-27): its sums matched the CPU's within 0.01% over eight pictures, among them edits
+that cancel out and a change of colour alone.
+
 ## What it does not prove
 
 - It measures where the pass writes. A frame the game discards or paints over afterwards still reads as visible.

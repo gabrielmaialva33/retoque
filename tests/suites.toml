@@ -967,6 +967,14 @@ tier = "wine"
 timeout = 900
 summary = "Production D3D12 HDR conversion: exact HDR10/scRGB GPU identity, known edits, resource refusals and a real ten-bit swapchain/PQ-support probe; no NGX."
 
+[nr-effect-d3d12]
+path = "nr-effect-d3d12"
+domain = "nr"
+requires = ["python", "wine-toolchain"]
+tier = "wine"
+timeout = 300
+summary = "The effect reading on a real D3D12 device: the production pulse pass and bytecode over known pictures, its readback against the same sums on the CPU, and the verdict; no NGX."
+
 [nr-ab-compare]
 path = "nr-ab-compare"
 domain = "nr"

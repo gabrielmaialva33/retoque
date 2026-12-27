@@ -9,4 +9,4 @@ light moved from a grid, codes against light, grids with nothing to read, faint 
 percent, a face, noise in the dark), the window, and when it is measured. Source guards: only the open panel asks, the
 decision is made once a frame, and a frame is judged by the state it was recorded in.
 
-Not covered: the shader's numbers on a GPU, and whether the limits match what a person sees in a game.
+The shader's numbers on a GPU are `tests/nr-effect-d3d12`. Not covered: whether the limits match what a person sees in a game.

@@ -784,6 +784,26 @@ static void RenderGpuTiming(Config* config, bool nativeVulkan)
     RenderGpuTimingReadout();
 }
 
+// How much the edit changes the picture, or that it is too little to notice (docs/dlssnr/design/effect-reading.md).
+static void RenderEffectReading(Config* config)
+{
+    const auto effect = DlssNr::GetEffectReading();
+
+    if (effect.verdict == Effect::Verdict::Faint)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+        ImGui::TextWrapped(Localization::Tr("Weak effect: only %.1f%% of the picture's light changes."),
+                           effect.frame * 100.0);
+        ImGui::PopStyleColor();
+        // Present is no advice to someone already on it.
+        ImGui::TextWrapped("%s", config->DlssNrHookMethod.value_or_default() == 2
+                                     ? Localization::Tr("Raise Detail strength to see more of it.")
+                                     : Localization::Tr("Raise Detail strength, or try Hook method: Present."));
+    }
+    else if (effect.verdict == Effect::Verdict::Visible && config->DlssNrShowAllSettings.value_or_default())
+        ImGui::TextDisabled(Localization::Tr("Effect: %.1f%% of the picture's light changes."), effect.frame * 100.0);
+}
+
 static void RenderComparison(Config* config, bool nativeVulkan)
 {
     ImGui::SeparatorText(Localization::Tr("Compare"));
@@ -1150,26 +1170,6 @@ static void RenderAdvisor(Config* config, bool nativeVulkan)
     }
     if (ImGui::Button(Localization::Label("Copy trial report###nrAdvisorCopy")))
         ImGui::SetClipboardText(report.str().c_str());
-}
-
-// How much the edit changes the picture, or that it is too little to notice (docs/dlssnr/design/effect-reading.md).
-static void RenderEffectReading(Config* config)
-{
-    const auto effect = DlssNr::GetEffectReading();
-
-    if (effect.verdict == Effect::Verdict::Faint)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
-        ImGui::TextWrapped(Localization::Tr("Weak effect: only %.1f%% of the picture's light changes."),
-                           effect.frame * 100.0);
-        ImGui::PopStyleColor();
-        // Present is no advice to someone already on it.
-        ImGui::TextWrapped("%s", config->DlssNrHookMethod.value_or_default() == 2
-                                     ? Localization::Tr("Raise Detail strength to see more of it.")
-                                     : Localization::Tr("Raise Detail strength, or try Hook method: Present."));
-    }
-    else if (effect.verdict == Effect::Verdict::Visible && config->DlssNrShowAllSettings.value_or_default())
-        ImGui::TextDisabled(Localization::Tr("Effect: %.1f%% of the picture's light changes."), effect.frame * 100.0);
 }
 
 // A slider that only writes its value when the handle is released.

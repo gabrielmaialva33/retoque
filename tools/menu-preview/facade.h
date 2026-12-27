@@ -27,6 +27,7 @@
 #include <dlssnr/DlssNr_NgxInfo.h>
 #include <dlssnr/DlssNr_PairCapture.h>
 #include <dlssnr/DlssNr_DetailStats.h>
+#include <dlssnr/DlssNr_Effect.h>
 #include <dlssnr/DlssNr_ReplayRecorder.h>
 #include <dlssnr/DlssNr_Session.h>
 struct D3D12_RESOURCE_DESC;
@@ -211,6 +212,8 @@ inline void StartMeasureDetail() {}
 inline void CancelMeasureDetail() {}
 inline bool PulseAvailable() { return true; }
 inline PulseStatus GetPulseStatus() { return {}; }
+inline Effect::Reading effect;
+inline Effect::Reading GetEffectReading() { return effect; }
 inline PairCaptureStatus GetPairCaptureStatus() { return {}; }
 inline bool RequestPairCapture(const char**, bool) { return false; }
 inline Dx11Route::Report Dx11RouteReport() { return Dx11Route::Report::None; }

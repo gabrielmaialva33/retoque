@@ -20,7 +20,7 @@ ADVISOR_NARROW = {'advisor-eligible-en-narrow': (420,5200), 'advisor-running-en-
                   'advisor-done-en-narrow': (420,5200), 'advisor-done-pt-BR-narrow': (420,5200),
                   'advisor-rr-done-pt-BR-narrow': (420,5200), 'advisor-running-pt-BR-narrow': (420,1200),
                   'advisor-aborted-pt-BR': (420,5200)}
-NARROW = {**ADVISOR_NARROW, "guard-simple-pt-BR": (420,1200), "guard-full-pt-BR": (420,4200), 'individual-passes-pt-BR-narrow': (420,4200), 'saved-presets-pt-BR-narrow': (420,4200), 'simple-comparison-pt-BR': (420,1400), 'model-missing-pt-BR-narrow': (420,1100), 'model-missing-narrow': (420,1100), 'present-hdr-pt-BR-narrow': (420,4200), 'native-vulkan-narrow': (480,4200)}
+NARROW = {**ADVISOR_NARROW, "weak-effect-pt-BR": (420,1200), "guard-simple-pt-BR": (420,1200), "guard-full-pt-BR": (420,4200), 'individual-passes-pt-BR-narrow': (420,4200), 'saved-presets-pt-BR-narrow': (420,4200), 'simple-comparison-pt-BR': (420,1400), 'model-missing-pt-BR-narrow': (420,1100), 'model-missing-narrow': (420,1100), 'present-hdr-pt-BR-narrow': (420,4200), 'native-vulkan-narrow': (480,4200)}
 STATES = set(NARROW) | set(ADVISOR_HEIGHTS) | SIMPLE | {'d3d12-full', 'individual-passes', 'saved-presets', 'present-hdr', 'native-vulkan', 'comparison', 'present-hdr-pt-BR'}
 
 
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix='menu-preview-test-') as temporary:
         text=one.with_suffix('.txt').read_text()
         assert len(text)>200
         assert 'DLSS Neural Rendering' in text or 'Renderização neural DLSS' in text
-        if state not in SIMPLE and state not in ADVISOR_HEIGHTS and not state.startswith('model-missing') and state != 'simple-comparison-pt-BR' and not state.startswith('advisor-') and state != 'guard-simple-pt-BR':
+        if state not in SIMPLE and state not in ADVISOR_HEIGHTS and not state.startswith('model-missing') and state != 'simple-comparison-pt-BR' and not state.startswith('advisor-') and state not in {'guard-simple-pt-BR', 'weak-effect-pt-BR'}:
             assert 'Debug view' in text or 'Visualização de diagnóstico' in text
         if state in SIMPLE and not state.startswith('model-missing'):
             assert 'Requested passes' not in text and 'Passes solicitados' not in text
@@ -109,6 +109,7 @@ with tempfile.TemporaryDirectory(prefix='menu-preview-test-') as temporary:
         if state.startswith('guard-'):
             assert 'Ativar mesmo assim' in text
             assert ('C0000005' in text) == (state == 'guard-full-pt-BR')
+        assert ('Efeito fraco: só 0.4% da luz' in text) == (state == 'weak-effect-pt-BR')
         if state == 'advisor-hidden-off':
             assert 'Assistente de custo do NR' not in text
         elif state in ADVISOR_HEIGHTS:
@@ -132,4 +133,4 @@ with tempfile.TemporaryDirectory(prefix='menu-preview-test-') as temporary:
         assert images[left]!=images[right], f'{left}/{right}: fixtures unexpectedly identical'
     assert subprocess.run([str(binary),'not-a-state',str(temp/'bad'),str(ROOT)],capture_output=True).returncode != 0
     assert not (temp/'bad').exists()
-print('PASS: 33 named states, advisor visibility and results, actual ImGui glyph pixels, valid PNGs, complete panel height and byte-identical reruns')
+print('PASS: 34 named states, advisor visibility and results, actual ImGui glyph pixels, valid PNGs, complete panel height and byte-identical reruns')
