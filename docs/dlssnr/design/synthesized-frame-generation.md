@@ -182,7 +182,7 @@ is admitted, and the input is recorded at `FG_Hooks.cpp:1215`, before `fg->Prese
 
 - **The shared estimator:** `retoque/shaders/synth_motion/`, not `shaders/dlssnr/motion/`. FG
   must not depend on the NR module, which stays removable as one block. The unbuilt skeleton in
-  `shaders/dlssnr/motion/` is superseded, and [synthesized-motion.md](synthesized-motion.md) points
+  `shaders/dlssnr/motion/` was superseded and has been removed, and [synthesized-motion.md](synthesized-motion.md) points
   here.
 - **The FG input:** `inputs/FG/Synth_Inputs.{h,cpp}` (first written as `Synth_Inputs_Dx11wDx12`),
   modelled on `Upscaler_Inputs_Dx11wDx12.cpp:150-288`, shared by the bridge and the D3D12 present path

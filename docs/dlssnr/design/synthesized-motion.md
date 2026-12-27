@@ -62,7 +62,7 @@ estimator shared with frame generation. It changes two things here:
   `external/FidelityFX-SDK-v2`, 8x8 blocks over a 7-level luma pyramid, with scene-cut detection. It
   replaces the block matching §3 would have written by hand; the skeleton is the same.
 - **The producer** moves to `retoque/shaders/synth_motion/`, so FG does not depend on the NR
-  module. The skeleton under `shaders/dlssnr/motion/` is superseded.
+  module. The skeleton under `shaders/dlssnr/motion/` was superseded (removed 2026-12-27).
 
 The output contract in §4 and the plug point in §5 stand.
 
@@ -828,26 +828,12 @@ other.
    `_toWorking` (R16F proxy) or from the raw backbuffer gives steadier flow is untested; the proxy is
    chosen for being already on-device in a known state, not because it is known better.
 
-## 10. Skeleton files in this change (unbuilt)
+## 10. Skeleton files (removed)
 
-All under `retoque/shaders/dlssnr/motion/`, none in any `.vcxproj`, none generating a precompiled
-header, none referenced by existing source. Each carries a banner saying so.
-
-- `DlssNr_SynthMotion.h` — the producer class interface: `Ensure` / `Record` / `Motion` /
-  `ResetThisFrame` / `ConfirmExecuted` / `AbandonRecording` / `Release`, mirroring `ZeroGuides` and
-  `PresentHost` so the integration is a small, obvious wiring change on the no-capture branch.
-- `DlssNr_SynthMotion.cpp` — skeleton implementation. Method bodies are `// TODO(skeleton)` stubs that
-  return "not ready" so the shape compiles in principle but the class never claims a field it did not
-  produce. It is **not** wired to build.
-- `precompile/synth_motion.hlsl` — the three compute entry points (luma+pyramid, coarse-to-fine block
-  match, validate+scale+upscale) as documented HLSL, with the cbuffer layout. No `_Shader.h` /
-  `_Shader_Vk.h` is generated; when this is built for real, both DX12 (`dxc cs_6_0`) and Vulkan
-  (`dxc -spirv -D VK_MODE`) targets are regenerated, per the module's shader-rebuild invariant
-  (DEVELOPMENT.md §1.6). This is Vulkan-relevant because a native Vulkan present host
-  ([nr-vulkan-present-host.md](nr-vulkan-present-host.md)) would share the same producer.
-
-These are self-contained: they include only what a compute pass needs and do not touch
-`DlssNr_ZeroGuides.*`, `DlssNr_PresentHost.*`, `DlssNr_Dx12.cpp`, `Config.*`, or the vcxproj.
+This proposal came with an unbuilt skeleton under `retoque/shaders/dlssnr/motion/`: a producer class whose methods
+returned "not ready", and one HLSL file with three undone entry points. It was in no `.vcxproj`. The estimator that
+was built, `retoque/shaders/synth_motion/`, replaced it, and it was removed on 2026-12-27. Section 11 is the plan as
+it was written for that skeleton.
 
 ## 11. Step-by-step implementation plan
 
