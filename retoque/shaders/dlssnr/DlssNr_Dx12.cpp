@@ -277,6 +277,18 @@ DetailMeasureSession g_detailMeasure;
 
 PulseSession g_pulse;
 
+// When the menu last asked how much the edit changes the picture (GetEffectReading); 0 before it ever did.
+static std::atomic<long long> g_effectAskedAtMs { 0 };
+
+static bool EffectWanted(const Config& cfg)
+{
+    return DlssNr::Effect::Asked(g_effectAskedAtMs.load(), NowMs()) &&
+           DlssNr::Effect::Measurable({ cfg.DlssNrApplyModel.value_or_default(),
+                                        static_cast<uint32_t>(cfg.DlssNrCompare.value_or_default()),
+                                        static_cast<uint32_t>(cfg.DlssNrDebugView.value_or_default()),
+                                        cfg.DlssNrUseProxy.value_or_default() });
+}
+
 void Barrier(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* res, D3D12_RESOURCE_STATES from,
              D3D12_RESOURCE_STATES to);
 
@@ -2793,10 +2805,12 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // the target, which still holds it. Decided once, here, for the encode and the resolve together; every other
     // reader of hdrCopy below also checks it, so a request arriving mid-frame waits one frame instead of reading a
     // stale keep. Resources, views and barriers are the same either way: only the shader permutation changes.
+    const bool effectWanted = EffectWanted(cfg);
     bool originalInTarget = sourceIsTarget && cfg.DlssNrCompare.value_or_default() == 0 &&
                             !(cfg.DlssNrStabilizerStrength.value_or_default() > 0.0f) && !g_capture.isActive() &&
                             !DlssNr::PairCapture::Wanted() && !cfg.DlssNrPulseMetric.value_or_default() &&
-                            !DlssNr::ExposureScan::MeterWanted() && OriginalInTargetUsable(desc.Format);
+                            !DlssNr::ExposureScan::MeterWanted() && !effectWanted &&
+                            OriginalInTargetUsable(desc.Format);
     if (originalInTarget)
     {
         std::lock_guard<std::mutex> lock(g_detailMeasure.mutex);
@@ -4215,10 +4229,11 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // pass wrote, its change from the frame before filed under the kind of frame this one was. Off builds and records
     // nothing; on, one small reduction of the target against the untouched copy, after the stabilizer, so it measures
     // what is shown. The same reduction is the exposure scan's meter when its match wants one ([DlssNr] ScanMatch);
-    // with both off it builds and records nothing.
-    UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(), DlssNr::ExposureScan::MeterWanted(), target,
-                g_nr.hdrCopy, wrote && !originalInTarget, width, height, static_cast<uint32_t>(desc.Format),
-                cadenceInputs.requested, cadenceInputs.smoothing,
+    // and the menu's reading of how much the edit changes the picture (DlssNr_Effect.h). With all three off it builds
+    // and records nothing.
+    UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(), DlssNr::ExposureScan::MeterWanted(),
+                effectWanted, isHdrBuffer, target, g_nr.hdrCopy, wrote && !originalInTarget, width, height,
+                static_cast<uint32_t>(desc.Format), cadenceInputs.requested, cadenceInputs.smoothing,
                 DlssNr::ResidualLimitStops(cfg.DlssNrResidualLimit.value_or_default()),
                 DlssNr::MinimumRatio(cfg.DlssNrMinRatio.value_or_default()), cadence.cadence, carried, observedFrame,
                 std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
@@ -7616,6 +7631,13 @@ PulseStatus GetPulseStatus()
 {
     std::lock_guard<std::mutex> lock(g_pulse.statusMutex);
     return g_pulse.status;
+}
+
+Effect::Reading GetEffectReading()
+{
+    g_effectAskedAtMs = NowMs();
+    std::lock_guard<std::mutex> lock(g_pulse.statusMutex);
+    return g_pulse.effectReading;
 }
 
 void Shutdown()

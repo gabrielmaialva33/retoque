@@ -6,7 +6,9 @@
 // they are, and from the detail measure, which is a 60-frame session on a still scene rather than a running number.
 //
 // One 8x8 thread group per tile. Every second pixel in each direction is read: the result is a mean, and a quarter
-// of the pixels is plenty for one. Per tile: (luminance of the output, luminance of the frame, pixels read, 0).
+// of the pixels is plenty for one. Per tile: (luminance of the output, luminance of the frame, pixels read,
+// luminance the edit moved: |output - frame| per channel, weighed as luminance). The last one is the effect reading's
+// (DlssNr_Effect.h, docs/dlssnr/design/effect-reading.md): per pixel, so changes that cancel over a tile still count.
 //
 // Precompiled like dlssnr.hlsl: editing this alone changes nothing. From this directory (dxc under the msvc-wine
 // prefix on Linux, never while a build is using it):
@@ -25,7 +27,7 @@ cbuffer Params : register(b0)
 
 Texture2D<float4>   gOutput : register(t0); // the edited frame, as the pass leaves it
 Texture2D<float4>   gInput  : register(t1); // the frame before NR (the encode's untouched copy)
-RWTexture2D<float4> gGrid   : register(u0); // per tile: (luminance out, luminance in, pixels read, 0)
+RWTexture2D<float4> gGrid   : register(u0); // per tile: (luminance out, luminance in, pixels read, luminance changed)
 
 static const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
 static const uint kGrid = 16;
@@ -38,7 +40,7 @@ float Luma(float3 c)
     return isfinite(y) ? y : 0.0;
 }
 
-groupshared float3 gSum[64];
+groupshared float4 gSum[64];
 
 [numthreads(8, 8, 1)]
 void CSMain(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
@@ -53,14 +55,16 @@ void CSMain(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
     const uint y0 = (groupId.y * gHeight) / kGrid;
     const uint y1 = min(max(((groupId.y + 1u) * gHeight) / kGrid, y0 + 1u), gHeight);
 
-    float3 sum = 0.0;
+    float4 sum = 0.0;
 
     [loop] for (uint y = y0 + groupThreadId.y * 2u; y < y1; y += 16u)
     {
         [loop] for (uint x = x0 + groupThreadId.x * 2u; x < x1; x += 16u)
         {
             const int3 p = int3(x, y, 0);
-            sum += float3(Luma(gOutput.Load(p).rgb), Luma(gInput.Load(p).rgb), 1.0);
+            const float3 shown = max(gOutput.Load(p).rgb, 0.0);
+            const float3 frame = max(gInput.Load(p).rgb, 0.0);
+            sum += float4(Luma(shown), Luma(frame), 1.0, Luma(abs(shown - frame)));
         }
     }
 
@@ -75,5 +79,5 @@ void CSMain(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
     }
 
     if (lane == 0u)
-        gGrid[groupId.xy] = float4(gSum[0], 0.0);
+        gGrid[groupId.xy] = gSum[0];
 }

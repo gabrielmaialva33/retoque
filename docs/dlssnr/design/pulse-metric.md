@@ -64,7 +64,7 @@ be motion-compensated, so it would read pans as steps.
 ## Where it is computed
 
 A pass of its own (`dlssnr_pulse.hlsl`, `DlssNr_Pulse_Dx12`), one dispatch of 16x16 thread groups, each summing
-its tile's luminances and reducing in group-shared memory into one RGBA32F texel `(Y out, Y frame, pixels, 0)`;
+its tile's luminances and reducing in group-shared memory into one RGBA32F texel `(Y out, Y frame, pixels, Y changed)`; the fourth is [effect-reading.md](effect-reading.md)'s;
 the 16x16 grid is copied into one of sixteen readback buffers. It runs once per Dispatch, last, after the
 stabilizer and the detail measure, on the target as the pass leaves it.
 

@@ -802,3 +802,8 @@ A frame the game shows twice (30 fps at 60 Hz) is shown exactly as it was the fi
 # 2026-11-22: frame breaks (docs/dlssnr/design/frame-breaks.md): the control and its help.
 Hold NR off when it alternates	Pausar o NR quando ele alterna
 A frame the pass skips -- a refused recording, a gate that is still settling -- is shown as the game drew\nit, so a pass that skips every other frame alternates the model's picture with the plain one. With this\non, three such breaks inside 32 evaluations hold the pass off for one second, with a status, instead of\nalternating every frame, and the model's history is reset when it resumes. The log counts the\nalternation either way. Off changes nothing.	Um quadro que o passe pula -- uma gravação recusada, uma barreira ainda se acomodando -- é mostrado como o jogo o desenhou,\nentão um passe que pula um quadro sim, um não, alterna a imagem do modelo com a imagem simples. Com isto\nligado, três dessas quebras em 32 avaliações pausam o passe por um segundo, com um status, em vez de\nalternar a cada quadro, e o histórico do modelo é reiniciado quando ele volta. O log conta a\nalternância de qualquer forma. Desligado não muda nada.
+# 2026-12-27: how much NR changes the picture (docs/dlssnr/design/effect-reading.md).
+Weak effect: only %.1f%% of the picture's light changes.	Efeito fraco: só %.1f%% da luz da imagem muda.
+Raise Detail strength to see more of it.	Aumente a Força dos detalhes para ver mais.
+Raise Detail strength, or try Hook method: Present.	Aumente a Força dos detalhes ou tente Método de interceptação: Apresentação.
+Effect: %.1f%% of the picture's light changes.	Efeito: %.1f%% da luz da imagem muda.

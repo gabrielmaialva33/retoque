@@ -98,7 +98,7 @@ def guard_original_in_target(shader, dispatch):
     expected = ('bool originalInTarget = sourceIsTarget && cfg.DlssNrCompare.value_or_default() == 0 && '
                 '!(cfg.DlssNrStabilizerStrength.value_or_default() > 0.0f) && !g_capture.isActive() && '
                 '!DlssNr::PairCapture::Wanted() && !cfg.DlssNrPulseMetric.value_or_default() && '
-                '!DlssNr::ExposureScan::MeterWanted() && OriginalInTargetUsable(desc.Format); '
+                '!DlssNr::ExposureScan::MeterWanted() && !effectWanted && OriginalInTargetUsable(desc.Format); '
                 'if (originalInTarget) { std::lock_guard<std::mutex> lock(g_detailMeasure.mutex); '
                 'originalInTarget = !g_detailMeasure.wanted; }')
     assert decision == expected, f'keepless gate changed: {decision}'
@@ -129,7 +129,8 @@ keepless_mutants = {
     'pulse unguarded': ('dispatch', lambda t: t.replace('wrote && !originalInTarget, width', 'wrote, width', 1)),
     'new reader': ('dispatch', lambda t: t.replace('hdrRead.Restore();', 'Use(g_nr.hdrCopy);\n    hdrRead.Restore();', 1)),
     'source not the target': ('dispatch', lambda t: t.replace('bool originalInTarget = sourceIsTarget &&', 'bool originalInTarget = !sourceIsTarget &&', 1)),
-    'format bypasses the gate': ('dispatch', lambda t: t.replace('MeterWanted() && OriginalInTargetUsable', 'MeterWanted() || OriginalInTargetUsable', 1)),
+    'effect reading not in gate': ('dispatch', lambda t: t.replace('!effectWanted &&', '', 1)),
+    'format bypasses the gate': ('dispatch', lambda t: re.sub(r'!effectWanted &&\s+OriginalInTargetUsable', '!effectWanted || OriginalInTargetUsable', t, count=1)),
     'stabilizer required': ('dispatch', lambda t: re.sub(r'== 0 &&\s+!\(cfg\.DlssNrStabilizerStrength', '== 0 && (cfg.DlssNrStabilizerStrength', t, count=1)),
 }
 for name, (which, mutate) in keepless_mutants.items():

@@ -214,3 +214,9 @@ double DlssNr_Pulse_Dx12::InputLuma(uint32_t slot) const
         return NAN;
     return DlssNr::Pulse::MeanInputLuma(static_cast<const float*>(_mappedReadback[slot]));
 }
+
+DlssNr::Effect::Sample DlssNr_Pulse_Dx12::EffectSample(uint32_t slot, bool linearLight) const
+{
+    slot %= DLSSNR_PULSE_SLOTS;
+    return DlssNr::Effect::Measure(static_cast<const float*>(_mappedReadback[slot]), linearLight);
+}

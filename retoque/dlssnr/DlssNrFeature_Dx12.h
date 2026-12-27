@@ -7,6 +7,7 @@
 #include "DlssNr_Chain.h"
 #include "DlssNr_Enlarge.h"
 #include "DlssNr_DetailStats.h"
+#include "DlssNr_Effect.h"
 #include "DlssNr_PresentColour.h"
 #include <memory>
 #include <cstdint>
@@ -546,6 +547,10 @@ struct PulseStatus
 // Whether this build carries the metric's shader. D3D12 only.
 bool PulseAvailable();
 PulseStatus GetPulseStatus();
+
+// How much the pass changes the picture (DlssNr_Effect.h, docs/dlssnr/design/effect-reading.md). Called by the menu on
+// every frame it shows the panel: the call is also what asks for the measurement. D3D12 only.
+Effect::Reading GetEffectReading();
 
 // Writes a run of consecutive frames, each as the upscaler produced it and again after the model's edit.
 // The pair is a control: same frames, same run, one variable.
