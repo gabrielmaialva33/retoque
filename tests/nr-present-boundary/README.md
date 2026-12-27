@@ -24,7 +24,11 @@ DLSS-G or shown as the game drew it, never every other one.
   wrapped entry is left to its existing stand-down, and Auto does not latch.
 - **The boundary** (step 1, built): a pass that runs above DLSS-G is never declined, and Auto is Auto again there.
 
-Source guards: `RunPresentPass` decides through `PresentBoundary::Decide` and handles `Declined`; the upscaled route asks
+- **Which entry has the frame** (`DecideEntry`): one present can reach `RunPresentPass` from the game's own Present, the
+  FG hook and the wrapped swapchain. Named cases, then all 192 combinations against the conditions the pass spelled
+  out in three places before 2026-12-27.
+
+Source guards: `RunPresentPass` asks `DecideEntry` once and reads none of its inputs itself; it decides through `PresentBoundary::Decide` and handles `Declined`; the upscaled route asks
 `UpscaledDefersToPresent` and `UpscaledCapturesForPresent`; the inline Auto conditions they replaced are not back.
 
 Step 0's probe (`DlssNr_SlBoundaryProbe.cpp`) is guarded the same way, by source: it installs nothing unless

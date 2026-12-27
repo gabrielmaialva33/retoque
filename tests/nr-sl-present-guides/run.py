@@ -20,7 +20,7 @@ renderer = (ROOT / 'retoque/shaders/dlssnr/DlssNr_Dx12.cpp').read_text()
 hooks = (ROOT / 'OptiScaler/hooks/Streamline_Hooks.cpp').read_text()
 present = function(renderer, 'RunPresentPass')
 assert present.index('ObserveSlPresentBoundary(') < present.index('if (g_nr.failed') < present.index('kStartupWarmupFlips')
-assert 'const bool slBoundaryObserved = boundary &&' in present
+assert 'const bool slBoundaryObserved =\n        boundary && entry != Entry::Synthesized && ObserveSlPresentBoundary(' in present
 assert 'AskObservedPresentGuides(slObservedPresent' in present
 assert 'SlPresentSlotEligible(token, boundary)' in present
 assert present.index('SlPresentSlotEligible(token, boundary)') < present.index('Submission::SubmittedOnlyOn(writeUsage, queue)')

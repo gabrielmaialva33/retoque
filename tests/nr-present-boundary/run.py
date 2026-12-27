@@ -80,9 +80,18 @@ if enter.count('DlssNr::RunPresentPass(sc3, queue, false, true);') != 1:
     failures.append('the boundary no longer runs the present pass (RunPresentPass(..., boundary=true)) in Enter')
 if 'g_gameQueueNative.load()' not in enter:
     failures.append('the boundary pass is not submitted on the game\'s native queue')
-stand_down = 'else if (BoundaryLive())\n    {\n        return;\n    }'
+stand_down = 'else if (entry == Entry::BelowBoundary)\n    {\n        return;\n    }'
 if stand_down not in run_present or run_present.index(stand_down) > run_present.index('++g_presentFlip;'):
     failures.append('the entries below the boundary do not stand down, uncounted, while it is live')
+# Which entry has the frame is asked once and answered by DecideEntry; the conditions it replaced, written out three
+# times in the pass, must not come back beside it.
+if run_present.count('PresentBoundary::DecideEntry(PresentEntryInputs(fgHook, boundary))') != 1:
+    failures.append('RunPresentPass does not ask DecideEntry exactly once')
+for inline in ('BoundaryLive()', 'FGInput::Synthesized', 'currentFGSwapchain', 'kFgHookTimeout'):
+    if inline in re.sub(r'//[^\n]*', '', run_present):
+        failures.append(f'RunPresentPass reads {inline} itself again instead of asking DecideEntry')
+if run_present.index('if (entry != Entry::BelowFgHook)\n        ++g_presentFlip;') > run_present.index('const auto verdict = decide();'):
+    failures.append('a present is no longer counted before its verdict')
 if 'syncInputs.boundary = boundary;' not in run_present:
     failures.append('PresentSync is not told the pass ran at the boundary')
 

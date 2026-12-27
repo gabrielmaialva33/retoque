@@ -236,7 +236,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 60
-summary = "The present pass under the game's own DLSS-G (DlssNr_PresentBoundary.h): HookMethod=2 declines on the entry below DLSS-G, Auto stays upscaled for the session, HookMethod=1 and OptiScaler's own FG untouched; source guards that both routes decide through it."
+summary = "The present pass under the game's own DLSS-G (DlssNr_PresentBoundary.h): HookMethod=2 declines on the entry below DLSS-G, Auto stays upscaled for the session, HookMethod=1 and OptiScaler's own FG untouched; which of a present's entries has the frame (DecideEntry), every combination against the conditions it replaced; source guards that both routes decide through it."
 
 [nr-present-sync]
 path = "nr-present-sync"
