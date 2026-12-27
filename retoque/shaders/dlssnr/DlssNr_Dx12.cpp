@@ -277,6 +277,18 @@ DetailMeasureSession g_detailMeasure;
 
 PulseSession g_pulse;
 
+// When the menu last asked how much the edit changes the picture (GetEffectReading); 0 before it ever did.
+static std::atomic<long long> g_effectAskedAtMs { 0 };
+
+static bool EffectWanted(const Config& cfg)
+{
+    return DlssNr::Effect::Asked(g_effectAskedAtMs.load(), NowMs()) &&
+           DlssNr::Effect::Measurable({ cfg.DlssNrApplyModel.value_or_default(),
+                                        static_cast<uint32_t>(cfg.DlssNrCompare.value_or_default()),
+                                        static_cast<uint32_t>(cfg.DlssNrDebugView.value_or_default()),
+                                        cfg.DlssNrUseProxy.value_or_default() });
+}
+
 void Barrier(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* res, D3D12_RESOURCE_STATES from,
              D3D12_RESOURCE_STATES to);
 
@@ -2793,10 +2805,12 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // the target, which still holds it. Decided once, here, for the encode and the resolve together; every other
     // reader of hdrCopy below also checks it, so a request arriving mid-frame waits one frame instead of reading a
     // stale keep. Resources, views and barriers are the same either way: only the shader permutation changes.
+    const bool effectWanted = EffectWanted(cfg);
     bool originalInTarget = sourceIsTarget && cfg.DlssNrCompare.value_or_default() == 0 &&
                             !(cfg.DlssNrStabilizerStrength.value_or_default() > 0.0f) && !g_capture.isActive() &&
                             !DlssNr::PairCapture::Wanted() && !cfg.DlssNrPulseMetric.value_or_default() &&
-                            !DlssNr::ExposureScan::MeterWanted() && OriginalInTargetUsable(desc.Format);
+                            !DlssNr::ExposureScan::MeterWanted() && !effectWanted &&
+                            OriginalInTargetUsable(desc.Format);
     if (originalInTarget)
     {
         std::lock_guard<std::mutex> lock(g_detailMeasure.mutex);
@@ -4215,10 +4229,11 @@ bool DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // pass wrote, its change from the frame before filed under the kind of frame this one was. Off builds and records
     // nothing; on, one small reduction of the target against the untouched copy, after the stabilizer, so it measures
     // what is shown. The same reduction is the exposure scan's meter when its match wants one ([DlssNr] ScanMatch);
-    // with both off it builds and records nothing.
-    UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(), DlssNr::ExposureScan::MeterWanted(), target,
-                g_nr.hdrCopy, wrote && !originalInTarget, width, height, static_cast<uint32_t>(desc.Format),
-                cadenceInputs.requested, cadenceInputs.smoothing,
+    // and the menu's reading of how much the edit changes the picture (DlssNr_Effect.h). With all three off it builds
+    // and records nothing.
+    UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(), DlssNr::ExposureScan::MeterWanted(),
+                effectWanted, isHdrBuffer, target, g_nr.hdrCopy, wrote && !originalInTarget, width, height,
+                static_cast<uint32_t>(desc.Format), cadenceInputs.requested, cadenceInputs.smoothing,
                 DlssNr::ResidualLimitStops(cfg.DlssNrResidualLimit.value_or_default()),
                 DlssNr::MinimumRatio(cfg.DlssNrMinRatio.value_or_default()), cadence.cadence, carried, observedFrame,
                 std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
@@ -4442,7 +4457,6 @@ PresentList Dx12Internal::g_presentList;
 UINT64 Dx12Internal::g_presentFenceValue = 0;
 unsigned long long Dx12Internal::g_presentFlip = 0;
 unsigned long long Dx12Internal::g_lastFgFlip = 0;
-static constexpr unsigned long long kFgHookTimeout = 16;
 // The upscaled route (HookMethod 1, and 0 until the upscaler hands over temporal inputs) never
 // enters the present-time body, so it keeps its own render count and last outcome here.
 // ReportRuntimeStatus reads both; that is what makes the status line route-agnostic.
@@ -5329,6 +5343,23 @@ void NoteSwapchainPresented(ID3D12CommandQueue* queue, PresentSignalSource sourc
     device->Release();
 }
 
+// What decides which of a present's entries has the frame (DlssNr_PresentBoundary.h, DecideEntry).
+static DlssNr::PresentBoundary::EntryInputs PresentEntryInputs(bool fgHook, bool boundary)
+{
+    const auto& state = State::Instance();
+
+    DlssNr::PresentBoundary::EntryInputs in;
+    in.boundary = boundary;
+    in.fgHook = fgHook;
+    in.boundaryLive = BoundaryLive();
+    in.synthesizedFg = state.activeFgInput == FGInput::Synthesized;
+    in.bridgeOrFgSwapchain =
+        state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 || state.currentFGSwapchain != nullptr;
+    in.flip = g_presentFlip;
+    in.lastFgFlip = g_lastFgFlip;
+    return in;
+}
+
 void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool fgHook, bool boundary)
 {
     const Config& cfg = *Config::Instance();
@@ -5345,27 +5376,27 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
         return;
     }
 
+    // Whether this call has the frame, and whether the present route runs: asked by the observers here and by the pass
+    // below, answered in one place (DlssNr_PresentBoundary.h).
+    using DlssNr::PresentBoundary::Entry;
+    const Entry entry = DlssNr::PresentBoundary::DecideEntry(PresentEntryInputs(fgHook, boundary));
+    const auto decide = [&]
+    {
+        return DlssNr::PresentBoundary::Decide(
+            BoundaryInputs(cfg.DlssNrHookMethod.value_or_default(), fgHook, boundary), g_temporalValid.load());
+    };
+
     PresentGuideIdentity::Present slObservedPresent {};
     // The opt-in owning real boundary exists even while NR warms up or refuses optional work.
-    const bool slBoundaryObserved = boundary &&
-                                    !(!fgHook && State::Instance().activeFgInput == FGInput::Synthesized &&
-                                      (State::Instance().swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 ||
-                                       State::Instance().currentFGSwapchain != nullptr)) &&
-                                    ObserveSlPresentBoundary(swapchain, queue, slObservedPresent);
+    const bool slBoundaryObserved =
+        boundary && entry != Entry::Synthesized && ObserveSlPresentBoundary(swapchain, queue, slObservedPresent);
 
     if (!boundary)
         DlssNr::SlBoundaryProbe::NoteWrappedPresent(queue, fgHook);
 
-    DlssNr::PresentDepthDx12::Observation depthObservation(
-        DlssNr::PresentDepthDx12::Active() &&
-            !(!fgHook && State::Instance().activeFgInput == FGInput::Synthesized &&
-              (State::Instance().swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 ||
-               State::Instance().currentFGSwapchain != nullptr)) &&
-            (boundary || !BoundaryLive()) &&
-            !(!fgHook && !boundary && g_lastFgFlip != 0 && (g_presentFlip - g_lastFgFlip) < kFgHookTimeout) &&
-            DlssNr::PresentBoundary::Decide(BoundaryInputs(cfg.DlssNrHookMethod.value_or_default(), fgHook, boundary),
-                                            g_temporalValid.load()) == DlssNr::PresentBoundary::PresentVerdict::Run,
-        swapchain, queue);
+    DlssNr::PresentDepthDx12::Observation depthObservation(DlssNr::PresentDepthDx12::Active() && entry == Entry::Own &&
+                                                               decide() == DlssNr::PresentBoundary::PresentVerdict::Run,
+                                                           swapchain, queue);
     DlssNr::PresentDepthDx12::InternalScope depthInternal;
 
     if (g_nr.failed || swapchain == nullptr || queue == nullptr)
@@ -5375,17 +5406,13 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
     // in the bridge's own host on the D3D11 bridge, and in the FG present hook (fgHook) on a native D3D12
     // swapchain. What reaches this entry instead is a wrapped swapchain of FFX's, and FFX presents every
     // frame, generated ones included; running here too put the model on each of them, after FG
-    // (synthesized-frame-generation.md, step 1 measured). On native D3D12 the g_lastFgFlip stand-down
-    // below would catch this only once the FG hook had recorded a pass; this holds from the first flip.
+    // (synthesized-frame-generation.md, step 1 measured). On native D3D12 Entry::BelowFgHook would catch
+    // this only once the FG hook had recorded a pass; this holds from the first flip.
     // Nothing is counted or noted as live either, so the status line counts base frames. Only while an
     // FG swapchain exists: without one, this entry is the only route the pass has. A bridge or a
     // swapchain fed by an upscaler keeps the route it had.
-    if (!fgHook && State::Instance().activeFgInput == FGInput::Synthesized &&
-        (State::Instance().swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 ||
-         State::Instance().currentFGSwapchain != nullptr))
-    {
+    if (entry == Entry::Synthesized)
         return;
-    }
 
     // The pass at the game's own Present owns every frame while it is live (nr-before-dlssg.md, step 1). The entries
     // below it -- the wrapped swapchain, which under the game's DLSS-G sees its generated presents too, and the FG
@@ -5396,7 +5423,7 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
             LOG_INFO("DLSS-NR present: the pass runs at the game's own Present, ahead of its frame generation, on the "
                      "game's queue (nr-before-dlssg.md, step 1)");
     }
-    else if (BoundaryLive())
+    else if (entry == Entry::BelowBoundary)
     {
         return;
     }
@@ -5408,14 +5435,10 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
     // FG present hook and the wrapped swapchain's hook reach here for the same flip, so the wrapped
     // entry does not count while it is standing down for the FG one -- the same rule that keeps it
     // from drawing twice below. (Read 2.00x on a 30 fps reprojection session before this check.)
-    const bool wrapStandsDown =
-        !fgHook && !boundary && g_lastFgFlip != 0 && (g_presentFlip - g_lastFgFlip) < kFgHookTimeout;
-
-    if (!wrapStandsDown)
+    if (entry != Entry::BelowFgHook)
         ++g_presentFlip;
 
-    const auto boundaryInputs = BoundaryInputs(cfg.DlssNrHookMethod.value_or_default(), fgHook, boundary);
-    const auto verdict = DlssNr::PresentBoundary::Decide(boundaryInputs, g_temporalValid.load());
+    const auto verdict = decide();
 
     if (verdict == DlssNr::PresentBoundary::PresentVerdict::Upscaled)
     {
@@ -5427,7 +5450,7 @@ void RunPresentPass(IDXGISwapChain3* swapchain, ID3D12CommandQueue* queue, bool 
         return;
     }
 
-    if (wrapStandsDown)
+    if (entry == Entry::BelowFgHook)
         return;
 
     // HookMethod=2 under the game's own DLSS-G, on this entry below it: the frame is shown as the game drew it rather
@@ -7608,6 +7631,13 @@ PulseStatus GetPulseStatus()
 {
     std::lock_guard<std::mutex> lock(g_pulse.statusMutex);
     return g_pulse.status;
+}
+
+Effect::Reading GetEffectReading()
+{
+    g_effectAskedAtMs = NowMs();
+    std::lock_guard<std::mutex> lock(g_pulse.statusMutex);
+    return g_pulse.effectReading;
 }
 
 void Shutdown()

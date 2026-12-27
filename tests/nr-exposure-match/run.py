@@ -72,8 +72,8 @@ guard('UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(), Dl
 diagnostics = read('retoque/shaders/dlssnr/DlssNr_Dx12_Diagnostics.cpp')
 update = diagnostics[diagnostics.index('void UpdatePulse('):]
 update = update[:update.index('\n}\n')]
-guard('if ((!enabled && !meter) || !DlssNr_Pulse_Dx12::Available())' in update,
-      'with the metric and the meter off the pulse pass stops, as before')
+guard('if ((!enabled && !meter && !effect) || !DlssNr_Pulse_Dx12::Available())' in update,
+      'with the metric, the meter and the effect reading off the pulse pass stops')
 guard('if (enabled && g_pulse.tracker.Add(' in update, 'the meter alone files nothing under the pulse metric')
 
 menu = read('retoque/dlssnr/DlssNr_Menu.cpp')

@@ -376,6 +376,34 @@ void PublishPulse(bool running, bool failed)
     g_pulse.status.words = g_pulse.tracker.Latest().Words();
 }
 
+static void PublishEffect(const DlssNr::Effect::Reading& reading)
+{
+    std::lock_guard<std::mutex> lock(g_pulse.statusMutex);
+    g_pulse.effectReading = reading;
+}
+
+static void ResetEffect()
+{
+    g_pulse.effect.Reset();
+    PublishEffect({});
+}
+
+// One more measured frame, and a line in the log when what it comes to changes: a session's log then says whether the
+// edit could be seen, not only that it was composed.
+static void AddEffect(const DlssNr::Effect::Sample& sample)
+{
+    g_pulse.effect.Add(sample);
+    const auto reading = g_pulse.effect.Latest();
+    PublishEffect(reading);
+
+    if (reading.verdict == DlssNr::Effect::Verdict::Measuring || reading.verdict == g_pulse.effectSaid)
+        return;
+    g_pulse.effectSaid = reading.verdict;
+    LOG_INFO("DLSS-NR effect: the edit moves {:.2f}% of the frame's light, {:.2f}% where it is strongest: {}",
+             reading.frame * 100.0, reading.regions * 100.0,
+             reading.verdict == DlssNr::Effect::Verdict::Faint ? "too little to notice" : "visible");
+}
+
 // Off: the pass is parked, the readings forgotten. Its slots' readbacks may still be in flight; they belong to the
 // parked object and are freed with it.
 static void StopPulseLocked()
@@ -393,6 +421,7 @@ static void StopPulseLocked()
     g_pulse.tracker.Reset();
     g_pulse.logGate.Reset();
     PublishPulse(false, false);
+    ResetEffect();
 }
 
 // Once per Dispatch, after everything that writes the target. Collects the readbacks that completed, oldest first;
@@ -403,23 +432,29 @@ static void StopPulseLocked()
 // `meter`: the exposure scan's match wants the game's frame's light ([DlssNr] ScanMatch,
 // docs/dlssnr/design/exposure-scan-match.md). The same reduction serves it, so the pass also runs for the meter alone;
 // the metric's window, log and steps then stay empty, as with the metric off.
-void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool enabled, bool meter,
-                 ID3D12Resource* target, ID3D12Resource* input, bool wrote, uint32_t width, uint32_t height,
-                 uint32_t format, uint32_t cadenceRequested, bool cadenceSmoothing, float residualLimit, float minRatio,
-                 uint32_t cadenceInEffect, bool carried, uint64_t present, int64_t nowMs)
+//
+// `effect`: the menu is open and shows how much the edit changes the picture (DlssNr_Effect.h); the same reduction
+// again. `linearLight`: the frame holds light, not tone-mapped codes.
+void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool enabled, bool meter, bool effect,
+                 bool linearLight, ID3D12Resource* target, ID3D12Resource* input, bool wrote, uint32_t width,
+                 uint32_t height, uint32_t format, uint32_t cadenceRequested, bool cadenceSmoothing,
+                 float residualLimit, float minRatio, uint32_t cadenceInEffect, bool carried, uint64_t present,
+                 int64_t nowMs)
 {
-    if ((!enabled && !meter) || !DlssNr_Pulse_Dx12::Available())
+    if ((!enabled && !meter && !effect) || !DlssNr_Pulse_Dx12::Available())
     {
         StopPulseLocked();
         return;
     }
 
-    // The meter alone: nothing is filed under the metric, so turning it on later starts its window afresh.
+    // Without the key nothing is filed under the metric, so turning it on later starts its window afresh.
     if (!enabled)
     {
         g_pulse.tracker.Reset();
         g_pulse.logGate.Reset();
     }
+    if (!effect)
+        ResetEffect();
 
     if (g_pulse.pass != nullptr && !g_pulse.pass->BuiltFor(device))
         StopPulseLocked();
@@ -461,6 +496,9 @@ void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool 
         if (slot.stale)
             continue;
 
+        if (effect && slot.effect)
+            AddEffect(g_pulse.pass->EffectSample(done[k], slot.linearLight));
+
         if (enabled && g_pulse.tracker.Add(slot.seq, slot.ms, slot.kind, g_pulse.pass->Light(done[k]), slot.cadence))
         {
             PublishPulse(true, false);
@@ -480,6 +518,7 @@ void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool 
         for (auto& slot : g_pulse.slots)
             slot.stale = slot.pending;
         PublishPulse(true, false);
+        ResetEffect();
     }
 
     // One measurement per present: a title that runs the pass twice in one shows two views, and a step between them
@@ -517,6 +556,8 @@ void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool 
                 slot.kind = DlssNr::Pulse::KindOf(cadenceInEffect, carried);
                 slot.cadence = cadenceRequested;
                 slot.preExposure = g_nr.gamePreExposure;
+                slot.effect = effect;
+                slot.linearLight = linearLight;
                 g_pulse.next = (g_pulse.next + 1) % DLSSNR_PULSE_SLOTS;
             }
         }

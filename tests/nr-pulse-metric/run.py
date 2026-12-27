@@ -47,8 +47,8 @@ assert uav == list(range(int(re.search(r'kUavCount = (\d+)', pass_h).group(1))))
 grid = int(re.search(r'constexpr unsigned kGrid = (\d+);', header).group(1))
 assert int(re.search(r'static const uint kGrid = (\d+);', shader).group(1)) == grid
 assert 'cmdList->Dispatch(kGrid, kGrid, 1);' in pass_cpp
-assert 'gGrid[groupId.xy] = float4(gSum[0], 0.0);' in shader
-assert '[numthreads(8, 8, 1)]' in shader and 'groupshared float3 gSum[64];' in shader
+assert 'gGrid[groupId.xy] = gSum[0];' in shader
+assert '[numthreads(8, 8, 1)]' in shader and 'groupshared float4 gSum[64];' in shader
 
 # Its bytecode is optional: included only behind __has_include, and named as the build comment says.
 assert '#if __has_include("precompile/DlssNr_Pulse_Shader.h")' in pass_cpp
@@ -62,8 +62,8 @@ update = renderer[renderer.index('void UpdatePulse('):]
 update = update[:update.index('\n}\n')]
 assert renderer.count('new DlssNr_Pulse_Dx12(') == 1 and 'new DlssNr_Pulse_Dx12(' in update
 # With the exposure scan's meter ([DlssNr] ScanMatch, docs/dlssnr/design/exposure-scan-match.md) the pass also runs
-# for the meter alone; with both off it is built and records nothing, as before.
-off = update.index('if ((!enabled && !meter) || !DlssNr_Pulse_Dx12::Available())')
+# for the meter alone, and for the menu's effect reading (tests/nr-effect); with all three off it is not built.
+off = update.index('if ((!enabled && !meter && !effect) || !DlssNr_Pulse_Dx12::Available())')
 assert off < update.index('StopPulseLocked();', off) < update.index('new DlssNr_Pulse_Dx12(')
 assert renderer.count('UpdatePulse(cmdList, device, cfg.DlssNrPulseMetric.value_or_default(),') == 1
 assert renderer.count('g_pulse.pass->Record(') == 1

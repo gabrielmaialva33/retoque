@@ -21,6 +21,11 @@ void Full()
     Simple();
     Config::Instance()->DlssNrShowAllSettings = true;
 }
+void WeakEffect()
+{
+    Simple();
+    DlssNr::effect = { DlssNr::Effect::Verdict::Faint, 0.004, 0.012 };
+}
 void Presets() { Full(); }
 void Passes()
 {
@@ -195,6 +200,7 @@ const Scene scenes[] = { { "nr-off", Off, false, 900 },
                          { "advisor-rr-done-pt-BR-narrow", AdvisorRRDone, true, 5200, 420 },
                          { "advisor-running-pt-BR-narrow", AdvisorRunning, true, 1200, 420 },
                          { "advisor-aborted-pt-BR", AdvisorAborted, true, 5200, 420 },
+                         { "weak-effect-pt-BR", WeakEffect, true, 1200, 420 },
                          { "guard-simple-pt-BR", GuardSimple, true, 1200, 420 },
                          { "guard-full-pt-BR", GuardFull, true, 4200, 420 } };
 } // namespace Preview

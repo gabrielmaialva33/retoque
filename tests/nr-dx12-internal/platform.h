@@ -207,6 +207,19 @@ struct LogGate
 {
 };
 } // namespace Pulse
+namespace Effect
+{
+enum class Verdict
+{
+    Measuring
+};
+struct Reading
+{
+};
+struct Meter
+{
+};
+} // namespace Effect
 namespace PrivateSr
 {
 struct Feature

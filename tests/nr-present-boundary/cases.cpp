@@ -3,6 +3,7 @@
 #include <dlssnr/DlssNr_PresentBoundary.h>
 
 #include <cstdio>
+#include <initializer_list>
 
 namespace
 {
@@ -146,6 +147,74 @@ int main()
         NoteGameDlssg(autoBoundary);
         check(EffectiveMethod(autoBoundary) == 0, "a latched Auto is Auto again at the boundary");
         check(Decide(autoBoundary, true) == PresentVerdict::Run, "and runs there");
+    }
+
+    std::printf("which of a present's entries has the frame\n");
+    {
+        EntryInputs wrapped;
+        check(DecideEntry(wrapped) == Entry::Own, "the wrapped swapchain alone has it");
+
+        EntryInputs synth;
+        synth.synthesizedFg = true;
+        check(DecideEntry(synth) == Entry::Own, "synthesized FG without an FG swapchain changes nothing");
+        synth.bridgeOrFgSwapchain = true;
+        check(DecideEntry(synth) == Entry::Synthesized, "with one, the wrapped entry leaves the base frame to it");
+        synth.fgHook = true;
+        check(DecideEntry(synth) == Entry::Own, "and the FG hook has it");
+
+        EntryInputs below;
+        below.boundaryLive = true;
+        check(DecideEntry(below) == Entry::BelowBoundary, "a live boundary has every frame");
+        below.fgHook = true;
+        check(DecideEntry(below) == Entry::BelowBoundary, "the FG hook's too");
+        below.fgHook = false;
+        below.boundary = true;
+        check(DecideEntry(below) == Entry::Own, "the boundary itself does not stand down for itself");
+
+        EntryInputs flip;
+        flip.flip = 100;
+        check(DecideEntry(flip) == Entry::Own, "no FG hook has run yet");
+        flip.lastFgFlip = 100;
+        check(DecideEntry(flip) == Entry::BelowFgHook, "the FG hook had this flip");
+        flip.lastFgFlip = 100 - kFgHookTimeout + 1;
+        check(DecideEntry(flip) == Entry::BelowFgHook, "still its flips one short of the timeout");
+        flip.lastFgFlip = 100 - kFgHookTimeout;
+        check(DecideEntry(flip) == Entry::Own, "the wrapped entry takes over once the hook has gone quiet");
+    }
+
+    std::printf("every combination against the conditions RunPresentPass spelled out before DecideEntry\n");
+    {
+        unsigned seen[4] = {};
+        unsigned wrong = 0;
+        for (unsigned bits = 0; bits < 32; ++bits)
+        {
+            for (unsigned long long last : { 0ull, 1ull, 84ull, 85ull, 99ull, 100ull })
+            {
+                EntryInputs in;
+                in.boundary = (bits & 1) != 0;
+                in.fgHook = (bits & 2) != 0;
+                in.boundaryLive = (bits & 4) != 0;
+                in.synthesizedFg = (bits & 8) != 0;
+                in.bridgeOrFgSwapchain = (bits & 16) != 0;
+                in.flip = 100;
+                in.lastFgFlip = last;
+
+                // As written on 2026-12-26 (2ee22143), in the order the pass read them.
+                const bool synthesized = !in.fgHook && in.synthesizedFg && in.bridgeOrFgSwapchain;
+                const bool standsDown = !in.fgHook && !in.boundary && last != 0 && (in.flip - last) < 16;
+                const bool observed = !synthesized && (in.boundary || !in.boundaryLive) && !standsDown;
+                const Entry before = synthesized                       ? Entry::Synthesized
+                                     : !in.boundary && in.boundaryLive ? Entry::BelowBoundary
+                                     : standsDown                      ? Entry::BelowFgHook
+                                                                       : Entry::Own;
+
+                const Entry now = DecideEntry(in);
+                ++seen[static_cast<unsigned>(now)];
+                wrong += now != before || (now == Entry::Own) != observed;
+            }
+        }
+        check(wrong == 0, "the same answer in all 192");
+        check(seen[0] != 0 && seen[1] != 0 && seen[2] != 0 && seen[3] != 0, "and every answer is reached");
     }
 
     if (g_failures != 0)

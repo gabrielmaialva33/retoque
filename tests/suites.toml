@@ -236,7 +236,7 @@ domain = "nr"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 60
-summary = "The present pass under the game's own DLSS-G (DlssNr_PresentBoundary.h): HookMethod=2 declines on the entry below DLSS-G, Auto stays upscaled for the session, HookMethod=1 and OptiScaler's own FG untouched; source guards that both routes decide through it."
+summary = "The present pass under the game's own DLSS-G (DlssNr_PresentBoundary.h): HookMethod=2 declines on the entry below DLSS-G, Auto stays upscaled for the session, HookMethod=1 and OptiScaler's own FG untouched; which of a present's entries has the frame (DecideEntry), every combination against the conditions it replaced; source guards that both routes decide through it."
 
 [nr-present-sync]
 path = "nr-present-sync"
@@ -839,6 +839,14 @@ tier = "host"
 timeout = 120
 summary = "The pulse metric's CPU half (edit light from the grid, consecutive frames paired into light steps by kind, windows, reset, words, log rate, a synthetic cadence's pulse) and source guards on its pass: off builds and records nothing, one sample per present."
 
+[nr-effect]
+path = "nr-effect"
+domain = "nr"
+requires = ["python", "cxx"]
+tier = "host"
+timeout = 60
+summary = "How much the edit changes the picture (DlssNr_Effect.h): the share of light moved over the frame and its most changed regions, faint against visible, the window; source guards that only the open panel makes the renderer measure."
+
 [nr-zero-motion]
 path = "nr-zero-motion"
 domain = "nr"
@@ -958,6 +966,14 @@ requires = ["python", "wine-toolchain"]
 tier = "wine"
 timeout = 900
 summary = "Production D3D12 HDR conversion: exact HDR10/scRGB GPU identity, known edits, resource refusals and a real ten-bit swapchain/PQ-support probe; no NGX."
+
+[nr-effect-d3d12]
+path = "nr-effect-d3d12"
+domain = "nr"
+requires = ["python", "wine-toolchain"]
+tier = "wine"
+timeout = 300
+summary = "The effect reading on a real D3D12 device: the production pulse pass and bytecode over known pictures, its readback against the same sums on the CPU, and the verdict; no NGX."
 
 [nr-ab-compare]
 path = "nr-ab-compare"

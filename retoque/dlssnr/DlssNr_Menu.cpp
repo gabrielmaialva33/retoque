@@ -784,6 +784,26 @@ static void RenderGpuTiming(Config* config, bool nativeVulkan)
     RenderGpuTimingReadout();
 }
 
+// How much the edit changes the picture, or that it is too little to notice (docs/dlssnr/design/effect-reading.md).
+static void RenderEffectReading(Config* config)
+{
+    const auto effect = DlssNr::GetEffectReading();
+
+    if (effect.verdict == Effect::Verdict::Faint)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+        ImGui::TextWrapped(Localization::Tr("Weak effect: only %.1f%% of the picture's light changes."),
+                           effect.frame * 100.0);
+        ImGui::PopStyleColor();
+        // Present is no advice to someone already on it.
+        ImGui::TextWrapped("%s", config->DlssNrHookMethod.value_or_default() == 2
+                                     ? Localization::Tr("Raise Detail strength to see more of it.")
+                                     : Localization::Tr("Raise Detail strength, or try Hook method: Present."));
+    }
+    else if (effect.verdict == Effect::Verdict::Visible && config->DlssNrShowAllSettings.value_or_default())
+        ImGui::TextDisabled(Localization::Tr("Effect: %.1f%% of the picture's light changes."), effect.frame * 100.0);
+}
+
 static void RenderComparison(Config* config, bool nativeVulkan)
 {
     ImGui::SeparatorText(Localization::Tr("Compare"));
@@ -2021,6 +2041,11 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::TextWrapped("%s", Localization::Tr(routeNotice));
             ImGui::PopStyleColor();
         }
+
+        // "Running" is said of an edit nobody can see, too (docs/dlssnr/design/effect-reading.md). Asking is what makes
+        // the renderer measure, so nothing is asked where the pass is not running on D3D12.
+        if (enabled && !vulkan && routeNotice == nullptr && DlssNr::IsRunning())
+            RenderEffectReading(config);
 
         // The game runs its own NR through Streamline and every route stands down for it (DlssNr_SlNativeNr.h,
         // docs/dlssnr/design/streamline-native-nr.md). A statement, never a control: the game's NR is its own setting.

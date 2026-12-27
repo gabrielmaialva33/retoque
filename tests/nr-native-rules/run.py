@@ -58,8 +58,8 @@ here = Path(__file__).resolve().parent
 root = here.parents[1]
 nr = root / 'retoque'
 
-PASS_DIRS = [nr / 'shaders/dlssnr', nr / 'shaders/dlssnr/motion', nr / 'shaders/synth_motion']
-HOST_DIRS = [nr / 'dlssnr', nr / 'shaders/dlssnr', nr / 'shaders/dlssnr/motion', nr / 'shaders/synth_motion']
+PASS_DIRS = [nr / 'shaders/dlssnr', nr / 'shaders/synth_motion']
+HOST_DIRS = [nr / 'dlssnr', nr / 'shaders/dlssnr', nr / 'shaders/synth_motion']
 
 
 def strip_comments(text):

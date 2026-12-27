@@ -88,6 +88,46 @@ inline PresentVerdict Decide(const Inputs& in, bool temporalValid)
     return PresentVerdict::Run;
 }
 
+// One present can reach RunPresentPass more than once: at the game's own Present, in OptiScaler's FG present hook and
+// on the wrapped swapchain under both. Which of those calls has the frame is decided here, once per call; Decide then
+// says whether the present route runs at all.
+struct EntryInputs
+{
+    bool boundary = false;             // this call is the game's own Present, above its DLSS-G
+    bool fgHook = false;               // this call came through OptiScaler's own FG present hook
+    bool boundaryLive = false;         // the boundary ran the pass within the last half second
+    bool synthesizedFg = false;        // synthesized frame generation is the FG input
+    bool bridgeOrFgSwapchain = false;  // the D3D11 bridge, or an FG swapchain, exists
+    unsigned long long flip = 0;       // presents counted so far
+    unsigned long long lastFgFlip = 0; // the count when the FG hook last had a frame (0: never)
+};
+
+enum class Entry
+{
+    Own,           // this call has the frame
+    Synthesized,   // synthesized FG runs the pass on the base frame, in the bridge's host or the FG hook
+    BelowBoundary, // the pass at the game's own Present has every frame
+    BelowFgHook,   // the FG hook has this flip: not counted again, and no pass here
+};
+
+// How many presents after the FG hook's last one the wrapped entry still leaves to it.
+inline constexpr unsigned long long kFgHookTimeout = 16;
+
+inline Entry DecideEntry(const EntryInputs& in)
+{
+    // First, so the boundary stands down for it too.
+    if (!in.fgHook && in.synthesizedFg && in.bridgeOrFgSwapchain)
+        return Entry::Synthesized;
+
+    if (!in.boundary && in.boundaryLive)
+        return Entry::BelowBoundary;
+
+    if (!in.fgHook && !in.boundary && in.lastFgFlip != 0 && in.flip - in.lastFgFlip < kFgHookTimeout)
+        return Entry::BelowFgHook;
+
+    return Entry::Own;
+}
+
 inline constexpr const char* kDeclinedReason =
     "the game's DLSS-G interpolates before this pass; HookMethod=1 edits the frames it interpolates";
 

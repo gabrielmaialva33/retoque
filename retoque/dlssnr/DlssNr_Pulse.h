@@ -20,7 +20,8 @@
 
 namespace DlssNr::Pulse
 {
-// The GPU's grid: kGrid x kGrid tiles, each (luminance out, luminance in, pixels measured, 0) as RGBA32F.
+// The GPU's grid: kGrid x kGrid tiles, each (luminance out, luminance in, pixels measured, luminance the edit
+// moved) as RGBA32F. The metric reads the first three; the fourth is the effect reading's (DlssNr_Effect.h).
 constexpr unsigned kGrid = 16;
 constexpr unsigned kGridFloats = kGrid * kGrid * 4;
 

@@ -13,6 +13,7 @@
 #include <d3d12.h>
 #include <d3dx/d3dx12.h>
 #include <shaders/Shader_Dx12.h>
+#include <dlssnr/DlssNr_Effect.h>
 #include <dlssnr/DlssNr_Pulse.h>
 
 // Readbacks in flight. A slot is reused only once its last sample was collected; at sixteen, a frame is skipped
@@ -50,6 +51,10 @@ class DlssNr_Pulse_Dx12 : public Shader_Dx12
     // The game's frame's mean luminance from the slot's readback (DlssNr::Pulse::MeanInputLuma), for the exposure
     // scan's meter. NaN if nothing was measured.
     double InputLuma(uint32_t slot) const;
+
+    // How much of the frame's light the edit moved, from the slot's readback (DlssNr::Effect::Measure). Not valid if
+    // nothing was measured.
+    DlssNr::Effect::Sample EffectSample(uint32_t slot, bool linearLight) const;
 
   private:
     static constexpr uint32_t kSrvCount = 2;

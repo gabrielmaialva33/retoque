@@ -16,6 +16,7 @@
 #include <dlssnr/DlssNr_DetailStability.h>
 #include <dlssnr/DlssNr_CadenceAdaptive.h>
 #include <dlssnr/DlssNr_DetailStats.h>
+#include <dlssnr/DlssNr_Effect.h>
 #include <dlssnr/DlssNr_Pulse.h>
 #include <dlssnr/DlssNr_PresentGuideRing.h>
 #include <dlssnr/DlssNr_PresentGuideIdentity.h>
@@ -618,6 +619,8 @@ struct PulseSession
         DlssNr::Pulse::Kind kind = DlssNr::Pulse::Kind::Every;
         uint32_t cadence = 1;
         float preExposure = 1.0f; // the frame's, for the exposure scan's meter ([DlssNr] ScanMatch)
+        bool effect = false;      // the frame showed the edit, whole: it counts for the effect reading
+        bool linearLight = true;  // the frame held light rather than codes
         DlssNr::Submission::Usage usage {};
     };
 
@@ -635,9 +638,12 @@ struct PulseSession
     std::optional<Shape> shape;
     DlssNr::Pulse::Tracker tracker;
     DlssNr::Pulse::LogGate logGate;
+    DlssNr::Effect::Meter effect;
+    DlssNr::Effect::Verdict effectSaid = DlssNr::Effect::Verdict::Measuring; // the last one logged
 
     std::mutex statusMutex;
     DlssNr::PulseStatus status;
+    DlssNr::Effect::Reading effectReading;
 };
 
 struct EnlargeSession
@@ -889,10 +895,11 @@ void DetailMeasureCopy(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device,
                        ID3D12Resource* from, D3D12_RESOURCE_STATES fromState);
 void NotePulsePresent(uint64_t present);
 void PublishPulse(bool running, bool failed);
-void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool enabled, bool meter,
-                 ID3D12Resource* target, ID3D12Resource* input, bool wrote, uint32_t width, uint32_t height,
-                 uint32_t format, uint32_t cadenceRequested, bool cadenceSmoothing, float residualLimit, float minRatio,
-                 uint32_t cadenceInEffect, bool carried, uint64_t present, int64_t nowMs);
+void UpdatePulse(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool enabled, bool meter, bool effect,
+                 bool linearLight, ID3D12Resource* target, ID3D12Resource* input, bool wrote, uint32_t width,
+                 uint32_t height, uint32_t format, uint32_t cadenceRequested, bool cadenceSmoothing,
+                 float residualLimit, float minRatio, uint32_t cadenceInEffect, bool carried, uint64_t present,
+                 int64_t nowMs);
 bool BeginMeterDispatch(ID3D12GraphicsCommandList* cmdList);
 void CopyMeterToReadback(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, bool exposureBound);
 void ConsumeMeterReadback();

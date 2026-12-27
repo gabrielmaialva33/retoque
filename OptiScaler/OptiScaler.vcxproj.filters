@@ -2535,6 +2535,9 @@
     <ClInclude Include="..\retoque\shaders\dlssnr\DlssNr_Pulse_Dx12.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\dlssnr\DlssNr_Effect.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\dlssnr\DlssNr_Pulse.h">
       <Filter>Header Files</Filter>
     </ClInclude>

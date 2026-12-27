@@ -61,8 +61,10 @@ def guards():
     assert 'model.Present(' in observe and 'intervalUnknown' in observe and 'inflight' in observe
     present=block(core,'void RunPresentPass(')
     assert present.index('PresentDepthDx12::Observation')<present.index('if (g_nr.failed')
-    assert '(boundary || !BoundaryLive())' in present
-    assert 'kFgHookTimeout' in present.split('PresentDepthDx12::InternalScope')[0]
+    # The observer runs only for the entry that has the frame, on the present route (tests/nr-present-boundary).
+    observer=present[present.index('PresentDepthDx12::Observation depthObservation('):present.index('PresentDepthDx12::InternalScope')]
+    assert 'PresentDepthDx12::Active() && entry == Entry::Own &&' in observer
+    assert 'decide() == DlssNr::PresentBoundary::PresentVerdict::Run' in observer
     assert present.index('const size_t usableSlot = guides.decision.slot;')<present.index('PresentDepthDx12::Eligible(usableSlot)')
     assert capture.index('g_presentGuideRing.CommitRecord(')<capture.index('PresentDepthDx12::Captured(')
     assert 'frame.DepthSubrectBaseX == 0' in capture and 'frame.RenderSubrectWidth == depthDesc.Width' in capture
