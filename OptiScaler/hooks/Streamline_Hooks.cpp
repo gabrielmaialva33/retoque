@@ -2079,6 +2079,27 @@ sl::Result StreamlineHooks::sendDlssgOptions(const sl::ViewportHandle& viewport,
             else if (!enableDynamicMode)
                 newOptions.mode = sl::DLSSGMode::eOff;
         }
+
+        // The game's own count, which nothing else checks once the unlock has raised Streamline's ceiling over a
+        // provider whose gates it could not open. Only on an answer that is this provider's.
+        if (newOptions.mode == sl::DLSSGMode::eOn && state.dlssgMfgMax.has_value() &&
+            MfgUnlock::ProviderWithoutGates() &&
+            g_dlssgMfgGeneration.load(std::memory_order_acquire) == MfgUnlock::ProviderGeneration())
+        {
+            const auto maximum = static_cast<uint32_t>(std::max(state.dlssgMfgMax.value(), 1));
+
+            if (newOptions.numFramesToGenerate > maximum)
+            {
+                static std::atomic<uint32_t> logged { 0 };
+                if (logged.exchange(maximum, std::memory_order_relaxed) != maximum)
+                    LOG_WARN(
+                        "DLSSG: the game asks for {}x, but this DLSS-G reports {}x at most and the MFG unlock does "
+                        "not know it; held at {}x. A newer nvngx_dlssg.dll lifts this",
+                        newOptions.numFramesToGenerate + 1, maximum + 1, maximum + 1);
+
+                newOptions.numFramesToGenerate = maximum;
+            }
+        }
     }
 
     // Streamline's max can be over what an nvngx provider generates, the config's override stays for a provider with

@@ -1,6 +1,7 @@
 // Production wrapper orchestration slice with bounded fake modules and Win32 adapters.
 #include "MfgWrapperPolicy.h"
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <format>
 #include <string>
@@ -74,6 +75,7 @@ struct LiveOps
         ++warnings;                                                                                                    \
     } while (false)
 constexpr uint8_t kMaxGeneratedFrames = 5;
+// @@FACTS@@
 // @@PLAN@@
 enum class PatchStatus
 {
@@ -109,8 +111,14 @@ void Apply(HMODULE wrapper = nullptr)
 int main()
 {
     FakeModule first, second, third, bad, old;
+    // A wrapper whose ceiling is not known, or that is left alone, raises nothing.
+    FakeModule unknown;
+    unknown.bytes[1] = 4;
+    Apply(&unknown);
+    assert(writes == 0 && g_gateFacts == 0);
     game = &first;
     Apply(&first);
+    assert(g_gateFacts == kCeilingRaised);
     Apply(&second); // explicit private load while name lookup still returns the game
     assert(first.bytes[1] == 5 && second.bytes[1] == 5 && writes == 2);
     Apply(&first);

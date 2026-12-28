@@ -153,6 +153,8 @@ struct MfgUnlock
     static inline uint64_t generation = 0, tries = 0;
     static inline bool patchOnTry = false;
     static uint64_t ProviderGeneration() { return generation; }
+    static inline bool withoutGates = false;
+    static bool ProviderWithoutGates() { return withoutGates; }
     static void TryApply()
     {
         ++tries;

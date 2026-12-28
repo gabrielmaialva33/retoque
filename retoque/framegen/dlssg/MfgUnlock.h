@@ -67,6 +67,11 @@ bool PresetProviderObserved();
 // No module lookup, patcher lock or capability query. Load hooks publish after patching completes.
 uint64_t ProviderGeneration();
 
+// Streamline's own ceiling was raised while no provider seen has open gates (ours or another unlocker's): the game's
+// count then reaches a provider that never accepted it, and the picture can freeze above 2X
+// (dashdogy/MFG-Unlocker issue 149). The caller keeps the game's count within the reported maximum.
+bool ProviderWithoutGates();
+
 // Read-only gate census for the step-0 MFG probe (MfgProbe). Runs the same advertise/validate signature
 // search TryApply does, but through the plan-only path that records bytes and never writes, so it reports
 // whether each gate is present, absent, or already rewritten by another unlocker (Foreign) without

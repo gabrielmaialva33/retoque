@@ -175,6 +175,35 @@ int main(int argc, char** argv)
         set();
         require(Provider::gets == 3 && MfgUnlock::tries == 3, "generation arriving during a query was lost");
     }
+    else if (name == "game-count-held")
+    {
+        cfg->FGDLSSGOverrideInterpolationCount.reset();
+        options.numFramesToGenerate = 2;
+        set();
+        require(Provider::sent.numFramesToGenerate == 2, "the game's count changed with the unlock out of the way");
+        MfgUnlock::withoutGates = true;
+        set();
+        require(Provider::sent.numFramesToGenerate == 1, "a count over a closed provider's maximum went out");
+        require(Provider::sent.mode == sl::DLSSGMode::eOn, "frame generation went off instead of down to 2x");
+        // A provider that reports more takes what it reports.
+        Provider::max = 3;
+        ++MfgUnlock::generation;
+        set();
+        require(Provider::sent.numFramesToGenerate == 2, "a count within the maximum changed");
+        options.numFramesToGenerate = 5;
+        set();
+        require(Provider::sent.numFramesToGenerate == 3, "a count over the maximum went out");
+        // An answer from an earlier provider holds nothing.
+        ++MfgUnlock::generation;
+        Provider::result = sl::Result::eErrorNotInitialized;
+        set();
+        require(Provider::sent.numFramesToGenerate == 5, "a stale maximum held the new provider");
+        // Off stays off.
+        Provider::result = sl::Result::eOk;
+        options.mode = sl::DLSSGMode::eOff;
+        set();
+        require(Provider::sent.mode == sl::DLSSGMode::eOff, "off was turned on");
+    }
     else if (name == "auto-off")
     {
         cfg->FGDLSSGOverrideInterpolationCount.reset();

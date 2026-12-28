@@ -17,6 +17,11 @@ A wrapper-only getter rebind invalidates the cache even without a snippet genera
 Fake hook entry points are private class members, matching production, so a global cache helper
 cannot accidentally access them without receiving the selected getter explicitly.
 
+`game-count-held`: with the unlock's Streamline ceiling raised over a provider whose gates it does not know
+(`MfgUnlock::ProviderWithoutGates`), the game's own count is held at that provider's reported maximum; otherwise, or on a
+maximum an earlier provider reported, it goes out as asked. Without this a 3x request on such a provider can freeze the
+picture (dashdogy/MFG-Unlocker issue 149, DLSS-G 310.6). A host unit checks which providers count as closed.
+
 The `pause-request-*` cases drive the same production setter for PauseWithoutFrameGen's signal
 (`State::dlssgGameRequestsFg`): a call Streamline refused is not recorded, also on the own-DLSS-G path; a second
 accepted viewport stops any viewport from setting it, while a refused call from one is no viewport; and the menu's

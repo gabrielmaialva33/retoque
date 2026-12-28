@@ -29,6 +29,16 @@ std::atomic<HMODULE> g_mfgLastProvider { nullptr };
 std::atomic<uint64_t> g_presetRuntime { UINT64_MAX };
 MfgAmpere::Session g_ampere;
 
+// What ProviderWithoutGates answers from. A game can map an old provider beside the one NGX runs, so one provider with
+// open gates settles it for the session.
+enum GateFact : uint8_t
+{
+    kCeilingRaised = 1,
+    kClosedProviderSeen = 2,
+    kOpenProviderSeen = 4,
+};
+std::atomic<uint8_t> g_gateFacts { 0 };
+
 static void PublishProviderGeneration(HMODULE provider, bool updated)
 {
     const bool changed =
@@ -791,6 +801,11 @@ MfgUnlock::GateReport MfgUnlock::ProbeGates(HMODULE provider)
     return report;
 }
 
+bool MfgUnlock::ProviderWithoutGates()
+{
+    return g_gateFacts.load(std::memory_order_acquire) == (kCeilingRaised | kClosedProviderSeen);
+}
+
 uint64_t MfgUnlock::ProviderGeneration() { return g_mfgProviderGeneration.load(std::memory_order_acquire); }
 
 bool MfgUnlock::PresetProviderObserved() { return g_presetRuntime.load(std::memory_order_acquire) != UINT64_MAX; }
@@ -965,6 +980,10 @@ void MfgUnlock::TryApply(HMODULE provider, HMODULE wrapper)
                              MfgPatch::OutcomeName(outcome));
             }
 
+            const bool open = (Applied(advertise) && Applied(validate)) || advertiseMatch.kind == GateMatch::Foreign ||
+                              validateMatch.kind == GateMatch::Foreign;
+            g_gateFacts.fetch_or(open ? kOpenProviderSeen : kClosedProviderSeen, std::memory_order_release);
+
             if (advertiseMatch.kind == GateMatch::Foreign || validateMatch.kind == GateMatch::Foreign)
             {
                 const uint32_t arch =
@@ -1052,7 +1071,10 @@ void MfgUnlock::TryApply(HMODULE provider, HMODULE wrapper)
                                              ? FromOutcome(MfgPatch::Commit(clampPlan, ops))
                                              : PatchStatus::Miss;
         if (Applied(wrapperClamp))
+        {
             committed.insert(committed.end(), clampPlan.begin(), clampPlan.end());
+            g_gateFacts.fetch_or(kCeilingRaised, std::memory_order_release);
+        }
 
         std::vector<MfgPatch::Site> drsPlan;
         PatchStatus drsClamp = PatchStatus::Skip;
