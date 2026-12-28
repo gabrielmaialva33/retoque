@@ -69,7 +69,8 @@ the expand pass's per-pixel choice fixes ("Static overlays" in
 - **Background.** Outside the border band and a 24 px band around each element. Held to the
   small-pan thresholds.
 - **Band.** The 24 px around each element: block vectors blended across its edge, and the background
-  uncovered from behind it. Reported, not judged.
+  uncovered from behind it. Judged for the FidelityFX source: a mean endpoint error under 1.0 px
+  (`+8x`) and 1.5 px (`+8+8`), which the expand without the neighbouring blocks' vectors exceeds.
 
 The report prints every class per sequence, with each element's clear pixels (crosshair, panel,
 floating text) apart. Under `--source nvofa` the overlay is reported, not judged: that source has no

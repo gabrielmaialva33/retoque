@@ -16,6 +16,11 @@ it takes the smeared share of a static crosshair from 52% and 78% to 0.2% and 0.
 on the RTX 4090. Design and numbers:
 [Static overlays: a per-pixel choice in the expand](#static-overlays-a-per-pixel-choice-in-the-expand).
 
+Update 2026-12-28: **the expand pass also tries the vectors of the blocks around the pixel**, so the scene
+beside a static overlay stops taking a vector blended with the overlay's zero. The endpoint error within
+24 px of an overlay falls by 32% and 29%. Design and numbers:
+[Candidates from the blocks around](#candidates-from-the-blocks-around).
+
 Update 2026-09-28: **a second motion source**, NVIDIA's Optical Flow Accelerator, behind
 `[DlssNr] SynthMotionSource=auto|ffx|nvofa` (auto = ffx). Code is in; its two shaders are written but
 not compiled, so until `precompile/build.sh` runs the source reports itself unavailable and the guide
@@ -468,11 +473,8 @@ background it lands on. Zero wins when `c > 2 * d_bg + 8`. A plain 3x3 box would
 - **The background uncovered from behind a static overlay.** This is a band as wide as the motion, on
   the overlay's trailing side. It has no correspondence in the previous frame, and it may read zero
   where the previous frame happens to match at the same place.
-- **Mixed motions within a block.** The choice is `v` or zero only. At the edge of a moving object over
-  a *moving* background, the blended vector matches neither motion, and this rule cannot pick one of
-  the neighbouring block vectors. A candidate set (the four block vectors, their blend and zero, the
-  lowest cost winning) would cover that. It is not needed for the report, and would change the field
-  at every motion boundary, so it is left as a separate step.
+- **Mixed motions within a block.** The choice was `v` or zero only until 2026-12-28; see
+  [Candidates from the blocks around](#candidates-from-the-blocks-around).
 - **The NVOFA source** is not refined:
   - its luma is at most 540 lines, where a 2 px crosshair at 1440p is under 1 px and blurred into the
     background;
@@ -559,6 +561,47 @@ RTX 4090 under Proton, clocks locked, 1280x720, frames 6-13 of each sequence (pa
 Not tested here: FSR-FG's response to the field, and a real game. Generation Zero on Rafael's PC is
 the check, along with a native Windows run of the new binding (two more `R8_UINT` UAVs in the expand's
 table, the same format and access FidelityFX's search already uses there).
+
+### Candidates from the blocks around
+
+Status 2026-12-28: implemented, passing the GPU harness on the RTX 4090 under Proton. Not yet seen in a game.
+
+**Why.** The rule above fixed the overlay and left the scene beside it worse: a background pixel next to a HUD
+panel gets a blend of the camera's vector and the zero of the blocks the panel decided, and neither the blend
+nor zero is its motion. A comparison with Laminar's optical flow on the same scenes (2026-12-28) made it
+visible: its best passes were near 0.4-0.7 px there, ours 1.151 and 1.774.
+
+**The rule.** The candidates are zero and the vectors of the pixel's own block and the eight around it, each
+scored like `Sv` above. The cheapest replaces `v` under the same margin, `2 * S + 64 < Sv`; a tie between
+candidates goes to zero, then to the first listed. So everything said about the margin still holds: where the
+pair cannot tell, `v` stays. Vectors that repeat, that are zero or that lead outside the frame are skipped.
+The blocks are only tried where they disagree and `v` leaves more than the floor, so a uniform pan scores
+nothing more than before. Bindings, formats and constants do not change. The flow is read once per group into
+groupshared memory, instead of four times per pixel.
+
+**Measured** (clocks locked at 2100/10501 MHz; "before" is the run of the same day):
+
+| | Before | Nine blocks | 25 blocks (not kept) |
+|---|---|---|---|
+| Band EPE, `+8x` / `+8+8` | 1.151 / 1.774 px | 0.779 / 1.260 px | 0.746 / 1.175 px |
+| Band within 1 px | 76.9% / 72.8% | 85.5% / 81.9% | 86.1% / 82.7% |
+| Overlay smeared, all | 0.0% / 0.3% | 0.1% / 0.3% | 0.1% / 0.3% |
+| Clear overlay, mean vector | 0.131 / 0.218 px | 0.139 / 0.262 px | 0.143 / 0.274 px |
+| Pans, object, background | 0.000 px | 0.000 px | 0.000 px |
+| Cut, steady frames | 1.091 px | 1.091 px | 1.091 px |
+| Estimator, 1080p / 3440x1440 | 0.307 / 0.570 ms | 0.309 / 0.584 ms | 0.339 / 0.637 ms |
+
+- **25 blocks** gain 4-7% more in the band and cost 0.03-0.05 ms on every frame, so nine stay.
+- **Worst case.** A variant that scores all nine blocks at every pixel, with no skip, took 0.382 ms at 1080p and
+  0.754 ms at 3440x1440: 0.08 and 0.18 ms over "before" on this card, the most a scene whose blocks all
+  disagree should add.
+- **What remains in the band** includes the background uncovered from behind the overlay, which has no match in
+  the previous frame, and pixels with no neighbouring block that found the camera's motion.
+- **The overlay pays a little**: its clear pixels' mean vector rises by 0.01-0.04 px. The smeared share, what
+  frame generation drags, stays far under its 2% limit.
+
+The harness now judges the band (`BAND_EPE` in `tests/synth-motion-d3d12/run.py`), with ceilings under the
+figures of the version before this.
 
 ## 1. The problem, stated as narrowly as it actually is
 
