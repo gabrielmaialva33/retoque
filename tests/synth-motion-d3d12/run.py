@@ -80,8 +80,9 @@ NVOFA_SHADERS = ('SynthMotion_NvofaPrep_Shader.h', 'SynthMotion_NvofaExpand_Shad
 #                                    a mean |v| under OVERLAY_EPE px.
 #                        Before the expand's per-pixel choice (2026-09-28) the camera's block vector
 #                        was spread over them. The background away from the overlay is held to the
-#                        small-pan thresholds. The share of overlay pixels with |v| > 0.5 px, the
-#                        ambiguous pixels and the band around the elements are reported, never judged.
+#                        small-pan thresholds, the band around the elements to BAND_EPE. The share of
+#                        overlay pixels with |v| > 0.5 px and the ambiguous pixels are reported, never
+#                        judged.
 # Only frames where Ready() is true are scored: the estimator yields no field for FFX's five warm-up
 # frames after a reset. Every scored sequence must have at least MIN_READY such frames.
 # GPU time is reported, never judged; it is labelled with the clock state.
@@ -154,6 +155,10 @@ PAN_LARGE = dict(epe=2.0, within=0.80)
 STATIC = dict(epe=0.25, within=0.99)
 OBJECT_EPE, BACKGROUND_EPE = 2.0, 0.5
 OVERLAY_SMEARED, ELEMENT_SMEARED, OVERLAY_EPE = 0.02, 0.05, 0.5
+# The background within 24 px of an overlay element. Part of it was uncovered from behind the element and has no
+# match in the previous frame, so the ceiling is not near zero: it sits between the expand that chose between the
+# blend and zero only (1.151 and 1.774 px) and the one that also tries the blocks around (0.779 and 1.260 px).
+BAND_EPE = {'overlay_+8x': 1.0, 'overlay_+8+8': 1.5}
 OVERLAY_ELEMENTS = ('crosshair', 'panel', 'text')
 CUT_FRAME, ABANDON_FRAME = 8, 8
 CUT_WINDOW = 4  # SynthMotion::Estimator_Dx12::ReadbackSlots
@@ -473,6 +478,8 @@ def judge(report):
                                               f'vector over 0.5 px that reads another colour), limit '
                                               f'{OVERLAY_SMEARED * 100:.0f}%')
             check(ce < OVERLAY_EPE, f'{s["name"]}: clear overlay mean |v| {ce:.3f} >= {OVERLAY_EPE}')
+            band, limit = stat['band'][0], BAND_EPE[s['name']]
+            check(band < limit, f'{s["name"]}: mean EPE of the background beside the overlay {band:.3f} >= {limit}')
         else:
             notes.append(f'{s["name"]}: overlay not judged for {report.get("source")}, which has no per-pixel '
                          f'choice; {smeared * 100:.1f}% smeared')

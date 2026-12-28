@@ -11,17 +11,20 @@
 // the SECOND image, which is the previous frame). Level 0 is the colour's own resolution. So the
 // reconstruction is bilinear between block centres, with no sign or unit conversion.
 //
-// Then one choice per pixel, between that vector and zero (synthesized-motion.md, "Static overlays").
+// Then one choice per pixel, between that vector, zero and the vectors of the blocks around it
+// (synthesized-motion.md, "Static overlays" and "Candidates from the blocks around").
 // A thin static overlay -- a crosshair arm, a HUD stroke -- covers a small part of its block, the
 // moving world decides the block's vector, and without this the overlay is handed the camera's motion
-// and frame generation drags it along (Generation Zero, 2026-09-28). Both hypotheses are scored on the
-// level-0 luma pair over the 3x3 around the pixel, weighted 1-2-1 by 1-2-1:
-//   S0 = sum w * |cur(p + o) - prev(p + o)|        Sv = sum w * |cur(p + o) - prev(p + o + round(v))|
-// and zero is written only when 2 * S0 + 64 < Sv: zero must leave under half of v's error and be at
-// least 4 levels better on average. A tie -- flat content, a line along the motion, noise -- keeps v,
-// so a moving scene is never frozen. round() here takes halves away from zero, so every vector of half a
-// pixel or more is tested. Nothing is tested where it rounds to zero (the same hypothesis) or where
-// p + round(v) leaves the frame (content entering at the border has nothing to compare).
+// and frame generation drags it along (Generation Zero, 2026-09-28). The scene beside the overlay has the
+// opposite problem: its blend is pulled toward zero by the blocks the overlay decided. Every hypothesis is
+// scored on the level-0 luma pair over the 3x3 around the pixel, weighted 1-2-1 by 1-2-1:
+//   S(c) = sum w * |cur(p + o) - prev(p + o + round(c))|
+// and the cheapest replaces v only when 2 * S(c) + 64 < S(v): it must leave under half of v's error and be
+// at least 4 levels better on average. A tie -- flat content, a line along the motion, noise -- keeps v,
+// so a moving scene is never frozen; between candidates a tie goes to zero, then to the nearer listed. The
+// blocks are tried only where they disagree, so a uniform pan pays for zero alone. round() here takes halves
+// away from zero, so every vector of half a pixel or more is tested. Nothing is tested where p + round(v)
+// leaves the frame (content entering at the border has nothing to compare).
 //
 // gZero forces zeros (the estimator has no trustworthy field this frame). FFX already writes zero
 // vectors on a scene change and on the first frames after a reset, so this is belt and braces.
@@ -65,6 +68,47 @@ static const uint kZeroFloor = 64;
 // here, 2 loads per thread instead of 18. The displaced taps differ per pixel and stay texture loads.
 groupshared uint gsCurrent[10][10];
 groupshared uint gsPrevious[10][10];
+// The vectors of the group's own block and the eight around it.
+groupshared int2 gsFlow[9];
+
+uint DisplacedCost(int2 pixel, uint2 tid, int2 d, int2 last)
+{
+    uint sum = 0;
+
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            const uint w = uint((2 - abs(x)) * (2 - abs(y)));
+            const int current = int(gsCurrent[tid.y + 1 + y][tid.x + 1 + x]);
+            const int2 at = clamp(pixel + d + int2(x, y), int2(0, 0), last);
+            sum += w * uint(abs(current - int(r_luma_previous[at])));
+        }
+    }
+
+    return sum;
+}
+
+uint StillCost(uint2 tid)
+{
+    uint sum = 0;
+
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            const uint w = uint((2 - abs(x)) * (2 - abs(y)));
+            const uint2 tile = tid + uint2(1 + x, 1 + y);
+            sum += w * uint(abs(int(gsCurrent[tile.y][tile.x]) - int(gsPrevious[tile.y][tile.x])));
+        }
+    }
+
+    return sum;
+}
 
 [numthreads(8, 8, 1)]
 void CS(uint2 id : SV_DispatchThreadID, uint2 gid : SV_GroupID, uint2 tid : SV_GroupThreadID, uint gi : SV_GroupIndex)
@@ -85,6 +129,9 @@ void CS(uint2 id : SV_DispatchThreadID, uint2 gid : SV_GroupID, uint2 tid : SV_G
         gsCurrent[i / 10][i % 10] = r_luma[at];
         gsPrevious[i / 10][i % 10] = r_luma_previous[at];
     }
+    const int2 hi = int2(gFlowSize) - 1;
+    if (gi < 9)
+        gsFlow[gi] = r_flow[clamp(int2(gid) + int2(gi % 3, gi / 3) - 1, int2(0, 0), hi)];
     GroupMemoryBarrierWithGroupSync();
 
     if (any(id >= gExtent))
@@ -94,12 +141,14 @@ void CS(uint2 id : SV_DispatchThreadID, uint2 gid : SV_GroupID, uint2 tid : SV_G
     const float2 p = (float2(id) + 0.5f) / 8.0f - 0.5f;
     const int2 b0 = int2(floor(p));
     const float2 f = p - float2(b0);
-    const int2 hi = int2(gFlowSize) - 1;
 
-    const float2 v00 = float2(r_flow[clamp(b0, int2(0, 0), hi)]);
-    const float2 v10 = float2(r_flow[clamp(b0 + int2(1, 0), int2(0, 0), hi)]);
-    const float2 v01 = float2(r_flow[clamp(b0 + int2(0, 1), int2(0, 0), hi)]);
-    const float2 v11 = float2(r_flow[clamp(b0 + int2(1, 1), int2(0, 0), hi)]);
+    // The four blocks around the pixel are among the nine around its own.
+    const int2 corner = b0 - int2(gid) + 1;
+    const int first = corner.y * 3 + corner.x;
+    const float2 v00 = float2(gsFlow[first]);
+    const float2 v10 = float2(gsFlow[first + 1]);
+    const float2 v01 = float2(gsFlow[first + 3]);
+    const float2 v11 = float2(gsFlow[first + 4]);
 
     float2 v = lerp(lerp(v00, v10, f.x), lerp(v01, v11, f.x), f.y);
 
@@ -109,28 +158,46 @@ void CS(uint2 id : SV_DispatchThreadID, uint2 gid : SV_GroupID, uint2 tid : SV_G
     const int2 d = int2(sign(v)) * int2(floor(abs(v) + 0.5f));
     const int2 target = pixel + d;
 
-    if (any(d != 0) && all(target >= 0) && all(target <= last))
+    if (all(target >= 0) && all(target <= last))
     {
-        uint s0 = 0;
-        uint sv = 0;
+        bool agree = true;
+        for (uint n = 1; n < 9; ++n)
+            agree = agree && all(gsFlow[n] == gsFlow[0]);
 
-        [unroll]
-        for (int y = -1; y <= 1; ++y)
+        if (any(d != 0) || !agree)
         {
-            [unroll]
-            for (int x = -1; x <= 1; ++x)
-            {
-                const uint w = uint((2 - abs(x)) * (2 - abs(y)));
-                const int2 o = int2(x, y);
-                const uint2 tile = tid + uint2(1 + x, 1 + y);
-                const int current = int(gsCurrent[tile.y][tile.x]);
-                s0 += w * uint(abs(current - int(gsPrevious[tile.y][tile.x])));
-                sv += w * uint(abs(current - int(r_luma_previous[clamp(target + o, int2(0, 0), last)])));
-            }
-        }
+            const uint still = StillCost(tid);
+            const uint own = any(d != 0) ? DisplacedCost(pixel, tid, d, last) : still;
+            uint best = still;
+            int2 choice = int2(0, 0);
 
-        if (2 * s0 + kZeroFloor < sv)
-            v = float2(0.0f, 0.0f);
+            // Under the floor nothing can replace v, so nothing else is read.
+            if (!agree && own > kZeroFloor)
+            {
+                for (uint c = 0; c < 9; ++c)
+                {
+                    const int2 candidate = gsFlow[c];
+                    const int2 to = pixel + candidate;
+
+                    bool seen = all(candidate == 0) || any(to < 0) || any(to > last);
+                    for (uint k = 0; k < c; ++k)
+                        seen = seen || all(gsFlow[k] == candidate);
+
+                    if (seen)
+                        continue;
+
+                    const uint cost = DisplacedCost(pixel, tid, candidate, last);
+                    if (cost < best)
+                    {
+                        best = cost;
+                        choice = candidate;
+                    }
+                }
+            }
+
+            if (2 * best + kZeroFloor < own)
+                v = float2(choice);
+        }
     }
 
     rw_motion[id] = v;
