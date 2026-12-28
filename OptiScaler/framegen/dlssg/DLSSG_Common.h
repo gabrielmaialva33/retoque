@@ -101,4 +101,5 @@ class DLSSG_Common : public virtual IFGFeature
     void Activate() override final;
     void Deactivate() override final;
     bool SetInterpolatedFrameCount(UINT interpolatedFrameCount) override final { return true; }
+    void SetGameConstants(const sl::Constants& constants) override final;
 };

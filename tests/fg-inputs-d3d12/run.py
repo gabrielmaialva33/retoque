@@ -39,6 +39,10 @@ def generate():
     end = fakes.index('using VkImage =', begin)
     fakes = fakes[:begin] + fakes[end:]
     fakes = fakes.replace('    bool enabled = true;', '    bool enabled = true;\n    Option<bool> FGSkipReset;')
+    fakes = fakes.replace('struct State\n{\n', 'enum class FGNvngxReplacement\n{\n    None\n};\nstruct State\n{\n'
+                          '    FGNvngxReplacement activeFgNvngx = FGNvngxReplacement::None;\n', 1)
+    if 'activeFgNvngx' not in fakes:
+        raise RuntimeError('cannot add the FG provider to the State shim')
     resource = header[header.index('struct Dx12Resource'):header.index('struct LockedDx12Resource')]
     fakes = fakes.replace('// @resource@', resource)
     adapter = function(inputs, 'static std::optional<FG_ResourceType> GetResourceType(')
@@ -54,10 +58,15 @@ def generate():
     output = (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Common.cpp').read_text()
     begin = output.index('    sl::Constants constData = {};')
     end = output.index('    auto frameId = static_cast<uint32_t>(willDispatchFrame);', begin)
-    apply = '    _gameCamera.Apply(willDispatchFrame, constData);'
+    at = output.index('    const bool gameCamera =')
+    apply = output[at:output.index(';', at) + 1]
+    trace = next(line for line in output.splitlines(True) if 'LOG_TRACE(' in line and 'gameCamera' in line)
     if output.count(apply) != 1:
         raise RuntimeError('cannot instrument camera mutation')
-    camera = output[begin:end]
+    camera = output[begin:end].replace(trace, '')
+    apply_call = apply[apply.index('_gameCamera.Apply('):]
+    camera = camera.replace(apply, apply_call)
+    apply = apply_call
     # Preserve the actual order, including backend metadata assignments which could overwrite the camera.
     ortho = '    constData.orthographicProjection = sl::Boolean::eFalse;'
     camera = camera.replace(ortho, '#ifdef MUTATE_CAMERA_ORDER\n' + apply + '\n#endif\n' + ortho)

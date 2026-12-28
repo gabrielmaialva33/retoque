@@ -8,7 +8,8 @@
 #include <mutex>
 #include <optional>
 
-// Own only camera values. No chained SDK pointers or game-owned memory crosses the input/present threads.
+// The camera and motion values a Streamline game sent, per frame. No chained SDK pointers or game-owned memory crosses
+// the input/present threads.
 template <size_t Count> class DlssgGameCamera
 {
     struct Entry
@@ -71,12 +72,32 @@ template <size_t Count> class DlssgGameCamera
                InversePair(data.clipToPrevClip, data.prevClipToClip);
     }
 
-    static void CopyCamera(sl::Constants& output, const sl::Constants& data)
+    static bool Answered(sl::Boolean value) { return value == sl::Boolean::eFalse || value == sl::Boolean::eTrue; }
+
+    static bool Placed(const sl::float3& position)
     {
-        output.cameraViewToClip = data.cameraViewToClip;
-        output.clipToCameraView = data.clipToCameraView;
+        return Finite(position) && (position.x != 0.0f || position.y != 0.0f || position.z != 0.0f);
+    }
+
+    // UE's infinite reversed projection, for which Sl_Inputs::setConstants rebuilds the position (same condition there)
+    static bool UnrealProjection(const sl::Constants& data)
+    {
+        const auto& proj = data.cameraViewToClip;
+        return data.orthographicProjection != sl::Boolean::eTrue && proj[2].z == 0.0f && proj[2].w == 1.0f &&
+               proj[3].z > 0.0f && proj[3].w == 0.0f && proj[0].x != 0.0f && proj[1].y != 0.0f;
+    }
+
+    static void CopyMovement(sl::Constants& output, const sl::Constants& data)
+    {
         output.clipToPrevClip = data.clipToPrevClip;
         output.prevClipToClip = data.prevClipToClip;
+    }
+
+    static void CopyCamera(sl::Constants& output, const sl::Constants& data)
+    {
+        CopyMovement(output, data);
+        output.cameraViewToClip = data.cameraViewToClip;
+        output.clipToCameraView = data.clipToCameraView;
         output.orthographicProjection = data.orthographicProjection;
 
         if (Matrix(data.clipToLensClip))
@@ -85,7 +106,10 @@ template <size_t Count> class DlssgGameCamera
             output.cameraPinholeOffset = data.cameraPinholeOffset;
         if (Finite(data.cameraPos) && Finite(data.cameraUp) && Finite(data.cameraRight) && Finite(data.cameraFwd))
         {
-            output.cameraPos = data.cameraPos;
+            // Unreal's own position doesn't follow the world, the one the input rebuilt does. Any other game's belongs
+            // to this frame, the input's slot may already hold a later one.
+            if (!UnrealProjection(data) || !Placed(output.cameraPos))
+                output.cameraPos = data.cameraPos;
             output.cameraUp = data.cameraUp;
             output.cameraRight = data.cameraRight;
             output.cameraFwd = data.cameraFwd;
@@ -98,6 +122,15 @@ template <size_t Count> class DlssgGameCamera
             output.cameraFOV = data.cameraFOV;
         if (Finite(data.cameraAspectRatio) && data.cameraAspectRatio > 0)
             output.cameraAspectRatio = data.cameraAspectRatio;
+
+        // How the game's motion vectors read
+        if (Answered(data.cameraMotionIncluded))
+            output.cameraMotionIncluded = data.cameraMotionIncluded;
+        if (Answered(data.motionVectors3D))
+            output.motionVectors3D = data.motionVectors3D;
+        output.motionVectorsInvalidValue = data.motionVectorsInvalidValue;
+        if (Finite(data.minRelativeLinearDepthObjectSeparation))
+            output.minRelativeLinearDepthObjectSeparation = data.minRelativeLinearDepthObjectSeparation;
     }
 
   public:
@@ -122,13 +155,17 @@ template <size_t Count> class DlssgGameCamera
         }
     }
 
-    bool Apply(uint64_t frame, sl::Constants& output)
+    // everything: the whole camera, else only its movement since the previous frame
+    bool Apply(uint64_t frame, sl::Constants& output, bool everything)
     {
         std::scoped_lock lock(_mutex);
         const auto& entry = _entries[frame % Count];
         if (entry.frame != frame || !entry.camera)
             return false;
-        CopyCamera(output, *entry.camera);
+        if (everything)
+            CopyCamera(output, *entry.camera);
+        else
+            CopyMovement(output, *entry.camera);
         return true;
     }
 

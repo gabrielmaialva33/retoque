@@ -8,7 +8,7 @@ the production camera-construction/`SetConstants` output statements, input-frame
 ASan/UBSan. It covers high external frame IDs, present resetting the logical counter, queued
 versus resource-driven dispatch decisions with different frame-ahead allowances, untagged older frames,
 delayed input, exact dispatch selection, invalid replacements, missing constants at ring reuse,
-deactivation/resource release, Unreal fallback, invalid/incomplete matrix groups, optional
+deactivation/resource release, the Unreal projection and position, replacements, Streamline 1, invalid/incomplete matrix groups, optional
 lens/pose validation and concurrent input/present access.
 
 The DirectX projection constructor and SDK callback are fakes. This verifies CPU forwarding

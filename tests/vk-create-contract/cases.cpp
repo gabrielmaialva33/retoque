@@ -367,6 +367,7 @@ void Apply(const Setup& setup, std::initializer_list<FakeGpu*> gpus)
 
 struct Outcome
 {
+    VkDevice device = VK_NULL_HANDLE;
     Received got;
     Received game;
     std::vector<std::string> gameViolations;
@@ -420,6 +421,7 @@ Outcome Create(const Setup& setup, FakeGpu& gpu, Request& request, const std::st
 
     const std::string where = label + " [" + gpu.name + " " + setup.Label() + "]";
     Check(result == VK_SUCCESS && device != VK_NULL_HANDLE, where + ": the create did not reach the driver");
+    outcome.device = device;
     outcome.got = ReceivedBy(device);
     const auto observation = DlssNr::VkPre::Runtime::Take(device);
     Check(observation.has_value() == (!setup.skip && !setup.d3d), where + ": observer install routing");
@@ -756,6 +758,95 @@ void NrCreatesSerialized()
             Check(overlapped, "NR off: two creates no longer overlap inside the driver (the NR-off path changed)");
         std::cout << "  nr=" << nr << ": " << (overlapped ? "overlapped inside the driver" : "serialized") << "\n";
     }
+}
+
+// Custom providers make the hook ask the driver up to three times: with what all of them need, with only the selected
+// ones', and with the game's own. Create() checks that the observer saw the request the driver accepted.
+void CustomProvidersFallback()
+{
+    const std::string selected = "VK_TEST_selected"; // names nothing else asks for
+    const std::string other = "VK_TEST_other";
+    CustomVulkan::gProviders = { { "selected", selected, true }, { "other", other, false } };
+
+    const auto gpuWithBoth = [&]
+    {
+        auto gpu = NvidiaGpu(VK_API_VERSION_1_3);
+        gpu->extensions.insert(gpu->extensions.end(), { selected, other });
+        return gpu;
+    };
+
+    struct Expected
+    {
+        std::set<std::string> refuses;
+        int attempts;
+        bool hasSelected, hasOther;
+    };
+    for (bool nr : { false, true })
+    {
+        for (const auto& expected : { Expected { {}, 1, true, true }, Expected { { other }, 2, true, false },
+                                      Expected { { selected }, 3, false, false } })
+        {
+            auto gpu = gpuWithBoth();
+            gpu->refuses = expected.refuses;
+            Setup setup;
+            setup.nr = nr;
+            Apply(setup, { gpu.get() });
+            const auto outcome = CreateShape(setup, *gpu, Shape::Modern, "custom providers");
+            Check(gpu->attempts == expected.attempts, "custom providers: the driver was asked " +
+                                                          std::to_string(gpu->attempts.load()) + " times, not " +
+                                                          std::to_string(expected.attempts));
+            Check(outcome.got.Has(selected) == expected.hasSelected && outcome.got.Has(other) == expected.hasOther,
+                  "custom providers: the device has " + Join(outcome.got.extensions));
+
+            std::scoped_lock lock(CustomVulkan::reportedMutex);
+            const auto& sets = CustomVulkan::reported.at(outcome.device);
+            Check(sets.size() == 2, "custom providers: every provider is reported once");
+            for (const auto& set : sets)
+                Check(set.refused != (set.provider == "selected" ? expected.hasSelected : expected.hasOther),
+                      "custom providers: " + set.provider + " is reported as it is not");
+        }
+    }
+
+    // OptiScaler's own devices and the D3D layers' never get them
+    for (bool d3d : { false, true })
+    {
+        auto gpu = gpuWithBoth();
+        Setup setup;
+        setup.skip = !d3d;
+        setup.d3d = d3d;
+        Apply(setup, { gpu.get() });
+        const auto outcome = CreateShape(setup, *gpu, Shape::Modern, "custom providers, not the game's device");
+        Check(gpu->attempts == 1 && !outcome.got.Has(selected) && !outcome.got.Has(other),
+              "custom providers: a device that isn't the game's was changed");
+    }
+
+    // With NR on every one of the three attempts holds the driver-init gate, so nothing else is in the driver
+    auto gpuA = gpuWithBoth();
+    auto gpuB = gpuWithBoth();
+    gpuA->refuses = { selected };
+    Setup setup;
+    setup.nr = true;
+    Apply(setup, { gpuA.get(), gpuB.get() });
+    gMostInDriver = 0;
+    Gate aInDriver;
+    gpuA->onEntry = [&]
+    {
+        aInDriver.Open();
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    };
+    gpuB->onEntry = [] { std::this_thread::sleep_for(std::chrono::milliseconds(60)); };
+    std::thread threadA([&] { CreateShape(setup, *gpuA, Shape::Modern, "gated A"); });
+    std::thread threadB(
+        [&]
+        {
+            aInDriver.Wait();
+            for (int i = 0; i < 3; i++)
+                CreateShape(setup, *gpuB, Shape::Modern, "gated B");
+        });
+    threadA.join();
+    threadB.join();
+    Check(gMostInDriver == 1, "NR on: a custom provider attempt reached the driver next to another create");
+    CustomVulkan::gProviders.clear();
 }
 
 // A create made on the same thread while the driver is still reading the outer request. The spoofing's lists are
@@ -1295,6 +1386,7 @@ int main(int argc, char** argv)
         { "interleaved-mixed", InterleavedMixed },
         { "nested-create-in-driver", NestedCreateInDriver },
         { "nr-creates-serialized", NrCreatesSerialized },
+        { "custom-providers", CustomProvidersFallback },
         { "antilag-crosstalk", AntiLagCrosstalk },
         { "antilag-device-change", AntiLagDeviceChange },
         { "capabilities-native", CapabilitiesNative },

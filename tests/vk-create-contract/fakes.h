@@ -298,6 +298,7 @@ template <typename T> static size_t BitIndex(VkBool32 T::* member)
 struct FakeGpu
 {
     std::string name;
+    std::set<std::string> refuses; // extensions the driver fails the create for, though it offers them
     uint32_t apiVersion = VK_API_VERSION_1_3;
     std::vector<std::string> extensions;
     std::set<std::pair<VkStructureType, size_t>> unsupported; // feature bits the device lacks
@@ -310,6 +311,7 @@ struct FakeGpu
         IncompleteOnce, // the last extension appears between the two queries: the first data query is VK_INCOMPLETE
     } enumerate = Enumerate::Ok;
     std::atomic<int> dataQueries { 0 };
+    std::atomic<int> attempts { 0 }; // times the driver was asked for a device
 
     // onEntry runs at vkCreateDevice entry, before the driver reads anything; inCreate after it copied the request,
     // before it reads the request again and returns. A case uses them to hold one thread's create while another
@@ -614,12 +616,25 @@ struct FakeDevice
 static std::mutex gDevicesMutex;
 static std::vector<std::unique_ptr<FakeDevice>> gDevices;
 static std::atomic<int> gCreates { 0 };
+static std::atomic<int> gInDriver { 0 };     // creates inside the driver right now
+static std::atomic<int> gMostInDriver { 0 }; // the most at once
 
 static VKAPI_ATTR VkResult VKAPI_CALL FakeCreateDevice(VkPhysicalDevice physicalDevice,
                                                        const VkDeviceCreateInfo* pCreateInfo,
                                                        const VkAllocationCallbacks*, VkDevice* pDevice)
 {
     auto& gpu = *Gpu(physicalDevice);
+    struct Inside
+    {
+        Inside()
+        {
+            const int now = ++gInDriver;
+            for (int most = gMostInDriver; now > most && !gMostInDriver.compare_exchange_weak(most, now);)
+                ;
+        }
+        ~Inside() { --gInDriver; }
+    } inside;
+    ++gpu.attempts;
     if (gpu.onEntry)
         gpu.onEntry();
 
@@ -630,6 +645,9 @@ static VKAPI_ATTR VkResult VKAPI_CALL FakeCreateDevice(VkPhysicalDevice physical
 
     if (gpu.inCreate)
         gpu.inCreate();
+
+    if (std::ranges::any_of(gpu.refuses, [&](const auto& extension) { return device->received.Has(extension); }))
+        return VK_ERROR_INITIALIZATION_FAILED;
 
     // Every pointer the request holds is read again just before returning: storage freed or reused while the
     // driver ran shows up here, as a difference or as an ASan report.
@@ -727,3 +745,84 @@ inline std::optional<ObservedCreate> Take(VkDevice device)
     return result;
 }
 } // namespace DlssNr::VkPre::Runtime
+
+// What custom providers need, reduced to one extension each. Which sets a real vulkan_requirements.ini turns on is
+// upstream's (misc/CustomVulkan.cpp); here it matters what the hook does with the longer request.
+namespace CustomProviders
+{
+enum class Kind
+{
+    Dlss
+};
+}
+namespace CustomVulkan
+{
+struct Provider
+{
+    std::string name;
+    std::string extension;
+    bool selected = false;
+    CustomProviders::Kind kind = CustomProviders::Kind::Dlss;
+};
+struct Instance
+{
+    uint32_t apiVersion = VK_API_VERSION_1_0;
+    std::vector<std::string> extensions;
+};
+struct SetState
+{
+    std::string provider;
+    CustomProviders::Kind kind = CustomProviders::Kind::Dlss;
+    bool refused = false;
+};
+inline std::vector<Provider> gProviders;
+inline std::vector<Provider> Providers() { return gProviders; }
+
+class DeviceCreateInfo
+{
+  public:
+    DeviceCreateInfo(VkPhysicalDevice, const VkDeviceCreateInfo& original, const Instance&,
+                     PFN_vkGetPhysicalDeviceFeatures2, const std::vector<Provider>& providers)
+        : _info(original),
+          _names(original.ppEnabledExtensionNames, original.ppEnabledExtensionNames + original.enabledExtensionCount)
+    {
+        for (const auto& provider : providers)
+        {
+            _sets.push_back({ provider.name, provider.kind });
+            if (std::ranges::any_of(_names, [&](const char* name) { return provider.extension == name; }))
+                continue;
+            _owned.push_back(std::make_unique<std::string>(provider.extension));
+            _names.push_back(_owned.back()->c_str());
+        }
+        _info.ppEnabledExtensionNames = _names.data();
+        _info.enabledExtensionCount = (uint32_t) _names.size();
+    }
+    DeviceCreateInfo(const DeviceCreateInfo&) = delete;
+    DeviceCreateInfo& operator=(const DeviceCreateInfo&) = delete;
+
+    const VkDeviceCreateInfo& Info() const { return _info; }
+    const std::vector<SetState>& Sets() const { return _sets; }
+    bool Changes() const { return !_owned.empty(); }
+    std::vector<SetState> RefusedSets() const
+    {
+        auto sets = _sets;
+        for (auto& set : sets)
+            set.refused = true;
+        return sets;
+    }
+
+  private:
+    VkDeviceCreateInfo _info;
+    std::vector<const char*> _names;
+    std::vector<std::unique_ptr<std::string>> _owned;
+    std::vector<SetState> _sets;
+};
+
+inline std::mutex reportedMutex;
+inline std::unordered_map<VkDevice, std::vector<SetState>> reported;
+inline void DeviceCreated(VkDevice device, std::vector<SetState> sets)
+{
+    std::scoped_lock lock(reportedMutex);
+    reported[device] = std::move(sets);
+}
+} // namespace CustomVulkan

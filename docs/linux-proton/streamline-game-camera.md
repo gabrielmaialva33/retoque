@@ -9,9 +9,18 @@ DLSS-G currently reconstructs a symmetric projection from near/far/FOV and repla
 transforms with identity. Streamline games already supply their actual projection, its inverse and
 the transforms between current and previous clip space. Forward that camera group when all four
 matrices are finite, initialized and mutually inverse; reject empty/identity projections and retain
-the existing reconstruction for broken or incomplete input (including Unreal's known broken camera).
+the existing reconstruction for broken or incomplete input.
 Optional lens and pose fields are forwarded only when valid. Motion-vector normalization, jitter,
 reset policy and resource-derived flags continue to come from the output backend.
+
+Since upstream `7a5b6a28` (integrated 2026-12-28) the same cache also covers what that commit does:
+
+- Unreal is included. Its near and far cannot be recalculated from its projection, but the projection itself is what
+  it renders with. Its camera position is a rounding remainder, so the position the input rebuilt from `prevClipToClip`
+  is kept.
+- How the motion vectors read (camera motion included, 3D, invalid value) comes from the game when it says so.
+- A replacement of `nvngx_dlssg.dll` gets only the camera movement: it reads near and far out of the rebuilt projection.
+- Streamline 1 inputs and the Vulkan output are covered too.
 
 The external Streamline frame number and the backend's logical frame counter are not always equal.
 Record both at `StartNewFrame`, register the logical frame in a mutex-protected, owned camera cache,

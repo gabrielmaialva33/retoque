@@ -27,8 +27,8 @@ camera = source[begin:end]
 # Keep the real forwarding statements and actual SetConstants argument; unrelated token/GPU work is fake.
 extra = ''
 if '_gameCamera.Apply' in source:
-    line = next(line for line in source.splitlines() if '_gameCamera.Apply' in line)
-    extra = line + '\n'
+    start = source.index('    const bool gameCamera =')
+    extra = source[start:source.index(';', start) + 1] + '\n    (void) gameCamera;\n'
 forward = next(line for line in source.splitlines() if 'auto result = StreamlineProxy::SetConstants()' in line)
 harness = (here / 'test.cpp').read_text()
 frame_source = (repo / 'OptiScaler/framegen/IFGFeature.cpp').read_text()
@@ -53,7 +53,14 @@ for name, tail in [('Deactivate', '    if (_isActive)'), ('ReleaseObjects', '   
     body = body[body.index('{') + 1:body.index(tail)]
     harness = harness.replace('// @' + name + '@', body)
 assert 'CaptureGameCamera(fgOutput, frameId, data, dataFound);' in inputs
-harness = harness.replace('// @camera@', camera + '''
+# Sl_Inputs registers its own frames; only Streamline 1 inputs, which have none, store through the output's frame.
+assert 'SetGameConstants(' not in inputs
+sl1 = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs_Sl1_Dx12.cpp').read_text()
+assert sl1.index('fgOutput->SetGameConstants(ToSl2(data));') < sl1.index('auto loadCameraMatrix')
+harness = harness.replace('// @SetGameConstants@', function('void DLSSG_Common::SetGameConstants(', source)
+                          .replace('DLSSG_Common::', ''))
+metadata = source[source.index('    constData.cameraMotionIncluded = '):source.index('    constData.orthographicProjection = ')]
+harness = harness.replace('// @camera@', camera + metadata + '''
     constData.mvecScale = { 0.5f, 0.25f };
     constData.reset = sl::Boolean::eTrue;
     constData.motionVectorsDilated = sl::Boolean::eTrue;

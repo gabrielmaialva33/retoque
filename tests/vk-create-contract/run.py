@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--no-mutations', action='store_true', help='skip the regression controls')
@@ -98,7 +99,8 @@ production.append(block(spoofing, 'VkResult VulkanSpoofing::hkvkCreateDevice('))
 for pattern in (r'^static VkDevice _device = VK_NULL_HANDLE;$',
                 r'^static VkPhysicalDevice _PD = VK_NULL_HANDLE;$',
                 r'^static std::mutex _vkApiVersionMutex;$',
-                r'^static std::unordered_map<VkInstance, uint32_t> _instanceApiVersions;$',
+                r'^static std::unordered_map<VkInstance, uint32_t> _instanceApiVersions;(?: //.*)?$',
+                r'^static std::unordered_map<VkInstance, CustomVulkan::Instance> _createdInstances;$',
                 r'^static std::unordered_map<VkPhysicalDevice, VkInstance> _physicalDeviceInstances;$',
                 r'^PFN_vkCreateDevice o_vkCreateDevice = nullptr;$',
                 r'^static PFN_vkGetInstanceProcAddr o_vkGetInstanceProcAddr = nullptr;$',
@@ -113,6 +115,7 @@ production.append(block(hooks, 'static bool TimelineSemaphoresExtensionAvailable
 production.append(block(hooks, 'static bool TimelineSemaphoresEnabled('))
 production.append(block(hooks, 'static void TrackPhysicalDevice('))
 production.append(block(hooks, 'static uint32_t GetPhysicalDeviceApiVersion('))
+production.append(block(hooks, 'static CustomVulkan::Instance GetCreatedInstance('))
 production.append(block(hooks, 'static VkResult hkvkCreateDevice('))
 production = '\n'.join(production) + '\n'
 
@@ -149,6 +152,7 @@ CASES = [
     'd3d-path',
     'nested-create-in-driver',
     'nr-creates-serialized',
+    'custom-providers',
 ]
 # The cases that must fail once the extension lists are function-static again and the hook stops copying the array
 # they build (A-01), once only that copy is gone (a create nested on the same thread inside the driver call), and
@@ -162,7 +166,7 @@ unknown = [c for c in selected if c not in CASES]
 if unknown:
     raise SystemExit('unknown case(s): ' + ', '.join(unknown))
 
-FLAGS = ['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+FLAGS = ['g++', '-std=c++23', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
          '-Wno-unused-parameter', '-Wno-unused-variable', '-Wno-missing-field-initializers', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer', '-pthread',
          '-isystem', str(VULKAN), '-I', str(ROOT / 'retoque')]
@@ -190,8 +194,14 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
             failed.append(case)
 
     if not args.no_mutations and not args.case:
+        builders = ThreadPoolExecutor(3)  # each control is a build of its own
+        controls = []
+
         def control(name, mutated, cases, what):
-            binary = build(name, mutated)
+            controls.append((name, mutated, cases, what, builders.submit(build, name, mutated)))
+
+        def judge(name, mutated, cases, what, built):
+            binary = built.result()
             for case in cases:
                 result = subprocess.run([str(binary), case], env=env, capture_output=True, text=True)
                 red = result.returncode != 0
@@ -202,7 +212,7 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
                 if not red:
                     failed.append('control ' + case)
 
-        install = 'DlssNr::VkPre::Runtime::Install(*pDevice, &localCreateInfo, requestedApiVersion);'
+        install = 'DlssNr::VkPre::Runtime::Install(*pDevice, &createInfo, requestedApiVersion);'
         assert unit.count(install) == 1
         control('control-no-observer', unit.replace(install, '(void) 0;'), ['capabilities-nr'],
                 'without the successful native create observation')
@@ -216,9 +226,18 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
         late_create = native_create.replace(install, '(void) 0;').replace(
             '    LOG_FUNC_RESULT(result);',
             '    if (result == VK_SUCCESS && !ScopedSkipVulkanHooks::Active() && !State::Instance().creatingD3DDevice)\n'
-            '        ' + install + '\n    LOG_FUNC_RESULT(result);')
+            '        ' + install.replace('&createInfo', '&localCreateInfo') + '\n    LOG_FUNC_RESULT(result);')
         control('control-observer-after-request-dies', unit.replace(native_create, late_create, 1),
                 ['capabilities-nr'], 'with observation after the effective feature chain was destroyed')
+        attempt = 'createDevice(customInfo.Info());'
+        assert unit.count(attempt) == 1
+        control('control-custom-ungated', unit.replace(attempt,
+                'result = o_vkCreateDevice(physicalDevice, &customInfo.Info(), pAllocator, pDevice);'),
+                ['custom-providers'], 'with the custom provider attempts outside the driver-init gate')
+        observe = 'observeDevice(customInfo.Info());'
+        assert unit.count(observe) == 1
+        control('control-custom-unobserved', unit.replace(observe, 'observeDevice(localCreateInfo);'),
+                ['custom-providers'], 'with the request without the custom providers observed')
         captured = ' && antiLagCaptures == antiLagCapturesBefore)'
         clear = ('    if (result == VK_SUCCESS && gameDevice && !antiLagFeatureEnabled' + captured +
                  '\n        VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;\n')
@@ -242,6 +261,8 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
                 unit.replace(own_chain, 'VkDeviceCreateInfo gameChain = localCreateInfo;\n'
                              '    VulkanOwnedDeviceRequest ownedRequest(gameChain);'),
                 IN_PLACE, "with the game's own chain handed to the feature state")
+        for entry in controls:
+            judge(*entry)
 
 if failed:
     raise SystemExit('Failed: ' + ', '.join(failed))

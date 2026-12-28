@@ -211,6 +211,13 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
     options.numFramesToGenerate = targetCount;
     options.queueParallelismMode = _queueParallelism;
 
+    // Can change on any frame, the nvngx replacements have no detection
+    if (config->FGDLSSGFullscreenMenuDetection.value_or_default() &&
+        State::Instance().activeFgNvngx == FGNvngxReplacement::None)
+    {
+        options.flags |= sl::DLSSGFlags::eEnableFullscreenMenuDetection;
+    }
+
     float dynamicTarget = 0.0f;
     // Under a provider limit below Streamline's max the limited count goes with eOn
     if (config->FGDLSSGForceDMFG.value_or_default() && (_supportsDMFG || !_streamlineSupportsDMFG))
@@ -315,6 +322,13 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
     }
 
     return optionsApplied;
+}
+
+// Streamline 1 inputs: constants come with the frame they belong to. Sl_Inputs has its own frame registration.
+void DLSSG_Common::SetGameConstants(const sl::Constants& constants)
+{
+    _gameCamera.BeginFrame(_frameCount);
+    _gameCamera.Store(_frameCount, constants, true);
 }
 
 bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t mvWidth, uint32_t mvHeight)
@@ -429,7 +443,13 @@ bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t
     constData.motionVectorsDilated = IsLowResMV() ? sl::Boolean::eFalse : sl::Boolean::eTrue;
     constData.motionVectorsJittered = IsJitteredMVs() ? sl::Boolean::eTrue : sl::Boolean::eFalse;
 
-    _gameCamera.Apply(willDispatchFrame, constData);
+    // Real DLSSG gets what it would get from the game directly: the rebuilt projection doesn't always match the depth,
+    // Unreal's near and far aren't the ones it renders with. The nvngx replacements read near and far out of the
+    // rebuilt one, they only get the game's camera movement.
+    const bool gameCamera =
+        _gameCamera.Apply(willDispatchFrame, constData, State::Instance().activeFgNvngx == FGNvngxReplacement::None);
+
+    LOG_TRACE("frameId: {}, game's constants: {}", willDispatchFrame, gameCamera);
 
     auto frameId = static_cast<uint32_t>(willDispatchFrame);
 
