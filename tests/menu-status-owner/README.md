@@ -1,4 +1,4 @@
-# Menu owner and NR Status
+# Menu owner, NR Status and the FG tab's OFF line
 
 Run `python3 tests/menu-status-owner/run.py`.
 
@@ -16,5 +16,9 @@ Cleanup. Present uses `try_to_lock` and returns before ImGui/device work when an
 Cleanup acquires it only after `fg->Deactivate()`, which may wait for a presenting thread. Theme application uses
 the same outer lock. Mutants restore each deadlock shape and must fail. The upstream foreign-chain refusal, Status
 diagnostic bindings, rejection of costly/mutating calls and read-only card registration are retained.
+
+`fg_off_reason.cpp` runs `retoque/menu/FgOffReason.h`, the sentence under "Status: OFF" in the Frame Gen tab: which
+reason comes first (no swapchain, no upscaler, the switch, the game, waiting), and the hint for an input without an
+output or the reverse. One mutant per rule; source guards hold the facts `RenderFGStatus` hands to it.
 
 No MSVC/DLL, Win32, ImGui, Vulkan, GPU or game execution. Fakes do not qualify OS subclass ordering or layout.

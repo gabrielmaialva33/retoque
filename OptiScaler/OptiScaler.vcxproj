@@ -320,6 +320,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="..\retoque\menu\MenuWindowOwnerPolicy.h" />
     <ClInclude Include="..\retoque\menu\MenuOverlayVkPolicy.h" />
     <ClInclude Include="..\retoque\menu\NrStatusRules.h" />
+    <ClInclude Include="..\retoque\menu\FgOffReason.h" />
     <ClInclude Include="menu\input\input_system_internal.h" />
     <ClInclude Include="framegen\nvngx\Nvngx_FFX.h" />
     <ClInclude Include="framegen\nvngx\Nvngx_Custom.h" />

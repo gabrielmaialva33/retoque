@@ -7,6 +7,7 @@
 #include <misc/MenuFonts.h>
 #include "menu_common.h"
 #include <menu/DlssgExternalTelemetry.h>
+#include <menu/FgOffReason.h>
 #include <menu/overlay_telemetry.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 #include <lsfg/LsfgMenu.h>
@@ -5098,7 +5099,7 @@ static std::optional<int> FGGeneratedFrames(State& state)
     return std::nullopt;
 }
 
-static void RenderFGStatus(State& state, Config* config)
+static void RenderFGStatus(State& state, Config* config, IFeature* currentFeature)
 {
     const auto input = state.activeFgInput;
     const bool dlssgInput = input == FGInput::DLSSG || input == FGInput::NvngxFG;
@@ -5151,7 +5152,24 @@ static void RenderFGStatus(State& state, Config* config)
         ImGui::Text("Please select %s Frame Generation in the game options\n"
                     "You might need to select %s first",
                     name, name);
+        return;
     }
+
+    // A changed selection already asks for a restart, and the Nvngx input has no FG output of ours to ask
+    if (state.fgSettingsChanged || input == FGInput::NoFG || input == FGInput::NvngxFG)
+        return;
+
+    auto fg = state.CurrentFG();
+
+    FgMenu::OffFacts facts;
+    facts.ownsSwapchain = state.FGSwapchainExists();
+    facts.needsUpscaler = input == FGInput::Upscaler;
+    facts.upscalerRunning = currentFeature != nullptr && !currentFeature->IsFrozen();
+    facts.followsGame = config->FGFollowsGame();
+    facts.enabled = config->IsFGEnabled();
+    facts.waiting = fg != nullptr && (fg->IsActive() || fg->IsPaused());
+
+    ImGui::Text("%s", FgMenu::OffReason(facts));
 }
 
 // MenuCommon::ShowTooltip for the free functions
@@ -5755,6 +5773,16 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
         ImGui::Spacing();
     }
 
+    const auto pickedFgInput = config->FGInput.value_or_default();
+    if (const char* missing =
+            FgMenu::PairReason(pickedFgInput != FGInput::NoFG, config->FGOutput.value_or_default() != FGOutput::NoFG,
+                               pickedFgInput == FGInput::NvngxFG))
+    {
+        ImGui::Spacing();
+        ImGui::TextColored(StatusWarn(), "%s", missing);
+        ImGui::Spacing();
+    }
+
     // The switch happens on a generated frame, it waits while the game has FG off
     if (nvngxSwitchPending)
     {
@@ -5769,7 +5797,7 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
     if ((state.activeFgOutput != FGOutput::NoFG && state.activeFgOutput != FGOutput::Reprojection) ||
         state.activeFgInput == FGInput::NvngxFG)
     {
-        RenderFGStatus(state, config);
+        RenderFGStatus(state, config, ctx.currentFeature);
     }
 
     // XeFG input to XeFG output: the game's own XeFG, like Override DLSSG Ratio

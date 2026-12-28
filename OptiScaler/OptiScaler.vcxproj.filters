@@ -1169,6 +1169,9 @@
     <ClInclude Include="..\retoque\menu\NrStatusRules.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\retoque\menu\FgOffReason.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\retoque\menu\input\native_key_state.h">
       <Filter>Header Files</Filter>
     </ClInclude>
