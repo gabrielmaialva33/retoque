@@ -51,7 +51,7 @@ for name in ("hkslDLSSGSetOptions", "hkslDLSSGGetState"):
 unit += function(hooks, "void StreamlineHooks::updateDlssgOptions(")
 unit += (HERE / "cases.cpp").read_text()
 cases = ("setter-preference", "getter-preference", "setter-refresh", "getter-refresh", "downgrade",
-         "query-failure", "old-structs", "menu-transitions", "stable-queries", "setter-rebind", "game-get-free", "patch-during-probe", "auto-off",
+         "query-failure", "old-structs", "menu-transitions", "stable-queries", "setter-rebind", "game-get-free", "patch-during-probe", "auto-off", "game-count-held",
          "pause-request-failed", "pause-request-viewports", "pause-request-replay", "own-fg-replaces",
          "ampere-create-refused", "ampere-options-refused")
 if "static void FilterTransientReflexStatus(" in hooks:
@@ -74,7 +74,10 @@ publisher = "#include <atomic>\n#include <cstdint>\n#include <cassert>\n#include
 for name in ("g_mfgProviderGeneration", "g_mfgLastProvider"):
     publisher += re.search(r"std::atomic<[^>]+> " + name + r"[^;]+;", patcher).group() + "\n"
 publisher += function(patcher, "static void PublishProviderGeneration(")
-publisher += "namespace MfgUnlock { uint64_t ProviderGeneration(); }\n"
+publisher += "namespace MfgUnlock { uint64_t ProviderGeneration(); bool ProviderWithoutGates(); }\n"
+publisher += function(patcher, "enum GateFact : uint8_t") + ";\n"
+publisher += re.search(r"std::atomic<uint8_t> g_gateFacts[^;]+;", patcher).group() + "\n"
+publisher += function(patcher, "bool MfgUnlock::ProviderWithoutGates(")
 publisher += function(patcher, "uint64_t MfgUnlock::ProviderGeneration(")
 publisher += r"""
 int main()
@@ -93,6 +96,13 @@ int main()
     assert(MfgUnlock::ProviderGeneration()==3);
     PublishProviderGeneration(nullptr,true);
     assert(MfgUnlock::ProviderGeneration()==4);
+    assert(!MfgUnlock::ProviderWithoutGates());
+    g_gateFacts.fetch_or(kClosedProviderSeen);
+    assert(!MfgUnlock::ProviderWithoutGates()); // Streamline's own ceiling still holds the count
+    g_gateFacts.fetch_or(kCeilingRaised);
+    assert(MfgUnlock::ProviderWithoutGates());
+    g_gateFacts.fetch_or(kOpenProviderSeen); // an old copy beside the provider in use
+    assert(!MfgUnlock::ProviderWithoutGates());
     std::cout << "PASS: production generation publisher (new/repeated provider, patch and wrapper)\n";
 }
 """

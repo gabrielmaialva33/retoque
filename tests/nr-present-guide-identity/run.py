@@ -59,7 +59,7 @@ def flat(text):
 # The header is pure: the standard library and the ring whose answer it narrows.
 includes = sorted(l.strip() for l in header.splitlines() if l.startswith('#include'))
 assert includes == sorted(['#include "DlssNr_PresentGuideRing.h"', '#include "DlssNr_PresentGuideBudget.h"',
-                           '#include <array>', '#include <chrono>',
+                           '#include "DlssNr_PictureFit.h"', '#include <array>', '#include <chrono>',
                            '#include <cstddef>', '#include <cstdint>', '#include <string>']), includes
 assert '#include <dlssnr/DlssNr_PresentGuideIdentity.h>' in renderer
 

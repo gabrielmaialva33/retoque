@@ -28,6 +28,7 @@
 // the parameters: the evaluate is exactly what it was before this header existed.
 
 #include "DlssNr_FenceProgress.h"
+#include "DlssNr_PictureFit.h"
 
 #include <array>
 #include <chrono>
@@ -127,7 +128,8 @@ struct Inputs
     Texture output {};
     uint32_t presentedWidth = 0; // the frame the bridge presented last; zero before its first present
     uint32_t presentedHeight = 0;
-    bool ntHandles = false; // [Dx11withDx12] DontUseNTShared=false: the bridge shares through NT handles
+    bool exactLately = false; // an evaluate of exactly that size within the last second
+    bool ntHandles = false;   // [Dx11withDx12] DontUseNTShared=false: the bridge shares through NT handles
 };
 
 // The guides fit the copy: one 2D slice, single-sampled. Mips are allowed (the copy takes the whole resource, and the
@@ -240,11 +242,13 @@ inline Reason Decide(const Inputs& in)
     // Another view of the game (a portrait, a scene capture, a second window's view) is not the picture the present
     // pass edits. Rule 2 of the identity would refuse it at the present; carrying it would also make it the ring's
     // newest capture, and the newest is what the present is offered, so the main view's capture would be lost with it.
-    // Before the bridge's first present the size is unknown, and the identity's rule 2 decides.
-    if (in.presentedWidth != 0 && in.presentedHeight != 0 &&
-        (in.output.width != in.presentedWidth || in.output.height != in.presentedHeight))
+    // Before the bridge's first present the size is unknown, and the identity's rule 2 decides. An output of the
+    // frame's shape may be the main view stretched to the screen, unless a view of the exact size is there.
+    if (in.presentedWidth != 0 && in.presentedHeight != 0)
     {
-        return Reason::NotPresented;
+        const Fit fit = FitOf(in.output.width, in.output.height, in.presentedWidth, in.presentedHeight);
+        if (fit == Fit::Different || (fit == Fit::Stretched && in.exactLately))
+            return Reason::NotPresented;
     }
 
     return Reason::Carried;

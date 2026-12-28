@@ -17,6 +17,7 @@
 
 #include "DlssNr_PresentGuideRing.h"
 #include "DlssNr_PresentGuideBudget.h"
+#include "DlssNr_PictureFit.h"
 
 #include <array>
 #include <chrono>
@@ -40,6 +41,10 @@ constexpr uint64_t kLag = 1;
 // many presents in a row drops the model's history once (D3). A shorter change falls back without a reset, so a
 // title that misses the odd frame does not reset continuously. Assumed: step 0 saw no source change to tune it on.
 constexpr uint32_t kSourceStable = 4;
+
+// Captures in a row of one other size, before a capture of the picture's shape is taken for the picture stretched to
+// the screen (StretchGate). Also how many boundaries back another size still counts.
+constexpr uint32_t kStretchStable = 8;
 
 // A swapchain counts as presenting on its device for this long after its last present. The registry counts
 // swapchains that present, not swapchains that exist: a launcher's chain that stops presenting stops counting.
@@ -86,6 +91,7 @@ struct Present
     int64_t nowMs = 0;
     bool enforceLag = true; // rule 6 refuses; false: a capture past kLag is accepted and marked (Decision::lagBeyond)
     bool allowStreamline = false;
+    bool allowStretched = false; // StretchGate's answer: rule 2 also takes an output of the picture's shape
 };
 
 // In the order the rules are checked; the first that fails is the answer.
@@ -214,12 +220,11 @@ inline Decision Decide(size_t picked, const PresentGuides::Ring& ring, const Sta
     if (stamp.device == nullptr || stamp.device != present.device)
         return refuse(Reason::Device);
 
-    // 2. The upscaler produced the picture being presented: its extent, at its origin.
-    if (stamp.outputWidth == 0 || stamp.outputHeight == 0 || stamp.outputWidth != present.width ||
-        stamp.outputHeight != present.height)
-    {
+    // 2. The upscaler produced the picture being presented: its extent, or its shape once StretchGate allows it, at
+    // its origin.
+    const Fit fit = FitOf(stamp.outputWidth, stamp.outputHeight, present.width, present.height);
+    if (fit == Fit::Different || (fit == Fit::Stretched && !present.allowStretched))
         return refuse(Reason::Extent);
-    }
 
     if (stamp.outputBaseX != 0 || stamp.outputBaseY != 0)
         return refuse(Reason::OutputBase);
@@ -394,6 +399,65 @@ class FrameCounter
     void Reset() { *this = FrameCounter {}; }
 };
 
+// Whether a capture of another size may be the picture stretched to the screen. One such present says little: a resize
+// may be under way, or a mirror or a character view was upscaled on its own. So it takes kStretchStable captures in a
+// row, offered to one presenter at one size, all of one output size of the picture's shape. Any other size captured
+// within as many boundaries, the picture's own included, starts the count again. A present offered the same capture
+// again (a generated frame) adds nothing.
+class StretchGate
+{
+    const void* _presenter = nullptr;
+    uint32_t _width = 0, _height = 0, _outputWidth = 0, _outputHeight = 0;
+    uint32_t _run = 0;
+    uint64_t _sequence = 0;
+
+  public:
+    // One present with its pick. A present that picked nothing says nothing about sizes and changes nothing.
+    bool Note(size_t picked, const PresentGuides::Ring& ring, const Stamps& stamps, const Present& present)
+    {
+        if (picked >= ring.ActiveLimit() || !ring.GetSlot(picked).recorded)
+            return false;
+
+        const Stamp& pick = stamps[picked];
+        bool alone = !pick.streamline && pick.outputBaseX == 0 && pick.outputBaseY == 0 &&
+                     FitOf(pick.outputWidth, pick.outputHeight, present.width, present.height) == Fit::Stretched;
+
+        for (size_t i = 0; alone && i < ring.ActiveLimit(); ++i)
+        {
+            const Stamp& other = stamps[i];
+            alone = !ring.GetSlot(i).recorded || other.device != pick.device ||
+                    other.presentEpoch + kStretchStable < present.epoch ||
+                    (other.outputWidth == pick.outputWidth && other.outputHeight == pick.outputHeight);
+        }
+
+        if (!alone)
+        {
+            _run = 0;
+            return false;
+        }
+
+        if (_presenter != present.swapchain || _width != present.width || _height != present.height ||
+            _outputWidth != pick.outputWidth || _outputHeight != pick.outputHeight)
+        {
+            _presenter = present.swapchain;
+            _width = present.width;
+            _height = present.height;
+            _outputWidth = pick.outputWidth;
+            _outputHeight = pick.outputHeight;
+            _run = 0;
+        }
+
+        const uint64_t sequence = ring.GetSlot(picked).sequence;
+        if (_run < kStretchStable && (_run == 0 || sequence != _sequence))
+            ++_run;
+        _sequence = sequence;
+
+        return _run == kStretchStable;
+    }
+
+    void Reset() { *this = StretchGate {}; }
+};
+
 // Everything one ring's identity needs besides the ring: the stamps, the presenting swapchains, the frame boundary
 // count. Not thread safe; it lives beside the ring and is used under the ring's lock, by the capture and by every
 // consumer's present.
@@ -402,6 +466,7 @@ class Tracker
     Stamps _stamps {};
     Presenters _presenters;
     FrameCounter _frame;
+    StretchGate _stretch;
     uint64_t _epoch = 0;
 
   public:
@@ -430,10 +495,11 @@ class Tracker
 
     // Opt-in callers observe the owning real boundary before optional work, even with an empty ring.
     // A concurrent boundary cannot lend its epoch to this decision.
-    Decision AtObservedPresent(size_t picked, const PresentGuides::Ring& ring, const Present& present) const
+    Decision AtObservedPresent(size_t picked, const PresentGuides::Ring& ring, Present present)
     {
         if (present.epoch == 0 || present.epoch != _epoch)
             return { kRingSize, Reason::Lag };
+        present.allowStretched = _stretch.Note(picked, ring, _stamps, present);
         return Decide(picked, ring, _stamps, present);
     }
 
@@ -452,6 +518,7 @@ class Tracker
         _stamps = {};
         _presenters.Reset();
         _frame.Reset();
+        _stretch.Reset();
         _epoch = 0;
     }
 };
@@ -1213,7 +1280,10 @@ inline std::string GuidesLine(const Status& status, Fallback fallback)
         return "Guides: counters saturated; exact frame totals unavailable";
 
     const auto n = [](uint32_t value) { return std::to_string(value); };
-    const std::string reason = status.refused != 0 ? std::string(" (") + ReasonName(status.top) + ")" : "";
+    const char* const why = status.top == Reason::Extent
+                                ? "the upscaler's picture has another size or shape than the screen's"
+                                : ReasonName(status.top);
+    const std::string reason = status.refused != 0 ? std::string(" (") + why + ")" : "";
     const std::string producerReason = status.producerTop != ProducerReason::Recorded
                                            ? std::string(" (") + ProducerReasonName(status.producerTop) + ")"
                                            : "";

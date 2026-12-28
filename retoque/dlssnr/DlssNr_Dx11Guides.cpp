@@ -90,6 +90,7 @@ struct Transport
     const void* failedQueue = nullptr;
     Dx11Guides::Window window;
     bool reportedFirst = false;
+    long long exactAtMs = 0; // the last evaluate whose output has the presented size
 };
 
 // Heap-allocated on first use and never destroyed by a static destructor, which would release D3D12 objects after
@@ -644,6 +645,11 @@ void CarryNativeDx11Guides(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* pa
 
     Transport& t = *g_transport;
     std::lock_guard<std::mutex> lock(t.mutex);
+
+    const long long evaluatedAtMs = NowMs();
+    if (FitOf(in.output.width, in.output.height, in.presentedWidth, in.presentedHeight) == Fit::Same)
+        t.exactAtMs = evaluatedAtMs;
+    in.exactLately = t.exactAtMs != 0 && evaluatedAtMs - t.exactAtMs < 1000;
 
     Reason reason = Dx11Guides::Decide(in);
     if (reason == Reason::Carried)

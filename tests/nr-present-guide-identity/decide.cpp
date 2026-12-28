@@ -741,6 +741,118 @@ void Scenarios()
     }
 }
 
+// The picture stretched to the screen: a game set below the screen's resolution with a full-size swapchain.
+void Stretched()
+{
+    CHECK(DlssNr::FitOf(1920, 1080, 1920, 1080) == DlssNr::Fit::Same);
+    CHECK(DlssNr::FitOf(1920, 1080, 2560, 1440) == DlssNr::Fit::Stretched);
+    CHECK(DlssNr::FitOf(2560, 1440, 1920, 1080) == DlssNr::Fit::Stretched);
+    CHECK(DlssNr::FitOf(1366, 768, 1920, 1080) == DlssNr::Fit::Stretched);
+    CHECK(DlssNr::FitOf(2560, 1080, 3440, 1440) == DlssNr::Fit::Different); // 21:9 in name, not in shape
+    CHECK(DlssNr::FitOf(1920, 1080, 3440, 1440) == DlssNr::Fit::Different);
+    CHECK(DlssNr::FitOf(512, 512, 1920, 1080) == DlssNr::Fit::Different);
+    CHECK(DlssNr::FitOf(0, 0, 0, 0) == DlssNr::Fit::Different);
+    CHECK(DlssNr::FitOf(1920, 0, 1920, 1080) == DlssNr::Fit::Different);
+
+    // Rule 2 alone: only with the gate's answer, only for the same shape, and the other rules still apply.
+    {
+        Present p = GoodPresent();
+        p.width = 2560;
+        p.height = 1440;
+        CHECK(DecideOne(Good(), p) == Reason::Extent);
+        p.allowStretched = true;
+        CHECK(DecideOne(Good(), p) == Reason::Accepted);
+        Stamp s = Good();
+        s.outputBaseX = 8;
+        CHECK(DecideOne(s, p) == Reason::OutputBase);
+        s = Good();
+        s.swapchain = SC2;
+        CHECK(DecideOne(s, p) == Reason::Swapchain);
+        s = Good();
+        s.evalsSincePresent = 2;
+        CHECK(DecideOne(s, p) == Reason::Ambiguous);
+        p.width = 3440;
+        CHECK(DecideOne(Good(), p) == Reason::Extent);
+    }
+
+    const auto frame = [](Sim& s, uint32_t w, uint32_t h, uint32_t pw, uint32_t ph, const void* chain = SC1)
+    {
+        s.Capture(D1, w, h);
+        return s.PresentFrame(D1, chain, pw, ph).reason;
+    };
+    // Accepted from the eighth capture on, and not before; after a change of size, once the old size's captures are
+    // kStretchStable boundaries behind or overwritten as well.
+    const auto settle = [&](Sim& s, uint32_t w, uint32_t h, uint32_t pw, uint32_t ph, const void* chain = SC1)
+    {
+        uint32_t refused = 0;
+        while (refused <= 2 * kStretchStable && frame(s, w, h, pw, ph, chain) == Reason::Extent)
+            ++refused;
+        CHECK(refused + 1 >= kStretchStable && refused < 2 * kStretchStable);
+        CHECK(s.tracker.Epoch() > kStretchStable || refused + 1 == kStretchStable);
+        for (int i = 0; i < 20; ++i)
+            CHECK(frame(s, w, h, pw, ph, chain) == Reason::Accepted);
+    };
+
+    // It settles, and a change of either size starts again. Back at the picture's own size nothing waits.
+    {
+        Sim s;
+        settle(s, 1920, 1080, 2560, 1440);
+        settle(s, 1280, 720, 2560, 1440);
+        settle(s, 1280, 720, 3840, 2160);
+        CHECK(frame(s, 3840, 2160, 3840, 2160) == Reason::Accepted);
+        settle(s, 1280, 720, 3840, 2160);
+        s.tracker.Reset();
+        s.lastConsumed = 0;
+        settle(s, 1280, 720, 3840, 2160);
+    }
+
+    // A swapchain recreated at the same size starts again too.
+    {
+        Sim s;
+        settle(s, 1920, 1080, 2560, 1440);
+        s.now += kPresenterLiveMs + 1;
+        settle(s, 1920, 1080, 2560, 1440, SC3);
+    }
+
+    // Generated frames are offered the same capture: consumed once it is in use, and not counted before.
+    {
+        Sim s;
+        for (uint32_t i = 1; i < kStretchStable; ++i)
+        {
+            CHECK(frame(s, 1920, 1080, 2560, 1440) == Reason::Extent);
+            CHECK(s.PresentFrame(D1, SC1, 2560, 1440).reason == Reason::Extent);
+        }
+        CHECK(frame(s, 1920, 1080, 2560, 1440) == Reason::Accepted);
+        CHECK(s.PresentFrame(D1, SC1, 2560, 1440).reason == Reason::Consumed);
+    }
+
+    // Another shape is refused however long it lasts.
+    {
+        Sim s;
+        for (int i = 0; i < 100; ++i)
+            CHECK(frame(s, 1920, 1080, 3440, 1440) == Reason::Extent);
+    }
+
+    // A view of the picture's shape beside the picture itself, whichever is newer, and beside another view.
+    for (const bool main : { true, false })
+    {
+        Sim s;
+        for (int i = 0; i < 100; ++i)
+        {
+            s.Capture(D1, main ? 2560 : 512, main ? 1440 : 512);
+            CHECK(frame(s, 1280, 720, 2560, 1440) == Reason::Extent);
+        }
+    }
+    {
+        Sim s;
+        for (int i = 0; i < 100; ++i)
+        {
+            s.Capture(D1, 1280, 720);
+            CHECK(frame(s, 2560, 1440, 2560, 1440) == Reason::Accepted);
+        }
+    }
+}
+
 // A long run on the production ring, read the way step 1 reads it: a present tracks the slot the rules returned and
 // nothing else, and a read stays in flight on the "GPU" for a while. Captures are dropped, completed late or at another
 // extent or device, generated presents and portraits come and go, and two entries alternate, one enforcing the lag
@@ -1420,7 +1532,8 @@ void StatusAndText()
         s.refused = 60;
         s.top = Reason::Extent;
         CHECK(GuidesLine(s, Fallback::Synthesized) ==
-              "Guides: synthesized motion; the game's refused on 60 of 60 frames (extent)");
+              "Guides: synthesized motion; the game's refused on 60 of 60 frames (the "
+              "upscaler's picture has another size or shape than the screen's)");
         s.refused = 0;
         s.skipped = 5;
         CHECK(GuidesLine(s, Fallback::Zero) == "Guides: zero (no motion); 5 with no new frame from the upscaler");
@@ -1478,6 +1591,7 @@ int main()
     NarrowingOnly();
     RegistryAndCounter();
     Scenarios();
+    Stretched();
     LongRun();
     SettledNewest();
     WindowAndLine();
@@ -1486,7 +1600,8 @@ int main()
     SaturatedStatus();
     std::printf("PASS: present-guide identity: %d checks -- every rule alone and in order, rule 6 enforced and not, "
                 "narrowing only over 50000 random cases, null swapchain stamps, registry and frame counter, ring "
-                "scenarios (FG 2x/4x, late copy, the wrapped entry's lag, portrait, resize, second swapchain), a "
+                "scenarios (FG 2x/4x, late copy, the wrapped entry's lag, portrait, resize, second swapchain, the "
+                "picture stretched to the screen), a "
                 "20000-frame run that reads only what the rules accept and never overwrites a read in flight, which "
                 "refusals settle the newest capture, step 1's window and line, the source-change reset, the status "
                 "and its text\n",

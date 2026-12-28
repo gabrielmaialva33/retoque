@@ -58,7 +58,7 @@ depth_transfer = read('OptiScaler/shaders/depth_transfer/DT_Dx11.cpp')
 # --- The header is pure ------------------------------------------------------------------------------------------
 # Its one sibling include is the fence rule, standard library only itself.
 includes = sorted(l.strip() for l in header.splitlines() if l.startswith('#include'))
-assert includes == sorted(['#include "DlssNr_FenceProgress.h"', '#include <array>', '#include <chrono>',
+assert includes == sorted(['#include "DlssNr_FenceProgress.h"', '#include "DlssNr_PictureFit.h"', '#include <array>', '#include <chrono>',
                            '#include <cstddef>', '#include <cstdint>', '#include <string>']), includes
 assert [l.strip() for l in read('retoque/dlssnr/DlssNr_FenceProgress.h').splitlines()
         if l.startswith('#include')] == ['#include <cstdint>']

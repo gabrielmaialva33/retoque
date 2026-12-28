@@ -29,7 +29,9 @@ plan = source[a:b]
 a = source.index('    // Actual load handle first:')
 b = source.index('    // Publish only after', a)
 apply = source[a:b]
-harness = (root / 'wrapper.cpp').read_text().replace('// @@PLAN@@', plan).replace('// @@APPLY@@', apply)
+a = source.index('enum GateFact : uint8_t')
+facts = source[a:source.index('g_gateFacts { 0 };', a) + len('g_gateFacts { 0 };')]
+harness = (root / 'wrapper.cpp').read_text().replace('// @@FACTS@@', facts).replace('// @@PLAN@@', plan).replace('// @@APPLY@@', apply)
 with tempfile.TemporaryDirectory(prefix='mfg-wrapper-glue-') as tmp:
     generated = Path(tmp) / 'wrapper.cpp'
     generated.write_text(harness)
