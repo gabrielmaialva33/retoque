@@ -128,3 +128,9 @@ believes its own feature tables. The FG output's `PrepareDevice` (queues, DLSS-G
 accepts these requests is for a run under the validation layer.
 
 The pre-upscale observer is a fake post-create collaborator here: each eligible native creation must deliver the exact effective request seen by the driver and its requested API version while pointers remain alive. Skip/on12 creations must not call it. Three additional compiled controls omit the observation, pass the original game request, or observe after the effective chain is destroyed; each must fail (the last under ASan). The observer internal opt-in and detours are covered by nr-vk-pre-upscale, not this fake.
+
+Custom providers (`misc/CustomVulkan.*`) are faked as one extension each. `custom-providers` checks what the hook does with
+them: all providers first, then only the selected ones, then the game's request; the observer and the provider states follow
+the request the driver accepted; OptiScaler's own and the D3D layers' devices never get them; and with NR on each attempt
+holds the driver-init gate. Two compiled controls, an attempt outside the gate and an observation of the shorter request,
+must fail. Which sets a `vulkan_requirements.ini` enables is not covered here.
