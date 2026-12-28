@@ -53,6 +53,7 @@ static Devices& Registry(){static Devices devices;return devices;}
 namespace DlssNr::VkPresentHost { std::optional<bool> PrepareForDeviceDestroy(VkDevice);void FinishDeviceDestroy(VkDevice); }
 namespace MenuOverlayVk { void ReleaseDevice(VkDevice d,std::optional<bool> =std::nullopt){DeferredRelease::Enqueue([]{++callbacks;},H(d));} }
 namespace ExactSwapchain_Vk { void ReleaseDevice(VkDevice) {} }
+namespace CustomVulkan { [[maybe_unused]] void DeviceDestroyed(VkDevice) {} }
 static int idle(VkDevice){++waitCalls;assert(lockDepth && queuesAlive);return drain?VK_SUCCESS:-1;}
 static PFN_vkDeviceWaitIdle lookup(VkDevice,const char*){return idle;}
 [[maybe_unused]] static auto o_vkGetDeviceProcAddr=&lookup;

@@ -12,8 +12,9 @@ def run(folder):
     assert 'const bool nr = Config::Instance()->DlssNrEnabled.value_or_default();' in native
     nstart = native.index('        const bool storageInternal =')
     nend = native.index('        const uint32_t extensionCount =', nstart)
-    observe = native.index('        if (result == VK_SUCCESS && storageEnabled)', nend)
-    native_part = native[nstart:nend] + native[observe:native.index('        // Observe while', observe)]
+    observe = native.index('            if (storageEnabled)', nend)
+    native_part = (native[nstart:nend] + 'const auto& createInfo = localCreateInfo;\n' +
+                   native[observe:native.index('            if (!ScopedSkipVulkanHooks::Active()', observe)])
     host = host[host.index('VkResult VKAPI_CALL hkCreateDevice('):]
     assert 'const bool nr = Config::Instance()->DlssNrEnabled.value_or_default();' in host
     hstart = host.index('        if (storageEnabled)')
@@ -73,7 +74,6 @@ static void Native(bool nr, bool internal, VkDevice d) {
     const auto physicalDeviceInstance = reinterpret_cast<VkInstance>(1);
     const auto o_vkGetInstanceProcAddr = Get;
     const auto requestedApiVersion = VK_API_VERSION_1_2;
-    const auto result = VK_SUCCESS;
     const auto pDevice = &d;
     bool antiLagFeatureEnabled = false;
     // NATIVE
