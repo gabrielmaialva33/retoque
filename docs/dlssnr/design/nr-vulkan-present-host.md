@@ -1760,12 +1760,14 @@ exact and costs two lookups: `State::currentVkFG->OwnsSwapchain(swapchain)` is t
 `currentVkFG->OwnsQueue(queue)` is FFX's present of a real or generated one. The bundle's own present hook already
 tells FFX's presents apart this way.
 
-**DOOM Eternal cannot generate frames on shape (b).** Upstream's Vulkan frame generation takes Streamline DLSS-G as
-its only input, and DOOM Eternal calls NGX DLSS, not Streamline (no `sl.interposer.dll` in its directory). With
-`FGInput=dlssg` and `FGOutput=fsrfg` OptiScaler still builds the FSR-FG output at `vkCreateDevice` and its swapchain
-replaces the game's, so DOOM shows the routing (the game presenting into FFX's swapchain, FFX's presenter presenting
-the driver's) with real frames only, never a generated one. A title that generates on shape (b) needs a native Vulkan
-game with Streamline DLSS-G; none is installed on this machine (2026-10-15).
+**DOOM Eternal and shape (b): the input that was missing exists now.** When this stage was written (2026-10-15)
+Streamline DLSS-G was the only input of the Vulkan output, and DOOM Eternal calls NGX DLSS without Streamline, so it
+showed the routing with real frames only. Upstream's `ca8726c9` ("OptiFG for Vulkan"), in this tree since a later
+integration, adds the upscaler as an input: `[FrameGen] FGInput=upscaler` takes depth, motion, jitter and camera from
+the game's own NGX DLSS call (`Upscaler_Inputs_Vk.cpp`), and `CreateFGFeature` (`Vulkan_Hooks.cpp`) accepts it for
+every Vulkan output. **Read in the source on 2026-12-28, not run in a game:** whether DOOM Eternal generates frames
+with `FGInput=upscaler` and `FGOutput=fsrfg` is still to be observed. The policy below does not change: with that
+output on, NR at present stands down on the device.
 
 ### The policy
 

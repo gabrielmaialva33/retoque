@@ -591,3 +591,10 @@ reset after disabled/stage/FG/busy gaps, Aside and cold paths, concurrent declin
 each FG signal. Nine additional mutants must **compile successfully and fail runtime assertions**;
 compile failure is not a killed mutant. This complements the original 19 policy/source mutants.
 These host tests do not exercise GPU queues, NGX, image quality or native Windows correctness.
+
+## Motion vectors in R32G32_FLOAT (checked 2026-12-28)
+
+Another project converts these to R16G16_FLOAT because native Windows D3D11 does not share the format with D3D12.
+This transport needs no conversion: it only runs with DXVK and vkd3d-proton's queue identities, and there a probe
+created, exported and opened an R32G32_FLOAT texture (legacy and NT handles, with and without a UAV) on the
+RTX 4090 with Proton Experimental. Contents were not compared, and native Windows was not tested.
