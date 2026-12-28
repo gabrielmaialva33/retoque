@@ -120,4 +120,50 @@ with tempfile.TemporaryDirectory(prefix='menu-status-owner-') as folder, ThreadP
         if mutant.returncode == 0 or 'CheckMenuWindows' not in mutant.stderr:
             raise SystemExit(f'FAIL: menu window mutant survived: {name}\n{mutant.stderr}')
         print('PASS: menu window mutant rejected: ' + name)
-print('PASS: menu ownership, WndProc destruction and NR Status rules/wiring')
+
+# The FG tab's OFF line: the production rule, and the menu that feeds it
+fg_rule = (ROOT / 'retoque/menu/FgOffReason.h').read_text()
+
+
+def run_fg(folder, name, rule):
+    folder = Path(folder) / name
+    (folder / 'menu').mkdir(parents=True)
+    (folder / 'menu/FgOffReason.h').write_text(rule)
+    subprocess.run(['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', str(folder),
+                    str(HERE / 'fg_off_reason.cpp'), '-o', str(folder / 'unit')], check=True)
+    return subprocess.run([str(folder / 'unit')], capture_output=True, text=True)
+
+
+FG_MUTANTS = {
+    'switch before the upscaler': ('if (facts.needsUpscaler && !facts.upscalerRunning)', 'if (false)'),
+    'every input waits for an upscaler': ('facts.needsUpscaler && ', ''),
+    'no swapchain unnoticed': ('if (!facts.ownsSwapchain)', 'if (false)'),
+    'switch off unnoticed': ('if (!facts.enabled)', 'if (false)'),
+    'Nvngx input asked for an output': (' && !inputWorksAlone', ' && (inputWorksAlone || true)'),
+}
+with tempfile.TemporaryDirectory(prefix='fg-off-reason-') as folder, ThreadPoolExecutor(3) as pool:
+    production = pool.submit(run_fg, folder, 'production', fg_rule)
+    jobs = {}
+    for index, (name, (rule, replacement)) in enumerate(FG_MUTANTS.items()):
+        assert fg_rule.count(rule) == 1, name
+        jobs[name] = pool.submit(run_fg, folder, f'mutant{index}', fg_rule.replace(rule, replacement))
+    result = production.result()
+    print(result.stdout + result.stderr, end='')
+    if result.returncode:
+        raise SystemExit('FAIL: FG off reasons')
+    for name, job in jobs.items():
+        if job.result().returncode == 0:
+            raise SystemExit('FAIL: FG off reason mutant survived: ' + name)
+        print('PASS: FG off reason mutant rejected: ' + name)
+
+fg_status = body(common, 'static void RenderFGStatus(State& state, Config* config, IFeature* currentFeature)')
+assert fg_status.index('"OFF"') < fg_status.index('if (!gameSends)') < fg_status.index('FgMenu::OffReason(facts)')
+skip = fg_status.index('state.fgSettingsChanged || input == FGInput::NoFG || input == FGInput::NvngxFG')
+assert skip < fg_status.index('return;', skip) < fg_status.index('FgMenu::OffFacts facts')
+for fact in ('ownsSwapchain = state.FGSwapchainExists()', 'needsUpscaler = input == FGInput::Upscaler',
+             '!currentFeature->IsFrozen()', 'followsGame = config->FGFollowsGame()',
+             'enabled = config->IsFGEnabled()', 'fg->IsActive() || fg->IsPaused()'):
+    assert fact in fg_status, fact
+selection = body(common, 'void MenuCommon::RenderFrameGenerationSelection(')
+assert selection.index('state.fgSettingsChanged =') < selection.index('FgMenu::PairReason(') < selection.index('RenderFGStatus(state, config, ctx.currentFeature)')
+print('PASS: menu ownership, WndProc destruction, NR Status and FG off reason rules/wiring')

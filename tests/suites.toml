@@ -1511,7 +1511,7 @@ domain = "tooling"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 60
-summary = "DX menu window rule (frame generation, parent and child, lease; one mutant per rule), NCDESTROY forwarding and HWND reuse through production WndProc, and read-only NR Status wording and wiring."
+summary = "DX menu window rule (frame generation, parent and child, lease; one mutant per rule), NCDESTROY forwarding and HWND reuse through production WndProc, read-only NR Status wording and wiring, and the reason the Frame Gen tab gives for OFF."
 [xess-unreal]
 path = "xess-unreal"
 domain = "compat"
