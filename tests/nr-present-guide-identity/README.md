@@ -23,6 +23,9 @@ runner does three things, under g++ C++20, ASan/UBSan and `-Werror`.
 
 ## What this covers
 
+- **The picture stretched to the screen**: which sizes share a shape; accepted from the eighth capture in a row, again
+  after a change of either size or of the swapchain; generated frames not counted; another shape and a same-shaped view
+  beside the main one refused for as long as they last.
 - **Every rule failing alone**, with the reason it reports: device (and unknown devices), extent (and an unknown
   output), output base, swapchain, ambiguous (an ordinal above one, a newer capture of the same frame and extent still
   in the ring, an unknown ordinal), consumed, lag (one boundary behind passes, two do not, a stamp ahead is not

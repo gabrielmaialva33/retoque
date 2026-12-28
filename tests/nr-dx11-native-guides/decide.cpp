@@ -144,6 +144,17 @@ void Gates()
         in.output = Tex(3440, 1356, 10);
         CHECK(Decide(in) == Reason::NotPresented);
 
+        // The main view below the screen's resolution, stretched over it: carried, and the identity decides. Beside a
+        // view of the exact size it is another view.
+        in.output = Tex(2293, 960, 10);
+        CHECK(Decide(in) == Reason::Carried);
+        in.exactLately = true;
+        CHECK(Decide(in) == Reason::NotPresented);
+        in.output = Tex(3440, 1440, 10);
+        CHECK(Decide(in) == Reason::Carried);
+        in.exactLately = false;
+        in.output = Tex(3440, 1356, 10);
+
         // Before the bridge's first present, the size is not known: the identity's rule 2 decides at the present.
         in.presentedWidth = 0;
         in.presentedHeight = 0;
@@ -161,7 +172,7 @@ void Gates()
         in.motion = {};
         in.output = {};
         in.presentedWidth = 1;
-        in.presentedHeight = 1;
+        in.presentedHeight = 3;
         CHECK(Decide(in) == Reason::NotEvaluated);
         in.evaluated = true;
         CHECK(Decide(in) == Reason::Deferred);

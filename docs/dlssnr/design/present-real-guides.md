@@ -156,7 +156,7 @@ A slot is accepted for this present only if all hold; the first that fails is th
 | # | Rule | Source of the facts | On failure |
 |---|---|---|---|
 | 1 | Same device as the backbuffer | stamp vs `backbuffer->GetDevice` | refuse; `device` |
-| 2 | Capture's output extent equals the backbuffer's extent, and its output base is (0,0) | stamp vs `bbDesc` | refuse; `extent` or `output-base` |
+| 2 | Capture's output extent equals the backbuffer's extent (or, since 2026-12-28, has its shape: [below](#a-game-below-the-screens-resolution)), and its output base is (0,0) | stamp vs `bbDesc` | refuse; `extent` or `output-base` |
 | 3 | Swapchain stamp is the presenting swapchain, or null with exactly one swapchain on the device | stamp vs `swapchain` and the registry | refuse; `swapchain` |
 | 4 | Exactly one capture with a matching extent since the last consumed present; or several, all but one older than a frame boundary that a present marked | `evalsSincePresent`, `presentEpoch` | refuse; `ambiguous` |
 | 5 | The slot's sequence has not been consumed by an earlier present | ring sequence vs last consumed | skip this present's pass; `consumed` (the generated-frame case) |
@@ -662,6 +662,37 @@ the menu after start-up (so the boundary is not installed) with DLSS-G off throu
   fallback note.
 - Not covered by any of them: a real driver, the picture, DLSS-G's pacing, and the D3D11 bridge with a real upscaler
   (open question 4).
+
+## A game below the screen's resolution
+
+Added 2026-12-28. Host-tested; not yet run in a game.
+
+A game set to 1920x1080 on a 2560x1440 screen may keep a 2560x1440 swapchain and stretch its upscaled picture over it.
+Rule 2 then refused every capture, so the pass ran on zero or synthesized guides for the whole session. The model does
+not need the output's size to match: it takes its motion scale from the capture's own display size
+(`DlssNrFrameInfo::DisplayWidth`), and depth and motion are sampled over the whole frame.
+
+Rule 2 now also takes a capture whose output has the backbuffer's shape at another size (`FitOf`, within one pixel of
+rounding), once `StretchGate` has seen `kStretchStable` (8) of them in a row:
+
+- a new presenter, backbuffer size or output size starts the count again;
+- any capture of another size in the ring within 8 frame boundaries starts it again. A mirror or a character view that
+  shares the screen's shape is therefore still refused while the main view is captured beside it;
+- a present offered the same capture again, as a generated frame is, adds nothing to the count;
+- rules 1 and 3 to 8 are unchanged, so a second window still refuses through the swapchain stamp.
+
+Another shape (letterboxed, cropped, 16:9 on a 21:9 screen without bars drawn by the swapchain) stays refused, because
+where the picture lies inside the backbuffer is unknown. The menu's guides line says the upscaler's picture has another
+size or shape, and the log line gives both sizes.
+
+The native D3D11 route drops other views before they reach the ring (`DlssNr_Dx11Guides.h`). It now carries an output of
+the presented shape unless an evaluate of the exact size happened within the last second.
+
+Limits: the Streamline-tag capture still needs equal sizes, and the Vulkan present host has no game guides at all. A
+game whose only capture is a same-shaped side view, with its main view never captured, would be accepted.
+
+The case was found by ShyVortex (OptiScaler-NR-PreSR-MFG `6006d5c4`, `02625611`, `b952f26b`, GPL-3.0), who claims the
+main window instead; the rules here are written for this ring.
 
 ## Risks
 
