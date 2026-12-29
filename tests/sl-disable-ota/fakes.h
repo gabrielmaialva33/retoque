@@ -119,18 +119,11 @@ struct ConfigDefault
     std::function<bool()> apply;
 };
 
-struct SlFgInputsFake
-{
-    std::vector<sl::EngineType> engines;
-    void reportEngineType(sl::EngineType engine) { engines.push_back(engine); }
-};
-
 struct State
 {
     FGInput activeFgInput = FGInput::NoFG;
     FGOutput activeFgOutput = FGOutput::NoFG;
     uint64_t gameQuirks = 0;
-    SlFgInputsFake slFGInputs;
 
     static State& Instance()
     {

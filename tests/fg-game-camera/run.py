@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile production camera construction and input-frame mapping with real Streamline types."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import sys
@@ -42,7 +43,7 @@ for signature in ('int IFGFeature::GetIndex()', 'UINT64 IFGFeature::StartNewFram
 harness = harness.replace('// @frame-counter@', frame_slices)
 inputs = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs.cpp').read_text()
 header = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs.h').read_text()
-declarations = header[header.index('    bool infiniteDepth'):header.index('  public:')]
+declarations = header[header.index('    // Camera position added up'):header.index('  public:')]
 mapping = 'class Sl_Inputs { public:\n' + declarations + '\nvoid markPresent(uint64_t frameId);\n};\n'
 for signature in ('static IFGFeature* CurrentOutput()', 'void Sl_Inputs::CheckForFrame(',
                   'int Sl_Inputs::IndexForFrameId(', 'void Sl_Inputs::CaptureGameCamera(', 'void Sl_Inputs::markPresent('):
@@ -56,7 +57,18 @@ assert 'CaptureGameCamera(fgOutput, frameId, data, dataFound);' in inputs
 # Sl_Inputs registers its own frames; only Streamline 1 inputs, which have none, store through the output's frame.
 assert 'SetGameConstants(' not in inputs
 sl1 = (repo / 'OptiScaler/inputs/FG/Streamline_Inputs_Sl1_Dx12.cpp').read_text()
-assert sl1.index('fgOutput->SetGameConstants(ToSl2(data));') < sl1.index('auto loadCameraMatrix')
+assert sl1.count('fgOutput->SetGameConstants(ToSl2(data));') == 1
+# The near, far and FOV both inputs hand to the output: from the projection when it is one, else the game's values.
+chooser = ('struct Chosen { CameraFrustum frustum; float cameraFar; };\n'
+           'static bool IsTrue(sl::Boolean value) { return value == sl::Boolean::eTrue; }\n')
+for name, text in (('ChooseSl2', inputs), ('ChooseSl1', sl1)):
+    choice = text[text.index('CameraFrustum frustum {'):text.index('LOG_TRACE(', text.index('CameraFrustum frustum {'))]
+    placeholder = text[text.index('const float cameraFar = '):]
+    chooser += ('static Chosen ' + name + '(sl::Constants data)\n{\n' + choice + '(void) fromProjection;\n'
+                + placeholder[:placeholder.index(';') + 1] + '\nreturn { frustum, cameraFar };\n}\n')
+    assert 'SetCameraValues(frustum.nearPlane, cameraFar, frustum.verticalFov,' in text
+    assert 'if (frustum.IsInfinite())' in text
+harness = harness.replace('// @frustum@', chooser)
 harness = harness.replace('// @SetGameConstants@', function('void DLSSG_Common::SetGameConstants(', source)
                           .replace('DLSSG_Common::', ''))
 metadata = source[source.index('    constData.cameraMotionIncluded = '):source.index('    constData.orthographicProjection = ')]
@@ -67,12 +79,37 @@ harness = harness.replace('// @camera@', camera + metadata + '''
 ''' + extra + '''
     Token token; auto* _frameToken = &token; int _viewport = 0;
 ''' + forward + '\n    (void)result; return received;')
-with tempfile.TemporaryDirectory(prefix='retoque-fg-camera-') as directory:
-    cpp = Path(directory) / 'test.cpp'
-    cpp.write_text(harness)
-    binary = Path(directory) / 'test'
+projection = (repo / 'OptiScaler/framegen/CameraProjection.h').read_text()
+
+
+def run(folder, unit, header):
+    (folder / 'framegen').mkdir(parents=True)
+    (folder / 'framegen/CameraProjection.h').write_text(header)
+    (folder / 'SysUtils.h').write_text('#pragma once\n#include <cstring>\n')
+    (folder / 'test.cpp').write_text(unit)
     subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-type-limits', '-pthread',
-                    '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-I', str(repo / 'external/streamline'),
-                    '-I', str(repo / 'retoque'), str(cpp), '-o', str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
+                    '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-I', str(folder), '-I', str(here),
+                    '-I', str(repo / 'external/streamline'), '-I', str(repo / 'retoque'), str(folder / 'test.cpp'),
+                    '-o', str(folder / 'test')], check=True)
+    return subprocess.run([str(folder / 'test')], capture_output=True, text=True)
+
+
+MUTANTS = {  # (in the header, text, replacement)
+    'orthographic projection read': (False, 'data.orthographicProjection != sl::Boolean::eTrue &&', 'true &&'),
+    'far plane of 0 kept': (False, 'frustum.farPlane == 0.0f)', 'false)'),
+    'depth direction ignored': (True, 'std::abs(atOne) < std::abs(atZero)', 'false'),
+    'infinite plane left to DirectXMath': (True, 'std::isfinite(zeroPlane) && std::isfinite(onePlane)', 'true'),
+}
+with tempfile.TemporaryDirectory(prefix='retoque-fg-camera-') as directory, ThreadPoolExecutor(3) as pool:
+    production = pool.submit(run, Path(directory) / 'production', harness, projection)
+    jobs = {}
+    for number, (name, (in_header, old, new)) in enumerate(MUTANTS.items()):
+        assert old in (projection if in_header else harness), name
+        unit, header = ((harness, projection.replace(old, new)) if in_header else (harness.replace(old, new), projection))
+        jobs[name] = pool.submit(run, Path(directory) / f'mutant{number}', unit, header)
+    result = production.result()
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name, job in jobs.items():
+        assert job.result().returncode != 0, 'camera mutant survived: ' + name
+print(f'PASS: camera frustum, forwarding and frame lifetime; {len(MUTANTS)} mutants rejected')
 subprocess.run([sys.executable, str(here / 'nvngx_lifetime.py')], check=True)

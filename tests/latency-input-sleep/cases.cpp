@@ -209,11 +209,25 @@ template <class Output> void cases(uint64_t threshold, uint64_t frames_awake)
 }
 
 // Upstream's rule (edb4f6e1): a sleep on the submitting thread between RENDERSUBMIT_START and its end moves the start
-// after the sleep. XeLL's own sleep before the input sample counts like the game's.
+// after the sleep. XeLL's own sleep before the input sample counts like the game's. Since 17fca3b9 only in the games
+// with the quirk.
 void rendersubmit()
 {
     auto& on = Config::Instance()->LowLatencySleepBeforeInput.value;
     on = false;
+    State::Instance().gameQuirks.set = false;
+    {
+        Game<XeLL> game;
+        for (uint32_t id = 1; id <= 8; ++id)
+        {
+            g_trace.clear();
+            game.mark(id, M::RENDERSUBMIT_START);
+            game.sleep(id + 1);
+            game.mark(id, M::RENDERSUBMIT_END);
+            CHECK(g_trace == "RZr");
+        }
+    }
+    State::Instance().gameQuirks.set = true;
     {
         Game<XeLL> game;
         std::string last;

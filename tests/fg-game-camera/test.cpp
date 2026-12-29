@@ -13,26 +13,8 @@
 #define HAVE_CAMERA 1
 #endif
 
-using XMMATRIX = sl::float4x4;
-using XMFLOAT4X4 = sl::float4x4;
-XMMATRIX XMMatrixIdentity()
-{
-    XMMATRIX m;
-    for (int r = 0; r < 4; r++)
-        m[r] = { 0, 0, 0, 0 };
-    m[0].x = m[1].y = m[2].z = m[3].w = 1;
-    return m;
-}
-float projectionNear = 0, projectionFar = 0;
-XMMATRIX XMMatrixPerspectiveFovRH(float, float, float nearPlane, float farPlane)
-{
-    projectionNear = nearPlane;
-    projectionFar = farPlane;
-    return XMMatrixIdentity();
-}
-XMMATRIX XMMatrixInverse(void*, XMMATRIX m) { return m; }
-void XMStoreFloat4x4(XMFLOAT4X4* output, XMMATRIX m) { *output = m; }
-bool XMScalarNearEqual(float a, float b, float eps) { return std::abs(a - b) < eps; }
+#include <framegen/CameraProjection.h>
+using namespace DirectX;
 #define LOG_WARN(...) ((void) 0)
 #define LOG_DEBUG(...) ((void) 0)
 #define LOG_TRACE(...) ((void) 0)
@@ -133,10 +115,11 @@ namespace StreamlineHooks
 sl::RenderAPI RenderApi() { return sl::RenderAPI::eCount; }
 } // namespace StreamlineHooks
 using UINT64 = uint64_t;
+constexpr float RightAngle = 1.57079637f; // A rebuilt projection starts with 1, the game's below with 2
 struct Backend
 {
     float _cameraFar[4] { 100, 100, 100, 100 }, _cameraNear[4] { 1, 1, 1, 1 };
-    float _cameraVFov[4] { 1, 1, 1, 1 }, _cameraAspectRatio[4] { 1, 1, 1, 1 };
+    float _cameraVFov[4] { RightAngle, RightAngle, RightAngle, RightAngle }, _cameraAspectRatio[4] { 1, 1, 1, 1 };
     float _cameraPosition[4][3] {}, _cameraUp[4][3] {}, _cameraForward[4][3] {}, _cameraRight[4][3] {};
 #ifdef HAVE_CAMERA
     DlssgGameCamera<4> _gameCamera;
@@ -198,8 +181,57 @@ sl::Constants gameCamera()
     data.prevClipToClip[3].x = -7;
     return data;
 }
+// @frustum@
+bool About(float value, float expected) { return std::abs(value - expected) <= expected * 0.001f; }
+
+void frustums()
+{
+    CameraFrustum frustum;
+    const float infinity = std::numeric_limits<float>::infinity();
+    for (int kind = 0; kind < 8; kind++)
+    {
+        const bool rightHanded = kind & 1, inverted = kind & 2, infinite = kind & 4;
+        const float farPlane = infinite ? infinity : 250;
+        const auto projection = CameraProjection::Perspective(0.9f, 1.7f, inverted ? farPlane : 0.2f,
+                                                              inverted ? 0.2f : farPlane, rightHanded);
+        assert(CameraProjection::GetFrustum(&projection, frustum));
+        assert(About(frustum.nearPlane, 0.2f) && About(frustum.verticalFov, 0.9f));
+        assert(frustum.IsInfinite() == infinite && (infinite || About(frustum.farPlane, 250)));
+    }
+    // What isn't a perspective projection leaves the caller's values alone.
+    frustum = { 1, 2, 3 };
+    const auto identity = XMMatrixIdentity();
+    const sl::float4x4 empty {};
+    assert(!CameraProjection::GetFrustum(&identity, frustum) && !CameraProjection::GetFrustum(&empty, frustum));
+    assert(frustum.nearPlane == 1 && frustum.farPlane == 2 && frustum.verticalFov == 3);
+
+    // Unreal: 0.01, 75000 and a horizontal FOV next to the projection it renders with.
+    sl::Constants data;
+    data.cameraNear = 0.01f;
+    data.cameraFar = 75000;
+    data.cameraFOV = 1.5f;
+    data.cameraViewToClip = XMMatrixSet(2, 0, 0, 0, 0, 3, 0, 0, 0.1f, 0.2f, 0, 1, 0, 0, 10, 0);
+    for (auto choose : { ChooseSl2, ChooseSl1 })
+    {
+        data.orthographicProjection = sl::Boolean::eFalse;
+        auto chosen = choose(data);
+        assert(chosen.frustum.nearPlane == 10 && chosen.frustum.IsInfinite());
+        assert(chosen.cameraFar == 11 && About(chosen.frustum.verticalFov, 2 * std::atan(1.f / 3)));
+        data.orthographicProjection = sl::Boolean::eTrue;
+        chosen = choose(data);
+        assert(chosen.frustum.nearPlane == 0.01f && chosen.cameraFar == 75000 && chosen.frustum.verticalFov == 1.5f);
+        // RTX Remix's identity: the separate values, where a far plane of 0 means infinite.
+        auto remix = data;
+        remix.orthographicProjection = sl::Boolean::eFalse;
+        remix.cameraViewToClip = identity;
+        assert(choose(remix).cameraFar == 75000 && !choose(remix).frustum.IsInfinite());
+        remix.cameraFar = 0;
+        assert(choose(remix).frustum.IsInfinite() && choose(remix).cameraFar == 1.01f);
+    }
+}
 int main()
 {
+    frustums();
     Backend backend;
     backend._cameraPosition[0][0] = 4;
     auto fallback = backend.Dispatch(0);
@@ -215,10 +247,12 @@ int main()
         projectionNear = projectionFar = 0;
         fallback = backend.Dispatch(0);
         assert(std::isinf(fallback.cameraFar));
-        assert(std::isfinite(projectionNear) && std::isfinite(projectionFar));
-        assert(projectionNear > 0 && projectionFar > 0 && projectionNear != projectionFar);
-        assert((projectionNear > projectionFar) == inverted);
-        assert((inverted ? projectionNear : projectionFar) == 1000000.f);
+        assert(projectionNear == 0 &&
+               projectionFar == 0); // Not from DirectXMath, that gives NaNs with an infinite plane
+        CameraFrustum rebuilt;
+        assert(CameraProjection::GetFrustum(&fallback.cameraViewToClip, rebuilt));
+        assert(rebuilt.nearPlane == 1 && rebuilt.IsInfinite());
+        assert(fallback.cameraViewToClip[2].z == (inverted ? 0 : -1) && fallback.cameraViewToClip[2].w == -1);
         assert(fallback.cameraViewToClip[0].x == 1 && fallback.clipToCameraView[0].x == 1);
     }
     backend.infinite = false;
@@ -301,7 +335,6 @@ int main()
     inputs.CaptureGameCamera(&dlssg, 101, gameCamera(), false);
     assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 1);
     // Unreal's camera is forwarded like any other, except the position: its own one doesn't follow the world.
-    inputs.engineType = sl::EngineType::eUnreal;
     auto unreal = gameCamera();
     unreal.cameraViewToClip[2] = { 0.1f, 0.2f, 0, 1 };
     unreal.cameraViewToClip[3] = { 0, 0, 10, 0 };
@@ -347,7 +380,6 @@ int main()
     assert(output.cameraPos.x == 5 && output.cameraPos.y == 6 && output.cameraPos.z == 7);
     dlssg._cameraPosition[2][0] = 0;
     inputs.CaptureGameCamera(&dlssg, 101, gameCamera(), false);
-    inputs.engineType = sl::EngineType::eCount;
     inputs.CaptureGameCamera(&dlssg, 999, previous, true);
     assert(dlssg.Dispatch(2).cameraViewToClip[0].x == 1);
     for (uint32_t frame = 102; frame <= 104; frame++)

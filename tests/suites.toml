@@ -1045,7 +1045,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Streamline camera validation and exact-frame lifetime through production input and DLSS-G dispatch slices."
+summary = "Streamline camera validation, near/far/FOV from the projection, and exact-frame lifetime through production input and DLSS-G dispatch slices."
 
 [fg-inputs-d3d12]
 path = "fg-inputs-d3d12"
@@ -1619,4 +1619,4 @@ domain = "platform"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Opt-in sleep before the input sample for a game that marks frames but never sleeps: the production set_marker/sleep of the XeLL and LatencyFleX 2 outputs over fake sleeps. One sleep per frame, before the input only in the learned order on one thread and never ahead of the last frame's present; unchanged when off; 19 mutants rejected. No GPU or latency measurement."
+summary = "Opt-in sleep before the input sample for a game that marks frames but never sleeps: the production set_marker/sleep of the XeLL and LatencyFleX 2 outputs over fake sleeps. One sleep per frame, before the input only in the learned order on one thread and never ahead of the last frame's present; unchanged when off; 23 mutants rejected. No GPU or latency measurement."

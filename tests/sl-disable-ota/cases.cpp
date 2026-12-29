@@ -69,7 +69,6 @@ void resetFixture(const std::filesystem::path& mainDir = L"/nonexistent/opti")
     st.activeFgInput = FGInput::NoFG;
     st.activeFgOutput = FGOutput::NoFG;
     st.gameQuirks = 0;
-    st.slFGInputs.engines.clear();
 
     StreamlineHooks::o_logCallback = nullptr;
     StreamlineHooks::renderApi = sl::RenderAPI::eCount;
@@ -151,8 +150,6 @@ int main(int argc, char** argv)
                     CHECK(call.logCallback == &StreamlineHooks::streamlineLogCallback);
                     CHECK(StreamlineHooks::o_logCallback == &gameLogCallback);
                     CHECK(StreamlineHooks::renderApi == sl::RenderAPI::eVulkan);
-                    CHECK(State::Instance().slFGInputs.engines.size() == 1 &&
-                          State::Instance().slFGInputs.engines[0] == sl::EngineType::eUnreal);
                     CHECK((State::Instance().gameQuirks & static_cast<uint64_t>(GameQuirk::ForceUnrealEngine)) != 0);
 
                     // Native NR observation sees the game's original list before DLSS-G stripping.
