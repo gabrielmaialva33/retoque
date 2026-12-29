@@ -9,7 +9,7 @@ in each one after showing you exactly what will change.
 
 This release reads Lossless Scaling 3.3, adds saved presets and a cheap way to strengthen NR, and gives synthesized
 frame generation better motion around the HUD. It also says more: why frame generation is off, and when the NR edit
-is too small to see. It carries the OptiScaler changes up to 2026-12-28.
+is too small to see. It carries the OptiScaler changes up to 2026-12-29.
 
 ## Assets
 
@@ -83,7 +83,8 @@ SmartScreen may say "Windows protected your PC"; choose **More info**, then **Ru
 - ASI plugins still load only when you ask; OptiScaler now loads them by default.
 
 Decisions per commit: [2026-12-22](../linux-proton/upstream-20261222.md),
-[2026-12-26](../linux-proton/upstream-20261226.md), [2026-12-28](../linux-proton/upstream-20261228.md).
+[2026-12-26](../linux-proton/upstream-20261226.md), [2026-12-28](../linux-proton/upstream-20261228.md),
+[2026-12-29](../linux-proton/upstream-20261229.md).
 
 ## Credits
 

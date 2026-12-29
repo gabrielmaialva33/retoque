@@ -15,8 +15,8 @@ reset policy and resource-derived flags continue to come from the output backend
 
 Since upstream `7a5b6a28` (integrated 2026-12-28) the same cache also covers what that commit does:
 
-- Unreal is included. Its near and far cannot be recalculated from its projection, but the projection itself is what
-  it renders with. Its camera position is a rounding remainder, so the position the input rebuilt from `prevClipToClip`
+- Unreal is included: its projection is what it renders with, and since upstream `51092dba` its near, far and FOV are
+  read from it too (`framegen/CameraProjection.h`). Its camera position is a rounding remainder, so the position the input rebuilt from `prevClipToClip`
   is kept.
 - How the motion vectors read (camera motion included, 3D, invalid value) comes from the game when it says so.
 - A replacement of `nvngx_dlssg.dll` gets only the camera movement: it reads near and far out of the rebuilt projection.
