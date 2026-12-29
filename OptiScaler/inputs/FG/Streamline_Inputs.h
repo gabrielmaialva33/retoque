@@ -26,9 +26,16 @@ class Sl_Inputs
     uint64_t mvsWidth = 0;
     uint32_t mvsHeight = 0;
 
+    // The part of the backbuffer with the image, empty when the game doesn't tag one
+    std::mutex _backbufferMutex;
+    sl::Extent _backbufferExtent {};
+
     void CheckForFrame(IFGFeature* fg, uint32_t frameId);
     int IndexForFrameId(uint32_t frameId) const;
     void CaptureGameCamera(IFGFeature* fg, uint32_t frameId, const sl::Constants& data, bool valid);
+    bool SetBackbufferArea(IFGFeature* fg, int frameIndex);
+    void SetInterpolationArea(IFGFeature* fg, const sl::ResourceTag& tag, uint64_t textureWidth, uint32_t textureHeight,
+                              int frameIndex);
 
   public:
     bool setConstants(const sl::Constants& constants, uint32_t frameId);
