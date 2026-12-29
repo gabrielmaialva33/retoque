@@ -11,14 +11,18 @@ delayed input, exact dispatch selection, invalid replacements, missing constants
 deactivation/resource release, the Unreal projection and position, replacements, Streamline 1, invalid/incomplete matrix groups, optional
 lens/pose validation and concurrent input/present access.
 
-The DirectX projection constructor and SDK callback are fakes. This verifies CPU forwarding
+Near, far and FOV are checked for both Streamline inputs (`framegen/CameraProjection.h`): read back from finite and
+infinite projections of either handedness and depth direction, Unreal's settings next to its real projection,
+orthographic and identity matrices, and a far plane of 0. Four mutants must fail.
+
+The DirectXMath functions (`DirectXMath.h` here) and the SDK callback are host stand-ins. This verifies CPU forwarding
 and lifetime decisions, not camera correctness in a particular game or GPU/image quality.
 
 The suite also compiles the real `Nvngx_FG` D3D12/Vulkan create and release methods against a
 fake provider and an instrumented mutex. It checks failed creation, no published handle or
 leak, provider absence, invalid output, provider failure and unlock-before-destruction. Camera
-fallback checks cover nonzero position and finite projection arguments for infinite far depth
-(including reverse Z); the projection itself remains a host fake. These do not establish
+fallback checks cover nonzero position and the projection rebuilt for infinite far depth
+(including reverse Z). These do not establish
 concurrent handle lifetime safety or game/GPU behavior.
 
 The fixes were informed by [HelixSR-Scaler](https://github.com/lonewolf0622/HelixSR-Scaler)

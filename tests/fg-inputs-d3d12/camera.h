@@ -1,6 +1,7 @@
 #pragma once
 
 #include <DirectXMath.h>
+#include <framegen/CameraProjection.h>
 #include <framegen/dlssg/GameCamera.h>
 #include <array>
 #include <cmath>
@@ -74,8 +75,34 @@ void Near(const Point& actual, const Point& expected, const char* message)
         Require(std::abs(actual[i] / actual[3] - expected[i] / expected[3]) < 0.0002, message);
 }
 
+// The real DirectXMath: a projection read back, and an infinite plane against the limit of a finite one.
+void Frustums()
+{
+    const float infinity = std::numeric_limits<float>::infinity();
+    for (int kind = 0; kind < 8; kind++)
+    {
+        const bool rightHanded = kind & 1, inverted = kind & 2, infinite = kind & 4;
+        const float farPlane = infinite ? infinity : 250.f;
+        const auto matrix = Store(CameraProjection::Perspective(0.9f, 1.7f, inverted ? farPlane : 0.2f,
+                                                                inverted ? 0.2f : farPlane, rightHanded));
+        CameraFrustum frustum;
+        Require(CameraProjection::GetFrustum(&matrix, frustum) && std::abs(frustum.nearPlane - 0.2f) < 0.001f &&
+                    std::abs(frustum.verticalFov - 0.9f) < 0.001f && frustum.IsInfinite() == infinite &&
+                    (infinite || std::abs(frustum.farPlane - 250.f) < 0.5f),
+                "camera frustum from projection");
+        if (infinite)
+        {
+            const auto distant = Store(CameraProjection::Perspective(0.9f, 1.7f, inverted ? 1.0e7f : 0.2f,
+                                                                     inverted ? 0.2f : 1.0e7f, rightHanded));
+            const Point point { 0.3, -0.2, rightHanded ? -5.0 : 5.0, 1 };
+            Near(Transform(point, matrix), Transform(point, distant), "camera infinite projection");
+        }
+    }
+}
+
 void Run()
 {
+    Frustums();
     CameraOutput output;
     const auto fallback = output.Evaluate(1);
     const auto currentView =
@@ -149,5 +176,5 @@ void Run()
 void TestCamera()
 {
     CameraFixture::Run();
-    std::puts("PASS: camera DirectXMath cases=4");
+    std::puts("PASS: camera DirectXMath cases=12");
 }

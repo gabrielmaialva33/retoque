@@ -5,6 +5,7 @@
 #include <hooks/Reflex_Hooks.h>
 #include <hooks/Streamline_Hooks.h>
 #include <dlssnr/DlssNr_MemoryRelease.h>
+#include <framegen/CameraProjection.h>
 #include <framegen/IFGFeature_Dx12.h>
 #include <framegen/nvngx/Nvngx_FG.h>
 #include <framegen/overlap/FGOverlapStreamlineHost_Dx12.h>
@@ -382,29 +383,20 @@ bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t
 
         float vFov = _cameraVFov[fIndex];
 
-        // Keep the reported far plane infinite, but use a finite distant plane for projection math.
-        float projectionFarPlane = cameraFar;
-        if (!std::isfinite(projectionFarPlane) && std::isfinite(cameraNear) && cameraNear > 0.f)
-            projectionFarPlane = std::max(cameraNear * 1.0e6f, 1.0e6f);
-
-        // XMMatrixPerspectiveFovRH will fail if input values are incorrect
-        if (cameraNear > 0.f && std::isfinite(projectionFarPlane) && !XMScalarNearEqual(vFov, 0.0f, 0.00001f) &&
+        // Can't be built from invalid values
+        if (cameraNear > 0.f && std::isfinite(cameraNear) && !XMScalarNearEqual(vFov, 0.0f, 0.00001f) &&
             !XMScalarNearEqual(_cameraAspectRatio[fIndex], 0.0f, 0.00001f))
         {
-            if (XMScalarNearEqual(cameraNear, projectionFarPlane, 0.00001f))
-            {
-                projectionFarPlane++;
-                if (std::isfinite(cameraFar))
-                    cameraFar = projectionFarPlane;
-            }
+            if (XMScalarNearEqual(cameraNear, cameraFar, 0.00001f))
+                cameraFar++;
 
             // A reverse-Z projection for inverted depth, like the game's. DLSSG replacements like Nukem's read near
             // and far back out of it, a regular one loses the far plane to float precision.
-            auto projectionNear = IsInvertedDepth() ? projectionFarPlane : cameraNear;
-            auto projectionFar = IsInvertedDepth() ? cameraNear : projectionFarPlane;
+            auto projectionNear = IsInvertedDepth() ? cameraFar : cameraNear;
+            auto projectionFar = IsInvertedDepth() ? cameraNear : cameraFar;
 
             cameraViewToClip =
-                XMMatrixPerspectiveFovRH(vFov, _cameraAspectRatio[fIndex], projectionNear, projectionFar);
+                CameraProjection::Perspective(vFov, _cameraAspectRatio[fIndex], projectionNear, projectionFar, true);
             clipToCameraView = XMMatrixInverse(nullptr, cameraViewToClip);
         }
         else

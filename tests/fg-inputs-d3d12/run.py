@@ -55,6 +55,10 @@ def generate():
             raise RuntimeError('cannot instrument tag origin mutation')
         adapter = adapter.replace(statement, '#ifndef MUTATE_ORIGIN\n' + statement + '\n#endif')
     (OUT / 'tag_production.inc').write_text(fakes + adapter)
+    # Beside a stand-in for the precompiled header's includes, not through OptiScaler's own directory
+    (OUT / 'framegen').mkdir(exist_ok=True)
+    shutil.copy2(ROOT / 'OptiScaler/framegen/CameraProjection.h', OUT / 'framegen/CameraProjection.h')
+    (OUT / 'SysUtils.h').write_text('#pragma once\n#include <cstring>\n')
     output = (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Common.cpp').read_text()
     begin = output.index('    sl::Constants constData = {};')
     end = output.index('    auto frameId = static_cast<uint32_t>(willDispatchFrame);', begin)
@@ -175,7 +179,8 @@ def main():
                                   if line.startswith(('PASS:', 'DEBUG_LAYER='))]}
             print(name + ': ' + results[name]['status'], flush=True)
         sources = ['OptiScaler/inputs/FG/Streamline_Inputs.cpp', 'OptiScaler/framegen/dlssg/DLSSG_Common.cpp',
-                   'OptiScaler/framegen/IFGFeature_Dx12.h', 'retoque/framegen/dlssg/GameCamera.h',
+                   'OptiScaler/framegen/IFGFeature_Dx12.h', 'OptiScaler/framegen/CameraProjection.h',
+                   'retoque/framegen/dlssg/GameCamera.h',
                    'tests/fg-inputs-d3d12/harness.cpp', 'tests/fg-inputs-d3d12/camera.h',
                    'tests/fg-inputs-d3d12/run.py', 'tests/fg-tag-extents/fakes.h']
         result = {'status': 'PASS', 'cases': results,

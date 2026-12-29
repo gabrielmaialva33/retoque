@@ -47,6 +47,9 @@ inline uint32_t GetCurrentThreadId() { return g_thread; }
 inline std::string g_trace; // XeLL only: 'Z' = slept, 'R' = render submit start, 'r' = its end
 struct Option { bool value = false; bool value_or_default() const { return value; } };
 struct Config { Option LowLatencySleepBeforeInput; static Config* Instance() { static Config c; return &c; } };
+enum class GameQuirk { XeLLSleepInRenderSubmit };
+struct Quirks { bool set = true; bool operator&(GameQuirk) const { return set; } };
+struct State { Quirks gameQuirks; static State& Instance() { static State s; return s; } };
 enum xell_latency_marker_type_t { XELL_SIMULATION_START, XELL_SIMULATION_END, XELL_RENDERSUBMIT_START,
     XELL_RENDERSUBMIT_END, XELL_PRESENT_START, XELL_PRESENT_END, XELL_INPUT_SAMPLE };
 struct XeLL
@@ -119,6 +122,7 @@ MUTANTS = [  # (source index, text, replacement)
      '            xell_sleep(frame_id);'),
     (1, '        note_sleep_in_rendersubmit();\n        xell_sleep((uint32_t) sleep_last_id);',
      '        xell_sleep((uint32_t) sleep_last_id);'),
+    (1, ' || !(State::Instance().gameQuirks & GameQuirk::XeLLSleepInRenderSubmit)', ''),
     (2, ' && !slept', ''),
     (2, 'if (input_sleep.on_sleep())\n        ', ''),
     (2, 'simulation_framecount + 1)', 'simulation_framecount)'),
