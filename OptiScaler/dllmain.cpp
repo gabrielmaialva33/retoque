@@ -1566,6 +1566,9 @@ static void printQuirks(flag_set<GameQuirk>& quirks)
     if (quirks & GameQuirk::PolledMenuInput)
         stringQuirks.push_back("Leave the mouse and the menu key visible to the game's polling");
 
+    if (quirks & GameQuirk::XeLLSleepInRenderSubmit)
+        stringQuirks.push_back("Send XeLL's render submit start after the sleep");
+
     state->detectedQuirks.append_range(stringQuirks);
     for (auto& stringQuirk : stringQuirks)
         spdlog::info("Quirk: {}", stringQuirk);

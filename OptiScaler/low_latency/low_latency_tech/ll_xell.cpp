@@ -2,6 +2,7 @@
 #include "ll_xell.h"
 
 #include <Config.h>
+#include <State.h>
 #include <Util.h>
 #include <magic_enum.hpp>
 #include <proxies/XeLL_Proxy.h>
@@ -26,7 +27,7 @@ void XeLL::add_marker(uint32_t frame_id, xell_latency_marker_type_t marker)
 
 void XeLL::note_sleep_in_rendersubmit()
 {
-    if (markers_only)
+    if (markers_only || !(State::Instance().gameQuirks & GameQuirk::XeLLSleepInRenderSubmit))
         return;
 
     bool enabled_defer = false;
