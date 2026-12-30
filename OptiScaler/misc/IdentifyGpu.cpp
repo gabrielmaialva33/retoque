@@ -10,6 +10,7 @@
 #include <hooks/Amdxc64_Hooks.h>
 #include <misc/InstanceClaim.h>
 #include <misc/DisplayOnlyAdapter.h>
+#include <misc/CustomVulkan.h>
 
 using Microsoft::WRL::ComPtr;
 
@@ -491,7 +492,10 @@ void IdentifyGpu::updateD3d12Capabilities(D3d12Proxy::PFN_D3D12CreateDevice o_D3
 
                 ComPtr<ID3D12DXVKInteropDevice> vkd3dInterop;
                 if (localDevice && SUCCEEDED(localDevice->QueryInterface(IID_PPV_ARGS(&vkd3dInterop))))
+                {
                     res.isVkd3dProton = true;
+                    CustomVulkan::HookInterop(vkd3dInterop.Get());
+                }
 
                 // Kinda questionable, may need to reconsider
                 if (Config::Instance()->Fsr4GpuSupport.value_or_default() != FSR4Support::None)

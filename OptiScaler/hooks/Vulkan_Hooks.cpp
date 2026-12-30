@@ -671,6 +671,17 @@ static bool IsDxgiBackedCaller(void* returnAddress)
     return lastResult;
 }
 
+static bool IsVkd3dCaller(void* returnAddress)
+{
+    if (!IsDxgiBackedCaller(returnAddress))
+        return false;
+
+    auto name = Util::WhoIsTheCaller(returnAddress);
+    to_lower_in_place(name);
+
+    return name == "d3d12.dll" || name == "d3d12core.dll";
+}
+
 // The game's low latency calls go to the low latency inputs, nullptr for the other functions. dxvk and vkd3d-proton
 // use them for the D3D games' own, those are the D3D inputs.
 // fromDevice: orgFunc is from vkGetDeviceProcAddr, which only returns what the device has enabled
@@ -1140,7 +1151,7 @@ static VkResult hkvkCreateInstance(const VkInstanceCreateInfo* pCreateInfo, cons
         !State::Instance().creatingD3DDevice && !StreamlineProxy::IsInitializing() &&
         !IsDxgiBackedCaller(_ReturnAddress()))
     {
-        if (const auto customs = CustomVulkan::Providers(); !customs.empty())
+        if (const auto customs = CustomVulkan::Providers(API::Vulkan); !customs.empty())
             customsAdded =
                 AddCustomRequirements(customs, localCreateInfo, customAppInfo, customExtensions, customExtensionNames);
     }
@@ -1354,6 +1365,9 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
     const bool gameDevice = !ScopedSkipVulkanHooks::Active() && !State::Instance().vulkanHooksSkipped &&
                             !State::Instance().creatingD3DDevice && getPhysicalDeviceFeatures2 != nullptr &&
                             !IsDxgiBackedCaller(_ReturnAddress());
+    // Custom D3D12 providers can run on it through vkd3d-proton's interop
+    const bool vkd3dDevice = !ScopedSkipVulkanHooks::Active() && !State::Instance().vulkanHooksSkipped &&
+                             getPhysicalDeviceFeatures2 != nullptr && IsVkd3dCaller(_ReturnAddress());
     const bool timelineSemaphoresSupported =
         gameDevice && TimelineSemaphoresExtensionAvailable(physicalDevice, requestedApiVersion, &localCreateInfo) &&
         fgFeatures.EnableTimelineSemaphores(physicalDevice);
@@ -1530,7 +1544,9 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
         };
 
         // First with what every custom provider needs, then only the selected ones, then without
-        const auto customs = gameDevice ? CustomVulkan::Providers() : std::vector<CustomVulkan::Provider> {};
+        const auto customs = gameDevice    ? CustomVulkan::Providers(API::Vulkan)
+                             : vkd3dDevice ? CustomVulkan::Providers(API::DX12)
+                                           : std::vector<CustomVulkan::Provider> {};
         const auto createdInstance = GetCreatedInstance(physicalDeviceInstance);
         bool created = false;
 
@@ -1564,18 +1580,24 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
             if (wanted.empty() || (onlySelected && wanted.size() == customs.size()))
                 break;
 
-            const CustomVulkan::DeviceCreateInfo customInfo(physicalDevice, localCreateInfo, createdInstance,
-                                                            getPhysicalDeviceFeatures2, wanted);
+            const auto customInfo = std::make_shared<const CustomVulkan::DeviceCreateInfo>(
+                physicalDevice, localCreateInfo, createdInstance, getPhysicalDeviceFeatures2, wanted);
 
-            if (!customInfo.Changes())
+            // vkd3d-proton's still gets the states of the sets logged
+            if (!customInfo->Changes() && !vkd3dDevice)
                 break;
 
-            createDevice(customInfo.Info());
+            createDevice(customInfo->Info());
 
             if (result == VK_SUCCESS)
             {
-                observeDevice(customInfo.Info());
-                trackDevice(customInfo.Info(), customInfo.Sets());
+                observeDevice(customInfo->Info());
+
+                if (vkd3dDevice)
+                    CustomVulkan::InteropDeviceCreated(*pDevice, customInfo);
+                else
+                    trackDevice(customInfo->Info(), customInfo->Sets());
+
                 created = true;
                 break;
             }
