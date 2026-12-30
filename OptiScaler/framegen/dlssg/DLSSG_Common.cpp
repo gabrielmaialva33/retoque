@@ -36,7 +36,7 @@ void DLSSG_Common::Activate()
         ScopedOptiScalerReflex optiScalerCall {};
 
         if (StreamlineProxy::ReflexSetOptions() != nullptr)
-            StreamlineProxy::ReflexSetOptions()(reflexConst);
+            StreamlineProxy::Call(StreamlineProxy::ReflexSetOptions(), reflexConst);
 
         _queueParallelism = QueueParallelism();
 
@@ -62,7 +62,8 @@ void DLSSG_Common::Deactivate()
         options.queueParallelismMode = _queueParallelism;
 
         if (StreamlineProxy::DLSSGSetOptions() != nullptr)
-            StreamlineProxy::DLSSGSetOptions()(_viewport, options); // Potential crash point on exit
+            // Potential crash point on exit
+            StreamlineProxy::Call(StreamlineProxy::DLSSGSetOptions(), _viewport, options);
 
         sl::ReflexOptions reflexConst = {};
         reflexConst.mode = sl::ReflexMode::eOff;
@@ -70,7 +71,7 @@ void DLSSG_Common::Deactivate()
         ScopedOptiScalerReflex optiScalerCall {};
 
         if (StreamlineProxy::ReflexSetOptions() != nullptr)
-            StreamlineProxy::ReflexSetOptions()(reflexConst);
+            StreamlineProxy::Call(StreamlineProxy::ReflexSetOptions(), reflexConst);
 
         // The cache mirrors what the plugin now holds (eOff), so the next Dispatch re-sends the
         // active values instead of assuming they are still latched from before the deactivate.
@@ -98,7 +99,8 @@ void DLSSG_Common::QueryState()
 {
     sl::DLSSGState dlssgState {};
     sl::DLSSGOptions dlssgOptions {};
-    if (StreamlineProxy::DLSSGGetState()(_viewport, dlssgState, &dlssgOptions) == sl::Result::eOk)
+    if (StreamlineProxy::Call(StreamlineProxy::DLSSGGetState(), _viewport, dlssgState, &dlssgOptions) ==
+        sl::Result::eOk)
     {
         _streamlineMaxInterpolationCount = dlssgState.numFramesToGenerateMax;
 
@@ -187,7 +189,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         sl::DLSSGOptions off {};
         off.mode = sl::DLSSGMode::eOff;
         off.queueParallelismMode = _queueParallelism;
-        const auto result = StreamlineProxy::DLSSGSetOptions()(_viewport, off);
+        const auto result = StreamlineProxy::Call(StreamlineProxy::DLSSGSetOptions(), _viewport, off);
         if (result != sl::Result::eOk && result != sl::Result::eWarnOutOfVRAM)
         {
             LOG_ERROR("Couldn't disable DLSSG for MFG count change, error: {}", magic_enum::enum_name(result));
@@ -246,7 +248,8 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         dynamicTarget != _lastDlssgDynamicTarget || options.flags != _lastDlssgFlags ||
         dlssgGeneration != _lastDlssgGeneration || _queueParallelism != _appliedQueueParallelism || _overVRAMBudget)
     {
-        const auto dlssgSetOptionsResult = StreamlineProxy::DLSSGSetOptions()(_viewport, options);
+        const auto dlssgSetOptionsResult =
+            StreamlineProxy::Call(StreamlineProxy::DLSSGSetOptions(), _viewport, options);
 
         // Only a warning, Streamline applies the options and returns it on every call while over the VRAM budget.
         // Sent again on the next frame then, to see when it ends and to keep [DlssNr] ReleaseWhenOff's release
@@ -308,7 +311,7 @@ bool DLSSG_Common::SetOptions(bool gameMarkersReachStreamline)
         reflexGeneration != _lastReflexGeneration)
     {
         ScopedOptiScalerReflex optiScalerCall {};
-        auto reflexSetOptionsResult = StreamlineProxy::ReflexSetOptions()(reflexConst);
+        auto reflexSetOptionsResult = StreamlineProxy::Call(StreamlineProxy::ReflexSetOptions(), reflexConst);
 
         if (reflexSetOptionsResult != sl::Result::eOk)
         {
@@ -445,7 +448,7 @@ bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t
 
     auto frameId = static_cast<uint32_t>(willDispatchFrame);
 
-    auto tokenResult = StreamlineProxy::GetNewFrameToken()(_frameToken, &frameId);
+    auto tokenResult = StreamlineProxy::Call(StreamlineProxy::GetNewFrameToken(), _frameToken, &frameId);
     if (tokenResult != sl::Result::eOk)
     {
         LOG_ERROR("GetNewFrameToken error: {} ({})", magic_enum::enum_name(tokenResult), (UINT) tokenResult);
@@ -453,7 +456,7 @@ bool DLSSG_Common::SetConstants(int fIndex, uint64_t willDispatchFrame, uint32_t
         return false;
     }
 
-    auto result = StreamlineProxy::SetConstants()(constData, *_frameToken, _viewport);
+    auto result = StreamlineProxy::Call(StreamlineProxy::SetConstants(), constData, *_frameToken, _viewport);
     if (result != sl::Result::eOk)
     {
         LOG_ERROR("SetConstants error: {} ({})", magic_enum::enum_name(result), (UINT) result);
