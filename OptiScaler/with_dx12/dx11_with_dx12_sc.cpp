@@ -19,6 +19,7 @@
 #include <Util.h>
 #include <Config.h>
 #include <misc/IdentifyGpu.h>
+#include <misc/DeferredRelease.h>
 
 #include <d3d11.h>
 #include <d3d11_4.h>
@@ -1069,6 +1070,10 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
         _synthInputs->Feed(_fg, _dx12Device);
 
     auto result = _fgSwapChain->Present(SyncInterval, ValidPresentFlags(_fgSwapChain, SyncInterval, Flags));
+
+    // FG presents through a wrapped swapchain, which does this. A plain external DX12 presenter isn't wrapped
+    if (!fgHookedPresenter)
+        DeferredRelease::Process();
 
     if (dx11HudfixPresent)
         Hudfix_Dx11::PresentEnd();
