@@ -12,7 +12,7 @@ void CreateSwapchain(VkDevice device, VkPhysicalDevice pd, VkInstance instance, 
 // Records which queue families a device was created with. vkGetDeviceQueue on a family or index the
 // device never created is undefined behaviour, and vkCreateDevice is the only place that knows.
 void DeviceCreated(VkDevice device, const VkDeviceCreateInfo* pCreateInfo);
-bool QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo);
+VkResult QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo);
 // With a window, asks OnOtherWindow(hwnd) again under the overlay's locks and keeps the menu (returns
 // false) when it is on another window by then: the caller's own check ran before them
 bool DestroyVulkanObjects(bool shutdown, HWND hwnd = nullptr);

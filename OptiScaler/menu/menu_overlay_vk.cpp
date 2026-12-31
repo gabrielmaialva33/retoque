@@ -32,6 +32,7 @@ static bool _isInited = false;
 
 static std::atomic<bool> _vulkanObjectsCreated { false };
 static bool _vulkanDeviceLost = false;
+static bool _menuDeviceLost = false; // A menu call reported it, until the teardown. Under both overlay locks
 static bool _vulkanBackendInited = false;
 static std::mutex _vkCleanMutex;
 static std::mutex _vkPresentMutex;
@@ -1089,6 +1090,7 @@ static bool DestroyVulkanObjectsLocked(bool shutdown, bool deviceDying, std::opt
     _vulkanObjectsCreated = false;
 
     const auto result = drainProof.has_value() ? (*drainProof ? VK_SUCCESS : VK_ERROR_DEVICE_LOST)
+                        : _menuDeviceLost      ? VK_ERROR_DEVICE_LOST
                                                : vkDeviceWaitIdle(_ImVulkan_Info.Device);
     if (result != VK_SUCCESS && !shutdown)
         LOG_WARN("vkDeviceWaitIdle error: {0:X}", (UINT) result);
@@ -1102,6 +1104,7 @@ static bool DestroyVulkanObjectsLocked(bool shutdown, bool deviceDying, std::opt
 
     // A dying device cannot be retried. Abandon child objects whenever its drain is unproven.
     _vulkanDeviceLost = result != VK_SUCCESS;
+    _menuDeviceLost = false;
 
     // The blur's ImGui texture is a descriptor from ImGui's pool, so the blur goes before the backend.
     // Destroyed only on a drained device; on device loss it is abandoned like the backend below, and at
@@ -1260,18 +1263,18 @@ void MenuOverlayVk::DestroySwapchain(VkDevice device, VkSwapchainKHR swapchain)
         _releasedHwnd = MenuOverlayBase::Handle();
 }
 
-bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
+VkResult MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
 {
     LOG_FUNC();
 
     if (!_vulkanObjectsCreated)
-        return true;
+        return VK_SUCCESS;
 
     if (!MenuOverlayBase::IsInited() || _ImVulkan_Info.Device == VK_NULL_HANDLE)
-        return true;
+        return VK_SUCCESS;
 
     if (pPresentInfo->swapchainCount == 0)
-        return false;
+        return VK_ERROR_OUT_OF_DATE_KHR;
 
     // Streamline's DLSS-G pacer presents from a thread of its own while the game's render thread also
     // presents, so two threads reach this function at once. ImGui has a single global context and no
@@ -1284,10 +1287,24 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
 
     // The teardown may have run while this thread waited for the locks.
     if (!_vulkanObjectsCreated || _ImVulkan_Info.Device == VK_NULL_HANDLE)
-        return true;
+        return VK_SUCCESS;
 
-    if (pPresentInfo->pSwapchains[0] != _menuSwapchain)
-        return true;
+    if (pPresentInfo->pSwapchains[0] != _menuSwapchain || pPresentInfo->pImageIndices == nullptr)
+        return VK_SUCCESS;
+
+    if (_menuDeviceLost)
+        return VK_ERROR_DEVICE_LOST;
+
+    // A lost device goes to the game like its own present's result. With any other failure only the menu is skipped.
+    const auto menuError = [](const char* operation, VkResult result)
+    {
+        LOG_ERROR("{} error: {}", operation, (int32_t) result);
+
+        if (result == VK_ERROR_DEVICE_LOST)
+            _menuDeviceLost = true;
+
+        return _menuDeviceLost ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
 
     _vkLastOwnerPresentMs = VulkanOverlayNowMs();
     LOG_DEBUG("rendering menu, swapchain count: {0}", pPresentInfo->swapchainCount);
@@ -1330,7 +1347,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
         MenuCommon::SetBackgroundBlur(ImTextureID_Invalid);
 
     if (!MenuOverlayBase::RenderMenu())
-        return true;
+        return VK_SUCCESS;
 
     // From here on RenderMenu has produced a frame, and ImGui::Render must be called exactly once on
     // every path out of this function.
@@ -1340,7 +1357,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     {
         LOG_WARN("present image index {0} is outside the {1} frames the overlay created", idx, _scImageCount);
         ImGui::Render();
-        return true;
+        return VK_SUCCESS;
     }
 
     // A command buffer may only be submitted to a queue of the family its pool was created from, and
@@ -1361,7 +1378,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
         }
 
         ImGui::Render();
-        return true;
+        return VK_SUCCESS;
     }
 
     // The presenting family may have no graphics capability at all (id Tech 7 presents from its
@@ -1393,7 +1410,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
             {
                 LOG_ERROR("could not build the cross-family objects for family {0}, menu disabled", presentFamily);
                 ImGui::Render();
-                return true;
+                return VK_SUCCESS;
             }
 
             crossFamily = true;
@@ -1407,7 +1424,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
             {
                 LOG_ERROR("could not move the overlay's command pools to family {0}, menu disabled", presentFamily);
                 ImGui::Render();
-                return true;
+                return VK_SUCCESS;
             }
 
             _ImVulkan_Info.Queue = queue;
@@ -1435,7 +1452,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
         LOG_WARN("present waits on {0} semaphores, more than the {1} the overlay can take over",
                  pPresentInfo->waitSemaphoreCount, kMaxWaitSemaphores);
         ImGui::Render();
-        return true;
+        return VK_SUCCESS;
     }
 
     ImGui_ImplVulkanH_Frame* fd = &_ImVulkan_Frames[idx];
@@ -1450,20 +1467,29 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
 
         if (fenceResult != VK_SUCCESS)
         {
-            LOG_WARN("vkWaitForFences returned {0:X}, skipping menu render this frame", (UINT) fenceResult);
             ImGui::Render();
-            return true;
+            return menuError("vkWaitForFences", fenceResult);
         }
 
         _frameFencePending[idx] = false;
     }
 
     {
-        vkResetCommandPool(_ImVulkan_Info.Device, fd->CommandPool, 0);
+        if (auto result = vkResetCommandPool(_ImVulkan_Info.Device, fd->CommandPool, 0); result != VK_SUCCESS)
+        {
+            ImGui::Render();
+            return menuError("vkResetCommandPool", result);
+        }
+
         VkCommandBufferBeginInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         info.flags |= VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        vkBeginCommandBuffer(fd->CommandBuffer, &info);
+
+        if (auto result = vkBeginCommandBuffer(fd->CommandBuffer, &info); result != VK_SUCCESS)
+        {
+            ImGui::Render();
+            return menuError("vkBeginCommandBuffer", result);
+        }
     }
 
     const bool unormTarget = _unormTarget != VK_NULL_HANDLE;
@@ -1543,8 +1569,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     {
         // The present itself is still valid: nothing has been taken from it yet. Let it through
         // without the menu rather than failing the frame.
-        LOG_ERROR("vkEndCommandBuffer error: {0:X}", (UINT) ecbResult);
-        return true;
+        return menuError("vkEndCommandBuffer", ecbResult);
     }
 
     LOG_DEBUG("waitSemaphoreCount: {0}", pPresentInfo->waitSemaphoreCount);
@@ -1581,23 +1606,20 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
         submit_info.pSignalSemaphores = &signalSemaphore;
 
         if (fd->Fence == VK_NULL_HANDLE || vkResetFences(_ImVulkan_Info.Device, 1, &fd->Fence) != VK_SUCCESS)
-            return true;
+            return VK_SUCCESS;
 
         // On the queue that is presenting, not on the one captured at swapchain creation.
         auto qResult = vkQueueSubmit(queue, 1, &submit_info, fd->Fence);
 
         if (qResult != VK_SUCCESS)
-        {
-            LOG_ERROR("vkQueueSubmit error: {0:X}", (UINT) qResult);
-            return true;
-        }
+            return menuError("vkQueueSubmit", qResult);
 
         _frameFencePending[idx] = true;
         presentWaitSemaphore = signalSemaphore;
         pPresentInfo->waitSemaphoreCount = 1;
         pPresentInfo->pWaitSemaphores = &presentWaitSemaphore;
 
-        return true;
+        return VK_SUCCESS;
     }
 
     // Three submits. 1: on the presenting queue, waiting on what the present was going to wait on,
@@ -1624,7 +1646,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     if (vkEndCommandBuffer(_xferRelease[idx]) != VK_SUCCESS || vkEndCommandBuffer(_xferAcquire[idx]) != VK_SUCCESS)
     {
         LOG_ERROR("could not record the queue-family transfer, menu skipped this frame");
-        return true;
+        return VK_SUCCESS;
     }
 
     VkSubmitInfo release = {};
@@ -1638,15 +1660,14 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     release.pSignalSemaphores = &_xferToGraphics[idx];
 
     if (fd->Fence == VK_NULL_HANDLE || vkResetFences(_ImVulkan_Info.Device, 1, &fd->Fence) != VK_SUCCESS)
-        return true;
+        return VK_SUCCESS;
 
     auto r1 = vkQueueSubmit(queue, 1, &release, VK_NULL_HANDLE);
 
     if (r1 != VK_SUCCESS)
     {
         // Nothing has been taken from the present yet; let it through without the menu.
-        LOG_ERROR("vkQueueSubmit (release) error: {0:X}", (UINT) r1);
-        return true;
+        return menuError("vkQueueSubmit (release)", r1);
     }
 
     // From here the game's semaphores have been waited on by submit 1, so the present must be routed
@@ -1668,8 +1689,8 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
 
     if (r2 == VK_SUCCESS)
         chain = _xferToPresent[idx];
-    else
-        LOG_ERROR("vkQueueSubmit (menu, graphics queue) error: {0:X}", (UINT) r2);
+    else if (menuError("vkQueueSubmit (menu, graphics queue)", r2) == VK_ERROR_DEVICE_LOST)
+        return VK_ERROR_DEVICE_LOST;
 
     VkSubmitInfo acquire = {};
     acquire.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1691,7 +1712,9 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     else
     {
         // The chain's last signalled semaphore still has its one wait to spend: hand it to the present.
-        LOG_ERROR("vkQueueSubmit (acquire) error: {0:X}", (UINT) r3);
+        if (menuError("vkQueueSubmit (acquire)", r3) == VK_ERROR_DEVICE_LOST)
+            return VK_ERROR_DEVICE_LOST;
+
         _vulkanObjectsCreated = false; // Teardown must prove device idle before any reuse.
         presentWaitSemaphore = chain;
     }
@@ -1699,7 +1722,7 @@ bool MenuOverlayVk::QueuePresent(VkQueue queue, VkPresentInfoKHR* pPresentInfo)
     pPresentInfo->waitSemaphoreCount = 1;
     pPresentInfo->pWaitSemaphores = &presentWaitSemaphore;
 
-    return true;
+    return VK_SUCCESS;
 }
 
 void MenuOverlayVk::CreateSwapchain(VkDevice device, VkPhysicalDevice pd, VkInstance instance, HWND hwnd,
