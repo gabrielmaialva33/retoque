@@ -43,7 +43,7 @@ impl NrTiming {
     /// samples cannot say how often it ran, so there is no share.
     pub fn frame_share(&self, real_fps: f64) -> Option<f64> {
         (self.cadence <= 1 && real_fps.is_finite() && real_fps > 0.0 && self.samples >= MIN_SAMPLES)
-            .then(|| self.median_ms * real_fps / 1000.0)
+            .then_some(self.median_ms * real_fps / 1000.0)
     }
 }
 
