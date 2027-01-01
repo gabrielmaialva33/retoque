@@ -161,8 +161,7 @@ def main():
             exe = WORK / (name + '.exe')
             command = [MSVC / 'cl', '/nologo', '/std:c++latest', '/EHsc', '/MD', '/W4', '/O2',
                        '/I' + str(HERE), '/I' + str(OUT), '/I' + str(ROOT / 'retoque'),
-                       '/I' + str(ROOT / 'external/streamline'),
-                       '/I' + str(ROOT / 'external/magic_enum/include/magic_enum'), HERE / 'harness.cpp',
+                       '/I' + str(ROOT / 'external/streamline'), HERE / 'harness.cpp',
                        '/Fo' + str(OUT / (name + '.obj')), '/Fe' + str(exe)]
             if macro:
                 command.append('/D' + macro)

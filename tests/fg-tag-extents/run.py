@@ -34,6 +34,5 @@ with tempfile.TemporaryDirectory(prefix='fg-tag-extents-') as folder:
     cpp.write_text(unit)
     subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                     '-Wno-unused-parameter', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-                    '-I', str(ROOT / 'external/streamline'),
-                    '-I', str(ROOT / 'external/magic_enum/include/magic_enum'), str(cpp), '-o', str(exe)], check=True)
+                    '-I', str(ROOT / 'external/streamline'), str(cpp), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

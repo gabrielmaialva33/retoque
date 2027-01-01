@@ -5,7 +5,6 @@
 #include <map>
 #include <mutex>
 #include <optional>
-#include <magic_enum.hpp>
 #include <sl.h>
 
 #define LOG_FUNC() ((void) 0)
