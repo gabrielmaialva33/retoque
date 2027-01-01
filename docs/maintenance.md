@@ -94,6 +94,7 @@ Do not assume the main branch still points where another session left it; inspec
 | [2026-12-26](linux-proton/upstream-20261226.md) | Fewer output scalers, steadier GPU times, OptiSharpen texture strength, DLSS-G VRAM warning, XeLL render submit deferral, Vulkan and DX11 interop ordering; runtime qualification pending |
 | [2026-12-28](linux-proton/upstream-20261228.md) | The game's own camera for DLSS-G in Unreal, Vulkan and Streamline 1 games, custom providers on the game's Vulkan device, checked ImGui texture uploads; runtime qualification pending |
 | [2026-12-29](linux-proton/upstream-20261229.md) | Near, far and FOV from the game's projection for frame generation, FSR-FG in place of DLSS-G, XeLL deferral only in Final Fantasy XVI, LatencyFleX 2 pacing; runtime qualification pending |
+| [2027-01-01](linux-proton/upstream-20270101.md) | Distortion field and rewritten FSR-FG dispatch, OptiScaler's own Streamline calls kept from the game's hooks, Vulkan device loss through the menu, provider and plugin Vulkan extensions, D3D11 state restoring; runtime qualification pending |
 
 Fixes taken from a review of other forks: [2026-12-09](linux-proton/fork-ports-20261209.md),
 [2026-12-22](linux-proton/fork-fixes-20261222.md).

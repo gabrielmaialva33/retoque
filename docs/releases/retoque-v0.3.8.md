@@ -9,7 +9,7 @@ in each one after showing you exactly what will change.
 
 This release reads Lossless Scaling 3.3, adds saved presets and a cheap way to strengthen NR, and gives synthesized
 frame generation better motion around the HUD. It also says more: why frame generation is off, and when the NR edit
-is too small to see. It carries the OptiScaler changes up to 2026-12-29.
+is too small to see. It carries the OptiScaler changes up to 2027-01-01.
 
 ## Assets
 
@@ -76,7 +76,11 @@ SmartScreen may say "Windows protected your PC"; choose **More info**, then **Ru
 
 - FG overlap (off by default), tracking of several active upscalers, better camera data for DLSS-G and reprojection,
   Vulkan and D3D11 interop performance, OptiSharpen texture strength, video memory leaks when switching the DLSS-G
-  replacement, and custom Vulkan providers that ask for their own extensions.
+  replacement, and custom providers that ask for the Vulkan extensions they need.
+- FSR-FG, XeFG and DLSS-G read the distortion field of games that send one, and keep to the picture in letterboxed
+  scenes.
+- OptiScaler's own Streamline no longer gets mixed up with the game's, for DLSS-G output.
+- A Vulkan device lost while the menu draws is reported to the game.
 - **Frame generation in Vulkan games without Streamline** works from the game's upscaler: `FGInput=upscaler` with
   `FGOutput=fsrfg` and `Enabled=true` in `[FrameGen]`.
 - Catmull-Rom, Lanczos2 and Kaiser scaling were removed. A setting that names one is mapped to a remaining filter.
@@ -84,7 +88,7 @@ SmartScreen may say "Windows protected your PC"; choose **More info**, then **Ru
 
 Decisions per commit: [2026-12-22](../linux-proton/upstream-20261222.md),
 [2026-12-26](../linux-proton/upstream-20261226.md), [2026-12-28](../linux-proton/upstream-20261228.md),
-[2026-12-29](../linux-proton/upstream-20261229.md).
+[2026-12-29](../linux-proton/upstream-20261229.md), [2027-01-01](../linux-proton/upstream-20270101.md).
 
 ## Credits
 
@@ -104,6 +108,8 @@ DLSS-G count case was found in **dashdogy's** MFG-Unlocker.
 ## Known issues
 
 - LSFG 4, saved presets, repeated passes and the sleep before input have only been tested outside games so far.
+- DOOM Eternal (Vulkan) froze in a session with frame generation and NR on. The cause is not known yet: leave frame
+  generation off there.
 - NR at present stands down while OptiScaler's Vulkan frame generation is on.
 - With `FGInput=upscaler` the HUD can shimmer in generated frames. `[OptiFG] HUDFix=true` can help, and can crash some
   games.
