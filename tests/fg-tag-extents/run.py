@@ -23,6 +23,10 @@ header = (ROOT / 'OptiScaler/framegen/IFGFeature_Dx12.h').read_text()
 resource = header[header.index('struct Dx12Resource'):header.index('struct LockedDx12Resource')]
 fakes = (HERE / 'fakes.h').read_text().replace('// @resource@', resource)
 unit = fakes + function(source, 'static IFGFeature* CurrentOutput()')
+unit += function(source, 'static VkExtent2D BackbufferSize(')
+unit += function(source, 'static FG_DistortionFormat GetDistortionFormat(')
+unit += function(source, 'bool Sl_Inputs::SetBackbufferArea(')
+unit += function(source, 'void Sl_Inputs::SetInterpolationArea(')
 unit += function(source, 'static std::optional<FG_ResourceType> GetResourceType(')
 unit += function(source, 'bool Sl_Inputs::reportResource(') + (HERE / 'cases.cpp').read_text()
 with tempfile.TemporaryDirectory(prefix='fg-tag-extents-') as folder:
@@ -30,5 +34,6 @@ with tempfile.TemporaryDirectory(prefix='fg-tag-extents-') as folder:
     cpp.write_text(unit)
     subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                     '-Wno-unused-parameter', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-                    '-I', str(ROOT / 'external/streamline'), str(cpp), '-o', str(exe)], check=True)
+                    '-I', str(ROOT / 'external/streamline'),
+                    '-I', str(ROOT / 'external/magic_enum/include/magic_enum'), str(cpp), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

@@ -13,7 +13,8 @@ lens/pose validation and concurrent input/present access.
 
 Near, far and FOV are checked for both Streamline inputs (`framegen/CameraProjection.h`): read back from finite and
 infinite projections of either handedness and depth direction, Unreal's settings next to its real projection,
-orthographic and identity matrices, and a far plane of 0. Four mutants must fail.
+orthographic and identity matrices, and the separate values used without a projection: a far plane of 0 or too far to
+matter, swapped planes, an FOV of 0 or in degrees. Five mutants must fail.
 
 The DirectXMath functions (`DirectXMath.h` here) and the SDK callback are host stand-ins. This verifies CPU forwarding
 and lifetime decisions, not camera correctness in a particular game or GPU/image quality.

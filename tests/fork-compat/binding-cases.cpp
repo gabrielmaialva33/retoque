@@ -16,7 +16,7 @@ using namespace Boundary;
 
 static void reset()
 {
-    State::Instance() = {};
+    State::Instance().Reset();
     lookups.clear();
     loads.clear();
     exports.clear();
@@ -27,6 +27,8 @@ static void reset()
     features.clear();
     setDeviceCalls = setVulkanCalls = reflexCalls = 0;
     shutdownCalls = freeCalls = 0;
+    freeStatus = 0;
+    LibraryLoadHooks::freed.clear();
     {
         std::lock_guard lock(initMutex);
         holdInit = initEntered = releaseInit = false;

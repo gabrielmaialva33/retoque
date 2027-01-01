@@ -120,6 +120,11 @@ struct StreamlineProxy
 {
     using PFN_slGetNewFrameToken = sl::Result (*)(sl::FrameToken*&, const uint32_t*);
     using PFN_slPCLSetMarker = sl::Result (*)(sl::PCLMarker, const sl::FrameToken&);
+    // The production wrapper marks the call as OptiScaler's own; here only the call itself matters.
+    template <typename Fn, typename... Args> static decltype(auto) Call(Fn function, Args&&... args)
+    {
+        return function(std::forward<Args>(args)...);
+    }
     static PFN_slGetNewFrameToken GetNewFrameToken() { return FakeGetNewFrameToken; }
     static PFN_slPCLSetMarker PCLSetMarker() { return world.pclLoaded ? FakePCLSetMarker : nullptr; }
 };

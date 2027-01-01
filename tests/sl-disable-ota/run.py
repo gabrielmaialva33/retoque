@@ -24,7 +24,7 @@ SHIPPED_INI = ROOT / 'OptiScaler.ini'
 STATE_H = ROOT / 'OptiScaler/State.h'
 
 CXX_FLAGS = [
-    'g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
+    'g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-variable',
     '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer',
     '-isystem', str(ROOT / 'external/streamline'),
     '-I', str(ROOT / 'retoque'),
@@ -128,7 +128,9 @@ def assemble_unit(hooks_text: str, config_h_text: str, game_configs_text: str, s
         'const FGOutput kAllOutputs[] = { ' + ', '.join(f'FGOutput::{x}' for x in fg_outputs) + ' };'
     )
 
-    hkslinit = extract_block(hooks_text, 'static bool RefusesNewerPlugins(uint32_t applicationId)') + '\n' + extract_block(
+    hkslinit = ''.join(extract_block(hooks_text, 'static bool ' + name) + '\n' for name in (
+        'RefusesNewerPlugins(uint32_t applicationId)',
+        'InterposerHasHook(const std::wstring& interposerPath, std::string_view hookName)')) + extract_block(
         hooks_text, 'sl::Result StreamlineHooks::hkslInit(const sl::Preferences& pref, uint64_t sdkVersion)'
     )
 

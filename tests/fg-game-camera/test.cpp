@@ -25,6 +25,11 @@ struct Token
 sl::Constants received;
 struct StreamlineProxy
 {
+    // The production wrapper marks the call as OptiScaler's own; here only the call itself matters.
+    template <typename Fn, typename... Args> static decltype(auto) Call(Fn function, Args&&... args)
+    {
+        return function(std::forward<Args>(args)...);
+    }
     static auto SetConstants()
     {
         return +[](const sl::Constants& data, const Token&, int)
@@ -109,12 +114,15 @@ enum class RenderAPI
     eVulkan,
     eCount
 };
+struct ResourceTag;
 } // namespace sl
 namespace StreamlineHooks
 {
 sl::RenderAPI RenderApi() { return sl::RenderAPI::eCount; }
 } // namespace StreamlineHooks
 using UINT64 = uint64_t;
+// Where the image is in the backbuffer: fg-tag-extents
+static void ResetInterpolationArea(IFGFeature*, int) {}
 constexpr float RightAngle = 1.57079637f; // A rebuilt projection starts with 1, the game's below with 2
 struct Backend
 {
@@ -219,14 +227,28 @@ void frustums()
         assert(chosen.cameraFar == 11 && About(chosen.frustum.verticalFov, 2 * std::atan(1.f / 3)));
         data.orthographicProjection = sl::Boolean::eTrue;
         chosen = choose(data);
-        assert(chosen.frustum.nearPlane == 0.01f && chosen.cameraFar == 75000 && chosen.frustum.verticalFov == 1.5f);
+        // Without a projection the separate values stand, a far plane this far away is an infinite one.
+        assert(chosen.frustum.nearPlane == 0.01f && chosen.frustum.IsInfinite() && chosen.frustum.verticalFov == 1.5f);
+        auto separate = data;
+        separate.cameraNear = 0.5f;
+        separate.cameraFar = 1000;
+        chosen = choose(separate);
+        assert(chosen.frustum.nearPlane == 0.5f && chosen.cameraFar == 1000 && !chosen.frustum.IsInfinite());
+        std::swap(separate.cameraNear, separate.cameraFar); // given swapped for inverted depth
+        chosen = choose(separate);
+        assert(chosen.frustum.nearPlane == 0.5f && chosen.cameraFar == 1000);
+        separate.cameraFOV = 60; // degrees
+        assert(About(choose(separate).frustum.verticalFov, 1.0471976f));
+        separate.cameraFOV = 0;
+        assert(About(choose(separate).frustum.verticalFov, RightAngle));
         // RTX Remix's identity: the separate values, where a far plane of 0 means infinite.
         auto remix = data;
         remix.orthographicProjection = sl::Boolean::eFalse;
         remix.cameraViewToClip = identity;
+        remix.cameraNear = 0.5f;
         assert(choose(remix).cameraFar == 75000 && !choose(remix).frustum.IsInfinite());
         remix.cameraFar = 0;
-        assert(choose(remix).frustum.IsInfinite() && choose(remix).cameraFar == 1.01f);
+        assert(choose(remix).frustum.IsInfinite() && choose(remix).cameraFar == 1.5f);
     }
 }
 int main()

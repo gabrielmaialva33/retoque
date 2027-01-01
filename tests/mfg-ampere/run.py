@@ -18,5 +18,11 @@ plugin = hooks.split('bool StreamlineHooks::hkdlssg_slOnPluginLoad(')[1].split('
 for call in ('MfgUnlock::AdmitBelowAda()', 'MfgAmpere::PluginLoad('):
     assert hooks.count(call) == plugin.count(call) == 1
 assert 'IsEqualLUID(adapter.id, gpu.luid)' in plugin and 'sl::RenderAPI::eD3D12' in plugin
-assert plugin.index('MfgAmpere::PluginLoad(') < plugin.index('o_dlssg_slOnPluginLoad(params')
+# OptiScaler's own Streamline can load the plugin it shares with the game: that call leaves before the admission. The
+# game's only reaches the plugin through MfgAmpere.
+own, game = plugin.split('if (StreamlineProxy::IsOwnCallOnCurrentThread())', 1)[1].split('\n    }\n', 1)
+assert own.count('o_dlssg_slOnPluginLoad(params') == 1 and 'return o_dlssg_slOnPluginLoad' in own
+assert game.count('o_dlssg_slOnPluginLoad(params') == 1
+assert game.index('MfgAmpere::PluginLoad(') < game.index('o_dlssg_slOnPluginLoad(params')
+assert 'MfgUnlock::AdmitBelowAda()' in game and 'MfgUnlock::' not in plugin.split('if (StreamlineProxy::')[0]
 print('PASS: provider plan, decode, rollback, admission and refusal')

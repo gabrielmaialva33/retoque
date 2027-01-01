@@ -47,13 +47,17 @@ def generate():
     fakes = fakes.replace('// @resource@', resource)
     adapter = function(inputs, 'static std::optional<FG_ResourceType> GetResourceType(')
     adapter += '\n' + function(inputs, 'static IFGFeature* CurrentOutput()')
-    adapter += '\n' + function(inputs, 'bool Sl_Inputs::reportResource(')
-    origins = ('        res.left = tag.extent ? tag.extent.left : 0;',
-               '        res.top = tag.extent ? tag.extent.top : 0;')
+    for signature in ('static VkExtent2D BackbufferSize(', 'static FG_DistortionFormat GetDistortionFormat(',
+                      'bool Sl_Inputs::SetBackbufferArea(', 'void Sl_Inputs::SetInterpolationArea(',
+                      'bool Sl_Inputs::reportResource('):
+        adapter += '\n' + function(inputs, signature)
+    origins = ('    const uint32_t left = tag.extent ? tag.extent.left : 0;',
+               '    const uint32_t top = tag.extent ? tag.extent.top : 0;')
     for statement in origins:
         if adapter.count(statement) != 1:
             raise RuntimeError('cannot instrument tag origin mutation')
-        adapter = adapter.replace(statement, '#ifndef MUTATE_ORIGIN\n' + statement + '\n#endif')
+        zero = statement[:statement.index('=')] + '= 0;'
+        adapter = adapter.replace(statement, '#ifndef MUTATE_ORIGIN\n' + statement + '\n#else\n' + zero + '\n#endif')
     (OUT / 'tag_production.inc').write_text(fakes + adapter)
     # Beside a stand-in for the precompiled header's includes, not through OptiScaler's own directory
     (OUT / 'framegen').mkdir(exist_ok=True)
@@ -157,7 +161,8 @@ def main():
             exe = WORK / (name + '.exe')
             command = [MSVC / 'cl', '/nologo', '/std:c++latest', '/EHsc', '/MD', '/W4', '/O2',
                        '/I' + str(HERE), '/I' + str(OUT), '/I' + str(ROOT / 'retoque'),
-                       '/I' + str(ROOT / 'external/streamline'), HERE / 'harness.cpp',
+                       '/I' + str(ROOT / 'external/streamline'),
+                       '/I' + str(ROOT / 'external/magic_enum/include/magic_enum'), HERE / 'harness.cpp',
                        '/Fo' + str(OUT / (name + '.obj')), '/Fe' + str(exe)]
             if macro:
                 command.append('/D' + macro)

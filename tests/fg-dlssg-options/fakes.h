@@ -126,6 +126,11 @@ struct StreamlineProxy
         reflexCalls.push_back(options);
         return reflexResult;
     }
+    // The production wrapper marks the call as OptiScaler's own; here only the call itself matters.
+    template <typename Fn, typename... Args> static decltype(auto) Call(Fn function, Args&&... args)
+    {
+        return function(std::forward<Args>(args)...);
+    }
     static PFun_slDLSSGSetOptions* DLSSGSetOptions() { return setDlssg; }
     static PFun_slReflexSetOptions* ReflexSetOptions() { return setReflex; }
 };

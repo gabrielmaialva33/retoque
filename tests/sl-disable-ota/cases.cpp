@@ -73,6 +73,8 @@ void resetFixture(const std::filesystem::path& mainDir = L"/nonexistent/opti")
     StreamlineHooks::o_logCallback = nullptr;
     StreamlineHooks::renderApi = sl::RenderAPI::eCount;
     StreamlineHooks::o_slInit = &fakeSlInit;
+    StreamlineHooks::hookedInterposerPath.clear();
+    g_modulePath.clear();
 
     DlssNr::SlNativeNr::Instance().Reset();
 }
@@ -250,6 +252,44 @@ int main(int argc, char** argv)
         pref.featuresToLoad = requested;
         pref.numFeaturesToLoad = 2;
 
+        // Newer plugins need the GetDesc hook of the game's interposer on D3D, wherever its path comes from.
+        const auto interposer = [&](const char* name, std::string_view content)
+        {
+            const auto path = tempRoot / name;
+            std::ofstream(path, std::ios::binary) << content;
+            return path.wstring();
+        };
+        const auto oldInterposer = interposer("old.dll", std::string_view("MZ\0IDXGISwapChain_Present\0", 27));
+        const auto newInterposer = interposer("new.dll", std::string_view("MZ\0IDXGISwapChain_GetDesc\0", 27));
+        const struct
+        {
+            std::wstring path, modulePath;
+            sl::RenderAPI api;
+            bool replaced;
+        } interposers[] = {
+            { oldInterposer, L"", sl::RenderAPI::eD3D12, false },
+            { oldInterposer, L"", sl::RenderAPI::eD3D11, false },
+            { oldInterposer, L"", sl::RenderAPI::eVulkan, true },
+            { (tempRoot / "gone.dll").wstring(), L"", sl::RenderAPI::eD3D12, false },
+            { L"", L"", sl::RenderAPI::eD3D12, false },
+            { L"", newInterposer, sl::RenderAPI::eD3D12, true },
+            { newInterposer, oldInterposer, sl::RenderAPI::eD3D12, true },
+        };
+        for (const auto& test : interposers)
+        {
+            g_calls.clear();
+            ImGui::notifications.clear();
+            StreamlineHooks::hookedInterposerPath = test.path;
+            g_modulePath = test.modulePath;
+            pref.renderAPI = test.api;
+            CHECK(StreamlineHooks::hkslInit(pref, sl::kSDKVersion) == sl::Result::eOk);
+            CHECK(g_calls.size() == 1 && g_calls[0].pluginPaths.size() == (test.replaced ? 2u : 1u));
+            CHECK(ImGui::notifications.size() == (test.replaced ? 0u : 1u));
+        }
+
+        g_calls.clear();
+        pref.renderAPI = sl::RenderAPI::eD3D12;
+        StreamlineHooks::hookedInterposerPath = newInterposer;
         CHECK(StreamlineHooks::hkslInit(pref, sl::kSDKVersion) == sl::Result::eOk);
         CHECK(g_calls.size() == 1);
         CHECK(bits(g_calls[0].flags) == (bits(sl::PreferenceFlags::eAll) & ~bits(kOtaMask)));

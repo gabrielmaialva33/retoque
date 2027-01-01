@@ -24,7 +24,7 @@ check = check.replace("bool Util::CheckForRealObject(", "bool CheckForRealObject
 dlssg = (ROOT / "OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp").read_text()
 first = dlssg.index("bool DLSSG_Dx12::CreateSwapchainInternal(")
 second = dlssg.index("bool DLSSG_Dx12::CreateSwapchain1Internal(")
-site0 = cut(dlssg, "    IDXGIFactory* slFactory = nullptr;", "    StreamlineProxy::SetFeatureLoaded()", first)
+site0 = cut(dlssg, "    IDXGIFactory* slFactory = nullptr;", "    if (!StreamlineProxy::SetOwnFeatureLoaded(", first)
 site1 = cut(dlssg, "        IDXGIFactory* slFactory = nullptr;", "        IDXGIFactory2* factory2", second)
 
 hooks = (ROOT / "OptiScaler/hooks/DxgiFactory_Hooks.cpp").read_text()
@@ -51,13 +51,15 @@ inline void HookToDLSSGFactory(IDXGIFactory* factory)
 }}
 }} // namespace DxgiFactoryHooks
 
-static void SiteCreateSwapchain(IDXGIFactory* factory)
+static bool SiteCreateSwapchain(IDXGIFactory* factory)
 {{
-{site0}}}
+{site0}    return true;
+}}
 
-static void SiteCreateSwapchain1(IDXGIFactory* factory)
+static bool SiteCreateSwapchain1(IDXGIFactory* factory)
 {{
-{site1}}}
+{site1}        return true;
+}}
 """ + (HERE / "cases.cpp").read_text()
 
 with tempfile.TemporaryDirectory(prefix="retoque-fg-streamline-real-object-") as folder:

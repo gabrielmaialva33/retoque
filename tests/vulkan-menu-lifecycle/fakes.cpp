@@ -121,6 +121,7 @@ static size_t LiveCount()
 static std::map<std::string, int> g_failAt;
 static std::map<std::string, int> g_calls;
 static VkResult g_idleResult = VK_SUCCESS;
+static VkResult g_failure = VK_ERROR_DEVICE_LOST; // what the calls of a present below return when they fail
 
 static bool Fails(const char* name)
 {
@@ -349,26 +350,29 @@ VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device)
 VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit(VkQueue queue, uint32_t, const VkSubmitInfo*, VkFence fence)
 {
     Ev(std::string("vkQueueSubmit ") + N(queue) + (fence != VK_NULL_HANDLE ? " fenced" : ""));
-    return VK_SUCCESS;
+    return Fails("vkQueueSubmit") ? g_failure : VK_SUCCESS;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkWaitForFences(VkDevice, uint32_t, const VkFence*, VkBool32, uint64_t)
 {
     Ev("vkWaitForFences");
-    return VK_SUCCESS;
+    return Fails("vkWaitForFences") ? g_failure : VK_SUCCESS;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkResetFences(VkDevice, uint32_t, const VkFence*) { return VK_SUCCESS; }
 VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandPool(VkDevice, VkCommandPool, VkCommandPoolResetFlags)
 {
-    return VK_SUCCESS;
+    return Fails("vkResetCommandPool") ? g_failure : VK_SUCCESS;
 }
 VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandBuffer(VkCommandBuffer, VkCommandBufferResetFlags) { return VK_SUCCESS; }
 VKAPI_ATTR VkResult VKAPI_CALL vkBeginCommandBuffer(VkCommandBuffer, const VkCommandBufferBeginInfo*)
 {
-    return VK_SUCCESS;
+    return Fails("vkBeginCommandBuffer") ? g_failure : VK_SUCCESS;
 }
-VKAPI_ATTR VkResult VKAPI_CALL vkEndCommandBuffer(VkCommandBuffer) { return VK_SUCCESS; }
+VKAPI_ATTR VkResult VKAPI_CALL vkEndCommandBuffer(VkCommandBuffer)
+{
+    return Fails("vkEndCommandBuffer") ? g_failure : VK_SUCCESS;
+}
 VKAPI_ATTR void VKAPI_CALL vkCmdBeginRenderPass(VkCommandBuffer, const VkRenderPassBeginInfo*, VkSubpassContents) {}
 VKAPI_ATTR void VKAPI_CALL vkCmdEndRenderPass(VkCommandBuffer) {}
 VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(VkCommandBuffer, VkPipelineStageFlags, VkPipelineStageFlags,
@@ -464,8 +468,7 @@ void ImGui_ImplVulkan_SetQueue(VkQueue) {}
 void MenuOverlayDx::ReleaseRenderer()
 {
     const auto* name = ImGui::GetIO().BackendRendererName;
-    if (name == nullptr ||
-        (strcmp(name, "imgui_impl_dx11") != 0 && strcmp(name, "imgui_impl_dx12") != 0))
+    if (name == nullptr || (strcmp(name, "imgui_impl_dx11") != 0 && strcmp(name, "imgui_impl_dx12") != 0))
         return;
 
     Ev("MenuOverlayDx::ReleaseRenderer");

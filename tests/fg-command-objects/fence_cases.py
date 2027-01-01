@@ -60,8 +60,8 @@ class IFGFeature_Dx12 { public:
 for signature in ['bool IFGFeature_Dx12::WaitForFenceValue(', 'UINT64 IFGFeature_Dx12::SignalSCFence(',
                   'ID3D12GraphicsCommandList* IFGFeature_Dx12::GetSCCommandList(']:
     unit += body(base,signature)+'\n'
-a=fsr.index('        auto allocator = _fgCommandAllocator[fIndex];')
-b=fsr.index('        dfgPrepare.commandList',a)
+a=fsr.index('    auto cmdList = _fgCommandList[fIndex];\n    auto allocator = _fgCommandAllocator[fIndex];')
+b=fsr.index('    ffxConfigureDescFrameGeneration fgConfig',a)
 unit+='bool IFGFeature_Dx12::PrepareFSR(int fIndex) {\n'+fsr[a:b]+'return true; }\n'
 unit+=r'''
 int main(){

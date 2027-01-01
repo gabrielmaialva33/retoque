@@ -193,6 +193,12 @@ struct ID3D12GraphicsCommandList : ID3D12CommandList
 };
 // dlssnr/DlssNr_Dred.h with [DlssNr] Dred off, which is every case here: the bridge's DRED calls do nothing. A removal
 // report is counted, so a case can see where the bridge would have asked for one.
+namespace DeferredRelease
+{
+inline int g_processed = 0;
+inline void Process() { ++g_processed; }
+} // namespace DeferredRelease
+
 namespace DlssNr::Dred
 {
 inline int g_removalReports = 0;

@@ -55,10 +55,13 @@ def instrument(ref):
     # DestroyVulkanObjects returns whether it tore down since 1dca628b (the locked window re-check)
     destroy = ('bool MenuOverlayVk::DestroyVulkanObjects(' if 'bool MenuOverlayVk::DestroyVulkanObjects(' in source
                else 'void MenuOverlayVk::DestroyVulkanObjects(')
+    # Returns the menu's VkResult since 07cfbfcc (device loss goes to the game)
+    present = ('VkResult MenuOverlayVk::QueuePresent(' if 'VkResult MenuOverlayVk::QueuePresent(' in source
+               else 'bool MenuOverlayVk::QueuePresent(')
     for function, counter in [('void MenuOverlayVk::CreateSwapchain(', 'createCalls'),
                               (destroy, 'destroyCalls'),
                               ('static bool DestroyVulkanObjectsLocked(bool shutdown, bool deviceDying, std::optional<bool> drainProof)\n{', 'teardownCalls'),
-                              ('bool MenuOverlayVk::QueuePresent(', 'presentCalls')]:
+                              (present, 'presentCalls')]:
         if source.count(function) != 1:
             raise RuntimeError(f'instrumentation anchor changed: {function}')
         body = source.index('{', source.index(function)) + 1

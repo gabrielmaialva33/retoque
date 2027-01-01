@@ -86,6 +86,17 @@ struct IDXGISwapChain1 : IDXGISwapChain
 {
 };
 
+namespace StreamlineProxy
+{
+inline int ownCalls = 0;
+struct ScopedOwnCall
+{
+    explicit ScopedOwnCall(bool own) { ownCalls += own; }
+    ~ScopedOwnCall() {}
+};
+} // namespace StreamlineProxy
+inline bool IsOwnDLSSGSwapchain(void*) { return true; }
+
 struct Calls
 {
     int setState = 0;

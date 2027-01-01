@@ -84,7 +84,8 @@ check(members == {m for m, _, _ in keys.values()}, f'Lsfg members in Config.h: {
 fsrfg = (repo / 'OptiScaler/framegen/ffx/FSRFG_Dx12.cpp').read_text()
 sites = {
     'latch': r'const bool lsfgFrame = Lsfg::BeginFrame\(fIndex, willDispatchFrame\);',
-    'gate skipped': r'if \(!lsfgFrame && \(!_resourceReady\[fIndex\]',
+    'gate skipped': r'if \(!lsfgFrame && \(!depth\.has_value\(\) \|\| !velocity\.has_value\(\)\)\)',
+    'depth unused': r'(?s)if \(!lsfgFrame\)\s*\{\s*const auto depthRect = UsedRect\(depth\.value\(\)\);',
     'prepare skipped': r'if \(retCode == FFX_API_RETURN_OK && _isActive && lsfgFrame\)\s*dispatchResult = true;'
                        r'[^\n]*\n\s*else if \(retCode == FFX_API_RETURN_OK && _isActive\)',
     'hand-off': r'Lsfg::TakesFrame\(fIndex, params\)\s*\?\s*Lsfg::FfxDispatch\(params\)[^:]*:\s*'

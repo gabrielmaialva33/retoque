@@ -9,10 +9,12 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #include <sl.h>
 #include <sl_dlss_g.h>
@@ -24,6 +26,7 @@
 #define LOG_WARN(...) ((void) 0)
 #define LOG_ERROR(...) ((void) 0)
 using HMODULE = void*;
+inline HMODULE dllModule = nullptr; // OptiScaler itself
 // MFG patching is covered by mfg-wrapper-preset; binding tests own only plugin resolution.
 namespace MfgUnlock
 {
@@ -59,8 +62,27 @@ struct State
     unsigned gameQuirks = 0;
     ID3D11Device* currentD3D11Device = nullptr;
     void* currentFGSwapchain = nullptr;
-    HMODULE optiSlCommon = nullptr, optiSlLowLatencyVk = nullptr;
-    HMODULE optiSlDLSSG = nullptr, optiSlReflex = nullptr, optiSlPCL = nullptr;
+    HMODULE optiDLSSG = nullptr;
+    std::atomic<HMODULE> optiSlInterposer { nullptr }, optiSlCommon { nullptr }, optiSlLowLatencyVk { nullptr };
+    std::atomic<HMODULE> optiSlDLSSG { nullptr }, optiSlReflex { nullptr }, optiSlPCL { nullptr };
+    std::set<HMODULE> optiSlLoadedModules;
+    void TrackOptiSlModule(HMODULE module)
+    {
+        if (module != nullptr)
+            optiSlLoadedModules.insert(module);
+    }
+    void ClearOptiSlModules() { optiSlLoadedModules.clear(); }
+    void Reset()
+    {
+        gameQuirks = 0;
+        currentD3D11Device = nullptr;
+        currentFGSwapchain = nullptr;
+        optiDLSSG = nullptr;
+        for (auto* module :
+             { &optiSlInterposer, &optiSlCommon, &optiSlLowLatencyVk, &optiSlDLSSG, &optiSlReflex, &optiSlPCL })
+            module->store(nullptr);
+        optiSlLoadedModules.clear();
+    }
     static State& Instance()
     {
         static State state;
@@ -96,6 +118,7 @@ inline std::condition_variable initCv;
 inline bool holdInit = false, initEntered = false, releaseInit = false;
 inline int activeInits = 0, maxActiveInits = 0;
 inline unsigned shutdownCalls = 0, freeCalls = 0;
+inline long freeStatus = 0;
 inline unsigned setDeviceCalls = 0, setVulkanCalls = 0, reflexCalls = 0;
 inline void* lastDevice = nullptr;
 inline bool deviceSet = false, initOk = true, bundledAvailable = true;
@@ -168,12 +191,18 @@ inline auto GetProcAddress_() { return &Boundary::ProcAddress; }
 inline HMODULE ModuleHandle(const std::filesystem::path::value_type*) { return Boundary::activeModules[0]; }
 inline auto GetModuleHandleW_() { return &ModuleHandle; }
 } // namespace KernelBaseProxy
+#define NT_SUCCESS(status) ((status) >= 0)
+namespace LibraryLoadHooks
+{
+inline std::vector<HMODULE> freed; // told about the modules the loader gave up
+inline void AfterFreeLibrary(HMODULE module) { freed.push_back(module); }
+} // namespace LibraryLoadHooks
 namespace NtdllProxy
 {
-inline bool FreeLibrary_Ldr(HMODULE)
+inline long FreeLibrary_Ldr(HMODULE)
 {
     ++Boundary::freeCalls;
-    return true;
+    return Boundary::freeStatus;
 }
 
 inline HMODULE LoadLibraryExW_Ldr(const char* path, void*, void*)
@@ -196,6 +225,16 @@ class StreamlineProxy
   public:
     // @aliases@
     // @fields@
+    // Who loads a module and who makes a call belongs to sl-module-ownership's hooks; here both only run through.
+    struct ScopedInitThread
+    {
+        ScopedInitThread() {}
+        ~ScopedInitThread() {}
+    };
+    template <typename Fn, typename... Args> static decltype(auto) Call(Fn function, Args&&... args)
+    {
+        return function(std::forward<Args>(args)...);
+    }
     static bool InitStreamline(sl::RenderAPI api)
     {
         {

@@ -13,10 +13,12 @@
 #include <cwctype>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -121,6 +123,7 @@ struct ConfigDefault
 
 struct State
 {
+    version_t streamlineVersion { 2, 2, 1 };
     FGInput activeFgInput = FGInput::NoFG;
     FGOutput activeFgOutput = FGOutput::NoFG;
     uint64_t gameQuirks = 0;
@@ -144,11 +147,17 @@ struct RecordedInitCall
     std::vector<std::wstring> pluginPaths;
 };
 
+// The module of an interposer whose path the hook did not keep
+inline std::wstring g_modulePath;
+inline std::wstring GetModulePath(void*) { return g_modulePath; }
+
 struct StreamlineHooks
 {
     inline static sl::PFun_LogMessageCallback* o_logCallback = nullptr;
     inline static sl::RenderAPI renderApi = sl::RenderAPI::eCount;
     inline static decltype(&slInit) o_slInit = nullptr;
+    inline static void* hookedInterposerModule = nullptr;
+    inline static std::wstring hookedInterposerPath;
 
     static void streamlineLogCallback(sl::LogType, const char*) {}
     static sl::Result hkslInit(const sl::Preferences& pref, uint64_t sdkVersion);

@@ -766,7 +766,7 @@ void CustomProvidersFallback()
 {
     const std::string selected = "VK_TEST_selected"; // names nothing else asks for
     const std::string other = "VK_TEST_other";
-    CustomVulkan::gProviders = { { "selected", selected, true }, { "other", other, false } };
+    CustomVulkan::gProviders = { { { "selected" }, selected, true }, { { "other" }, other, false } };
 
     const auto gpuWithBoth = [&]
     {
@@ -802,8 +802,8 @@ void CustomProvidersFallback()
             const auto& sets = CustomVulkan::reported.at(outcome.device);
             Check(sets.size() == 2, "custom providers: every provider is reported once");
             for (const auto& set : sets)
-                Check(set.refused != (set.provider == "selected" ? expected.hasSelected : expected.hasOther),
-                      "custom providers: " + set.provider + " is reported as it is not");
+                Check(set.refused != (set.owner.name == "selected" ? expected.hasSelected : expected.hasOther),
+                      "custom providers: " + set.owner.name + " is reported as it is not");
         }
     }
 
@@ -819,6 +819,39 @@ void CustomProvidersFallback()
         Check(gpu->attempts == 1 && !outcome.got.Has(selected) && !outcome.got.Has(other),
               "custom providers: a device that isn't the game's was changed");
     }
+
+    // vkd3d-proton's device gets what the D3D12 providers need, and its interop interface the request that did it
+    for (auto& provider : CustomVulkan::gProviders)
+        provider.api = API::DX12;
+    for (const bool refused : { false, true })
+    {
+        auto gpu = gpuWithBoth();
+        if (refused)
+            gpu->refuses = { selected, other };
+        Setup setup;
+        setup.d3d = true;
+        Apply(setup, { gpu.get() });
+        gVkd3dCaller = true;
+        const auto outcome = CreateShape(setup, *gpu, Shape::Modern, "custom providers, vkd3d-proton's device");
+        gVkd3dCaller = false;
+        Check(outcome.got.Has(selected) == !refused && outcome.got.Has(other) == !refused,
+              "custom providers: vkd3d-proton's device has " + Join(outcome.got.extensions));
+        std::scoped_lock lock(CustomVulkan::reportedMutex);
+        Check(CustomVulkan::interop.contains(outcome.device) &&
+                  (CustomVulkan::interop.at(outcome.device) != nullptr) == !refused,
+              "custom providers: the interop device doesn't know what was added");
+        Check(CustomVulkan::reported.at(outcome.device).size() == 2,
+              "custom providers: every provider is reported once for vkd3d-proton");
+    }
+    {
+        auto gpu = gpuWithBoth(); // the game's own device has nothing for D3D12 providers
+        Setup setup;
+        Apply(setup, { gpu.get() });
+        const auto outcome = CreateShape(setup, *gpu, Shape::Modern, "D3D12 providers, the game's device");
+        Check(gpu->attempts == 1 && !outcome.got.Has(selected), "custom providers: a D3D12 one changed the game's");
+    }
+    for (auto& provider : CustomVulkan::gProviders)
+        provider.api = API::Vulkan;
 
     // With NR on every one of the three attempts holds the driver-init gate, so nothing else is in the driver
     auto gpuA = gpuWithBoth();

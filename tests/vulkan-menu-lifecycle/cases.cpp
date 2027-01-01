@@ -103,7 +103,8 @@ static VkResult GameCreateSwapchain(VkDevice device, HWND hwnd, const std::strin
 
 struct PresentOutcome
 {
-    bool result = false;
+    bool result = false; // the game goes on to its present
+    VkResult status = VK_SUCCESS;
     bool untouched = false; // the present info the hook passes on is byte-identical to the game's
     int submits = 0;        // overlay submissions this present made
 };
@@ -121,7 +122,8 @@ static PresentOutcome Present(VkQueue queue, VkSwapchainKHR swapchain, uint32_t 
     VkPresentInfoKHR before = info;
     auto mark = Mark();
     PresentOutcome outcome;
-    outcome.result = MenuOverlayVk::QueuePresent(queue, &info);
+    outcome.status = MenuOverlayVk::QueuePresent(queue, &info);
+    outcome.result = outcome.status == VK_SUCCESS;
     outcome.untouched = std::memcmp(&before, &info, sizeof(info)) == 0;
     outcome.submits = Count(Since(mark), "vkQueueSubmit");
     return outcome;
@@ -143,6 +145,7 @@ static void Begin(const char* name)
     g_commandBufferPool.clear();
     g_imAllocations.clear();
     g_idleResult = VK_SUCCESS;
+    g_failure = VK_ERROR_DEVICE_LOST;
     g_menuInits = 0;
     g_menuShutdowns = 0;
 }
@@ -555,7 +558,7 @@ static void NonMenuPresentPassesThrough()
     info.pImageIndices = indices;
     VkPresentInfoKHR before = info;
     auto mark = Mark();
-    bool result = MenuOverlayVk::QueuePresent(queue, &info);
+    bool result = MenuOverlayVk::QueuePresent(queue, &info) == VK_SUCCESS;
     auto events = Since(mark);
     Check(result && std::memcmp(&before, &info, sizeof(info)) == 0, "the present info is passed on unchanged");
     Check(events.empty(), "no Vulkan or ImGui call is made for it");
@@ -696,6 +699,59 @@ static void DyingDeviceAbandonsUnprovenObjects()
     // Deliberately abandoned Vulkan/backend handles remain in the fake driver's inventory until process exit.
 }
 
+// A device lost in one of the menu's own calls goes to the game from that present on, without another menu call, until
+// the teardown, which neither waits on the dead device nor destroys anything on it. Any other failure only costs the
+// menu of that present.
+static void DeviceLossReachesTheGame()
+{
+    for (const char* call :
+         { "vkResetCommandPool", "vkBeginCommandBuffer", "vkEndCommandBuffer", "vkQueueSubmit", "vkWaitForFences" })
+    {
+        for (const bool lost : { false, true })
+        {
+            Begin(call);
+            auto device = MakeDevice("lost");
+            auto queue = QueueOf(device, 0, 0);
+            VkSwapchainKHR chain = VK_NULL_HANDLE;
+            GameCreateSwapchain(device, MakeWindow("lostWindow"), "lostChain", 2, VK_NULL_HANDLE, &chain);
+            Check(Present(queue, chain).submits == 1, "the first present draws and arms the image's fence");
+
+            g_calls.clear();
+            g_failAt[call] = 1;
+            g_failure = lost ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_HOST_MEMORY;
+            auto failed = Present(queue, chain);
+            Check(failed.status == (lost ? VK_ERROR_DEVICE_LOST : VK_SUCCESS), "only a lost device goes to the game");
+            Check(failed.untouched, "the failed menu takes nothing from the present");
+
+            auto mark = Mark();
+            auto next = Present(queue, chain);
+            if (!lost)
+            {
+                Check(next.status == VK_SUCCESS && next.submits == 1, "the menu is back on the next present");
+                End();
+                continue;
+            }
+
+            Check(next.status == VK_ERROR_DEVICE_LOST && next.untouched && Since(mark).empty(),
+                  "the loss stays, without another menu call");
+
+            mark = Mark();
+            MenuOverlayVk::DestroyVulkanObjects(false);
+            Check(Count(Since(mark), "vkDeviceWaitIdle") == 0, "no wait on a lost device");
+            Check(Count(Since(mark), "destroy ") == 0, "nothing is destroyed on a lost device");
+            Check(!_menuDeviceLost && _vulkanDeviceLost, "the menu stays off, the loss itself is not reported again");
+            Check(Present(queue, chain).status == VK_SUCCESS, "the game's next present is its own");
+
+            // The menu stays off for the session after a loss; the next round is a new one.
+            _vulkanDeviceLost = _vulkanBackendInited = false;
+            ImGui::GetIO().BackendRendererUserData = nullptr;
+            MenuOverlayBase::Shutdown();
+            g_menuHandle = nullptr;
+            std::cout << "done [" << g_case << "], lost\n";
+        }
+    }
+}
+
 int main()
 {
     SecondWindowLeavesMenuAlone();
@@ -712,6 +768,7 @@ int main()
     ProtectedQueuesNotFetched();
     DeviceAndSwapchainIdentity();
     ForeignDeviceOwnership();
+    DeviceLossReachesTheGame();
     DyingDeviceAbandonsUnprovenObjects();
 
     if (g_failures != 0)

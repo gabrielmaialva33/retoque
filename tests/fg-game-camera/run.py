@@ -30,7 +30,7 @@ extra = ''
 if '_gameCamera.Apply' in source:
     start = source.index('    const bool gameCamera =')
     extra = source[start:source.index(';', start) + 1] + '\n    (void) gameCamera;\n'
-forward = next(line for line in source.splitlines() if 'auto result = StreamlineProxy::SetConstants()' in line)
+forward = next(line for line in source.splitlines() if 'auto result = StreamlineProxy::Call(StreamlineProxy::SetConstants()' in line)
 harness = (here / 'test.cpp').read_text()
 frame_source = (repo / 'OptiScaler/framegen/IFGFeature.cpp').read_text()
 frame_slices = ''
@@ -96,7 +96,8 @@ def run(folder, unit, header):
 
 MUTANTS = {  # (in the header, text, replacement)
     'orthographic projection read': (False, 'data.orthographicProjection != sl::Boolean::eTrue &&', 'true &&'),
-    'far plane of 0 kept': (False, 'frustum.farPlane == 0.0f)', 'false)'),
+    'separate values left as sent': (False, 'CameraProjection::FixSeparateValues(frustum);', '(void) 0;'),
+    'swapped planes kept': (True, 'frustum.nearPlane > frustum.farPlane)', 'false)'),
     'depth direction ignored': (True, 'std::abs(atOne) < std::abs(atZero)', 'false'),
     'infinite plane left to DirectXMath': (True, 'std::isfinite(zeroPlane) && std::isfinite(onePlane)', 'true'),
 }

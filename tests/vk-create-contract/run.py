@@ -229,12 +229,12 @@ with tempfile.TemporaryDirectory(prefix='vk-create-contract-') as folder:
             '        ' + install.replace('&createInfo', '&localCreateInfo') + '\n    LOG_FUNC_RESULT(result);')
         control('control-observer-after-request-dies', unit.replace(native_create, late_create, 1),
                 ['capabilities-nr'], 'with observation after the effective feature chain was destroyed')
-        attempt = 'createDevice(customInfo.Info());'
+        attempt = 'createDevice(customInfo->Info());'
         assert unit.count(attempt) == 1
         control('control-custom-ungated', unit.replace(attempt,
-                'result = o_vkCreateDevice(physicalDevice, &customInfo.Info(), pAllocator, pDevice);'),
+                'result = o_vkCreateDevice(physicalDevice, &customInfo->Info(), pAllocator, pDevice);'),
                 ['custom-providers'], 'with the custom provider attempts outside the driver-init gate')
-        observe = 'observeDevice(customInfo.Info());'
+        observe = 'observeDevice(customInfo->Info());'
         assert unit.count(observe) == 1
         control('control-custom-unobserved', unit.replace(observe, 'observeDevice(localCreateInfo);'),
                 ['custom-providers'], 'with the request without the custom providers observed')

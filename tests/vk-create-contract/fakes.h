@@ -146,7 +146,9 @@ struct IFGFeature_Vk
 // The FG output the hook would create; nullptr (no FG) unless a case sets one for its thread.
 inline thread_local IFGFeature_Vk* gFakeFG = nullptr;
 static IFGFeature_Vk* CreateFGFeature() { return gFakeFG; }
-static bool IsDxgiBackedCaller(void*) { return false; }
+static bool gVkd3dCaller = false; // the create comes from vkd3d-proton
+static bool IsDxgiBackedCaller(void*) { return gVkd3dCaller; }
+static bool IsVkd3dCaller(void*) { return gVkd3dCaller; }
 static bool AddCalibratedTimestamps(VkPhysicalDevice, VkDeviceCreateInfo&, std::vector<const char*>&) { return false; }
 static void TrackGameDevice(VkInstance, VkPhysicalDevice, VkDevice, const VkDeviceCreateInfo*) {}
 static std::mutex _dxgiMutex;
@@ -755,14 +757,27 @@ enum class Kind
     Dlss
 };
 }
+enum API
+{
+    NotSelected = 0,
+    DX11,
+    DX12,
+    Vulkan
+};
 namespace CustomVulkan
 {
-struct Provider
+struct Owner
 {
     std::string name;
+    std::optional<CustomProviders::Kind> kind;
+    bool operator==(const Owner&) const = default;
+};
+struct Provider
+{
+    Owner owner;
     std::string extension;
     bool selected = false;
-    CustomProviders::Kind kind = CustomProviders::Kind::Dlss;
+    API api = API::Vulkan;
 };
 struct Instance
 {
@@ -771,12 +786,16 @@ struct Instance
 };
 struct SetState
 {
-    std::string provider;
-    CustomProviders::Kind kind = CustomProviders::Kind::Dlss;
+    Owner owner;
     bool refused = false;
 };
 inline std::vector<Provider> gProviders;
-inline std::vector<Provider> Providers() { return gProviders; }
+inline std::vector<Provider> Providers(API api)
+{
+    auto providers = gProviders;
+    std::erase_if(providers, [api](const auto& provider) { return provider.api != api; });
+    return providers;
+}
 
 class DeviceCreateInfo
 {
@@ -788,7 +807,7 @@ class DeviceCreateInfo
     {
         for (const auto& provider : providers)
         {
-            _sets.push_back({ provider.name, provider.kind });
+            _sets.push_back({ provider.owner });
             if (std::ranges::any_of(_names, [&](const char* name) { return provider.extension == name; }))
                 continue;
             _owned.push_back(std::make_unique<std::string>(provider.extension));
@@ -824,5 +843,14 @@ inline void DeviceCreated(VkDevice device, std::vector<SetState> sets)
 {
     std::scoped_lock lock(reportedMutex);
     reported[device] = std::move(sets);
+}
+// vkd3d-proton's device: the request stays with it, its interop interface reports what was added
+inline std::unordered_map<VkDevice, std::shared_ptr<const DeviceCreateInfo>> interop;
+inline void InteropDeviceCreated(VkDevice device, std::vector<SetState> sets,
+                                 std::shared_ptr<const DeviceCreateInfo> createInfo)
+{
+    std::scoped_lock lock(reportedMutex);
+    reported[device] = std::move(sets);
+    interop[device] = std::move(createInfo);
 }
 } // namespace CustomVulkan

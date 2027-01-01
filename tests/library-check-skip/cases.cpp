@@ -26,6 +26,7 @@ struct State
     FGOutput activeFgOutput = FGOutput::DLSSG;
     HMODULE optiSlInterposer = nullptr;
     HMODULE optiDLSSG = nullptr;
+    void TrackOptiSlModule(HMODULE) {}
     static State& Instance()
     {
         static State state;
@@ -73,6 +74,11 @@ struct StreamlineProxy
     inline static HMODULE _dll = nullptr;
     inline static bool exportsRead = false;
     inline static std::recursive_mutex _loadMutex {};
+    struct ScopedInitThread
+    {
+        ScopedInitThread() {}
+        ~ScopedInitThread() {}
+    };
     static void LoadCommon() {}
     static bool HookStreamline(HMODULE)
     {

@@ -134,10 +134,10 @@ assert init12.count('ShutdownD3D12();') == 1
 assert prepare12.count('ShutdownD3D12();') == 1
 assert '_isD3D12Prepared = false;' in function(proxy, '    static void ShutdownD3D12(')
 bootstrap = function(proxy, '    static bool InitStreamline(')
-assert bootstrap.index('auto initResult = StreamlineProxy::Init()') < \
+assert bootstrap.index('initResult = StreamlineProxy::Init()') < \
        bootstrap.index('_ownsD3D12Session = true;') < bootstrap.index('auto dlssgSupportedResult =')
 shutdown12 = function(proxy, '    static void ShutdownD3D12(')
-assert shutdown12.index('MayShutdown(_ownsD3D12Session, _slShutdown != nullptr)') < shutdown12.index('_slShutdown();')
+assert shutdown12.index('MayShutdown(_ownsD3D12Session, _slShutdown != nullptr)') < shutdown12.index('Call(_slShutdown);')
 dlssg = (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp').read_text()
 assert dlssg.count('StreamlineSessionPolicy::SwapchainMayUseStreamline(') == 2
 assert 'StreamlineProxy::ShutdownD3D12();' in function(dlssg, 'bool DLSSG_Dx12::Shutdown()')
@@ -145,7 +145,7 @@ evaluate = function(dlssg, 'void DLSSG_Dx12::EvaluateState(')
 assert 'StreamlineProxy::IsD3D12Inited()' in evaluate and 'StreamlineProxy::LoadStreamline()' not in evaluate
 assert '_swapChain == nullptr' in evaluate
 # Vulkan's separate hosted session retains its existing raw shutdown path.
-assert 'StreamlineProxy::Shutdown()();' in (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Vk.cpp').read_text()
+assert 'StreamlineProxy::Call(StreamlineProxy::Shutdown());' in (ROOT / 'OptiScaler/framegen/dlssg/DLSSG_Vk.cpp').read_text()
 
 failed = []
 with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
@@ -187,9 +187,9 @@ with tempfile.TemporaryDirectory(prefix='fork-compat-') as folder:
         before = 'result != sl::Result::eOk || !_isD3D12Requested'
         assert production_binding.count(before) == 1
         controls.append(('bind-failed-device', production_binding.replace(before, '!_isD3D12Requested')))
-        before = 'return _slReflexSetOptions != nullptr && _slReflexSetOptions(options)'
+        before = '        if (_slReflexSetOptions == nullptr)\n            return false;\n'
         assert production_binding.count(before) == 1
-        controls.append(('null-reflex-call', production_binding.replace(before, 'return _slReflexSetOptions(options)')))
+        controls.append(('null-reflex-call', production_binding.replace(before, '')))
         binding = function(proxy, '    static bool BindActiveFeatures()')
         # The final required-pointer completeness check, reverting the integration defect seen RED.
         incomplete = re.sub(r'        return [^;]+;\s*}\Z', '        return true;\n    }', binding)

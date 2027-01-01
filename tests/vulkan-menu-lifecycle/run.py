@@ -72,7 +72,7 @@ srgb = vkfeature[vkfeature.index('VkFormat IFGFeature_Vk::WithoutSrgb('):vkfeatu
 create_body = overlay[overlay.index('void MenuOverlayVk::CreateSwapchain('):]
 assert create_body.index('_vkPresentMutex') < create_body.index('_vkCleanMutex') < \
        create_body.index('MenuOverlayVkPolicy::ShouldTakeOver(') < create_body.index('DestroyVulkanObjectsLocked(false)')
-present_body = overlay[overlay.index('bool MenuOverlayVk::QueuePresent('):overlay.index('void MenuOverlayVk::CreateSwapchain(')]
+present_body = overlay[overlay.index('VkResult MenuOverlayVk::QueuePresent('):overlay.index('void MenuOverlayVk::CreateSwapchain(')]
 assert present_body.index('pSwapchains[0] != _menuSwapchain') < present_body.index('_vkLastOwnerPresentMs =')
 assert overlay.count('_vkLastOwnerPresentMs = VulkanOverlayNowMs();') == 2
 assert '_vkObjectsMutex' not in overlay, 'the port must retain the two existing lock domains'

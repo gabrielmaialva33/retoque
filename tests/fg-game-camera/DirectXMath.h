@@ -22,6 +22,8 @@ inline XMMATRIX XMMatrixSet(float a, float b, float c, float d, float e, float f
     return result;
 }
 
+inline float XMConvertToRadians(float degrees) { return degrees * (3.141592654f / 180.0f); }
+
 inline XMMATRIX XMMatrixIdentity() { return XMMatrixSet(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); }
 
 inline XMMATRIX XMMatrixPerspectiveFovRH(float fov, float aspect, float nearPlane, float farPlane)

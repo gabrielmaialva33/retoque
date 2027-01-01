@@ -39,10 +39,21 @@ int main()
     // A plain factory: upgraded and hooked, nothing released
     {
         IDXGIFactory plain;
-        SiteCreateSwapchain(&plain);
-        SiteCreateSwapchain1(&plain);
+        Expect(SiteCreateSwapchain(&plain) && SiteCreateSwapchain1(&plain), "an upgraded factory goes on");
         Expect(plain.refs == 1, "a plain factory's count is untouched");
         Expect(StreamlineProxy::upgrades == 2 && hookCalls == 2, "a plain factory is upgraded and hooked");
+    }
+
+    // Without the upgrade there is no DLSS-G swapchain: refused before the factory is hooked
+    {
+        IDXGIFactory plain;
+        StreamlineProxy::missing = true;
+        Expect(!SiteCreateSwapchain(&plain) && !SiteCreateSwapchain1(&plain), "no slUpgradeInterface refuses");
+        StreamlineProxy::missing = false;
+        StreamlineProxy::result = sl::Result::eErrorNotInitialized;
+        Expect(!SiteCreateSwapchain(&plain) && !SiteCreateSwapchain1(&plain), "a failed upgrade refuses");
+        StreamlineProxy::result = sl::Result::eOk;
+        Expect(hookCalls == 2 && plain.refs == 1, "a refused factory is neither hooked nor released");
     }
 
     // The hook itself on a plain factory: nothing to hook, nothing released

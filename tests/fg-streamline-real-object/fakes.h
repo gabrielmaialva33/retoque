@@ -9,6 +9,7 @@ typedef long HRESULT;
 #define S_OK ((HRESULT) 0)
 #define E_NOINTERFACE ((HRESULT) 0x80004002L)
 #define LOG_INFO(...) ((void) 0)
+#define LOG_ERROR(...) ((void) 0)
 #define LOG_FUNC() ((void) 0)
 #define __FUNCTION__ "test"
 
@@ -62,13 +63,27 @@ struct IDXGIFactory : IUnknown
 {
 };
 
+namespace sl
+{
+enum class Result
+{
+    eOk,
+    eErrorNotInitialized
+};
+} // namespace sl
+
 namespace StreamlineProxy
 {
 inline int upgrades = 0;
-inline auto UpgradeInterface()
+inline bool missing = false; // the interposer has no slUpgradeInterface
+inline sl::Result result = sl::Result::eOk;
+inline sl::Result Upgrade(void**)
 {
-    return [](void**) { ++upgrades; };
+    ++upgrades;
+    return result;
 }
+inline sl::Result (*UpgradeInterface())(void**) { return missing ? nullptr : &Upgrade; }
+template <typename Fn, typename... Args> decltype(auto) Call(Fn function, Args... args) { return function(args...); }
 } // namespace StreamlineProxy
 
 static int hookCalls = 0;

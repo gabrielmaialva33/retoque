@@ -12,6 +12,7 @@ def function(sig):
  return s[a:e]
 body=function('void FGHooks::ReleaseFGSwapchain(')
 pre=r'''
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,8 @@ pre=r'''
 #define LOG_ERROR(...) ((void)0)
 #define LOG_WARN(...) ((void)0)
 struct IUnknown { unsigned refs=3; unsigned Release(){return --refs;} };
+struct ID3D12CommandQueue;
+static std::atomic<ID3D12CommandQueue*> dedicatedDLSSGPresentQueue{(ID3D12CommandQueue*)8};
 static bool proof=false; static int synthReleases=0;
 static bool WaitForFGQueuesIdle(){return proof;}
 static void ReleaseSynthD3D12(){++synthReleases;}
@@ -49,12 +52,14 @@ int main(){
   proof=false;FGHooks::ReleaseFGSwapchain(&chain,mode);
   assert(fg.releases==0 && synthReleases==0 && state.currentFGSwapchain==&chain);
   assert(wrapper.refs==3 && chain.refs==3 && !FGHooks::_skipReleaseChecks);
+  assert(dedicatedDLSSGPresentQueue.load()!=nullptr); // still in use without completion
  }
  proof=true;fg.keep=true;FGHooks::ReleaseFGSwapchain(&chain,FGHooks::FGSwapchainRelease::Unusable);
  assert(fg.releases==1 && synthReleases==1 && state.currentFGSwapchain==&chain);
  assert(!FGHooks::_skipReleaseChecks);
  fg.keep=false;FGHooks::ReleaseFGSwapchain(&chain,FGHooks::FGSwapchainRelease::Force);
  assert(fg.releases==2 && synthReleases==2 && state.currentFGSwapchain==nullptr);
+ assert(dedicatedDLSSGPresentQueue.load()==nullptr);
  assert(wrapper.refs==3 && chain.refs==3 && !FGHooks::_skipReleaseChecks);
 }
 '''

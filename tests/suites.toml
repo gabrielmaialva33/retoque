@@ -709,7 +709,7 @@ domain = "transport"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 600
-summary = "Production vkCreateDevice path (hkvkCreateDevice, the spoofing's device create and feature state, the NR extension block) against a fake driver that records the exact request: the game's request unchanged, every pointer alive until the driver returns, two creates interleaved on two threads (A-01, with a function-static control that must fail), no capability the device lacks requested, over API 1.0-1.4, failing or incomplete enumeration, NR, skip scopes, extension spoofing and the dxvk/vkd3d-proton path. No Vulkan runs."
+summary = "Production vkCreateDevice path (hkvkCreateDevice, the spoofing's device create and feature state, the NR extension block) against a fake driver that records the exact request: the game's request unchanged, every pointer alive until the driver returns, two creates interleaved on two threads (A-01, with a function-static control that must fail), no capability the device lacks requested, over API 1.0-1.4, failing or incomplete enumeration, NR, skip scopes, extension spoofing and the dxvk/vkd3d-proton path, with what custom providers need added to the game's or vkd3d-proton's device. No Vulkan runs."
 
 [vulkan-query-readiness]
 path = "vulkan-query-readiness"
@@ -1037,7 +1037,7 @@ domain = "fg"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "Streamline D3D12 tag origins, full-texture fallback and overflow-safe bounds; Vulkan unchanged."
+summary = "Streamline D3D12 tag origins, full-texture fallback and overflow-safe bounds; Vulkan unchanged. The distortion field and its precision, and the backbuffer area of each frame."
 
 [fg-game-camera]
 path = "fg-game-camera"
@@ -1103,7 +1103,7 @@ domain = "transport"
 requires = ["python", "cxx"]
 tier = "host"
 timeout = 120
-summary = "The production Vulkan menu overlay against fake Vulkan/ImGui/Win32 with an ordered event log: second windows, same-window recreate, concurrent first attach, failing creates and drains, destroyed-window re-bind, non-menu present passthrough; hidden-splash and surface-hook race recorded as expectations. No GPU."
+summary = "The production Vulkan menu overlay against fake Vulkan/ImGui/Win32 with an ordered event log: second windows, same-window recreate, concurrent first attach, failing creates and drains, destroyed-window re-bind, non-menu present passthrough, a device lost in a menu call handed to the game; hidden-splash and surface-hook race recorded as expectations. No GPU."
 
 [nr-darken-limit]
 path = "nr-darken-limit"
