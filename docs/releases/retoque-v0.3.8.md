@@ -1,8 +1,5 @@
 # Retoque v0.3.8
 
-**Draft, 2026-12-28. Not released.** The asset hashes, the CI result and the field sessions still marked below are
-filled in before the tag.
-
 Retoque brings DLSS Neural Rendering (NR), Lossless Scaling frame generation and Proton fixes to games through
 OptiScaler, with a desktop app (Windows and Linux) that finds your games and installs, updates and removes Retoque
 in each one after showing you exactly what will change.
@@ -10,6 +7,10 @@ in each one after showing you exactly what will change.
 This release reads Lossless Scaling 3.3, adds saved presets and a cheap way to strengthen NR, and gives synthesized
 frame generation better motion around the HUD. It also says more: why frame generation is off, and when the NR edit
 is too small to see. It carries the OptiScaler changes up to 2027-01-01.
+
+**This exact version has not been played in any game yet.** The last OptiScaler changes, which rewrote FSR frame
+generation's D3D12 path, passed the build and the automated tests only. If a game misbehaves, go back to v0.3.7 and
+open an issue with `OptiScaler.log`.
 
 ## Assets
 
@@ -98,16 +99,21 @@ DLSS-G count case was found in **dashdogy's** MFG-Unlocker.
 
 ## Validation
 
-- Field, Linux: development builds of this version, **not the shipped CI binary**. Dying Light (D3D11, RTX 4090,
-  2026-12-26, about 13 minutes): no error in the log, LSFG 3.1 at 4x, NR on 30,928 of 30,943 base frames.
-- To do before the tag: DOOM Eternal (Vulkan, NR, then frame generation), The Witcher 3 (menu, saved presets), Dying
-  Light with the new motion around the HUD, and a game below the screen's resolution.
-- To do before the tag: native Windows, Mortal Shell II with dlssg_for_sm86 and ray tracing on an RTX 3060.
-- To do before the tag: the CI release run and the shipped hashes.
+- **Not tested:** this version in any game, native Windows, and RTX 20/30 with dlssg_for_sm86.
+- Field, Linux, **earlier development builds of this version**: Dying Light (D3D11, RTX 4090, 2026-12-26, about 13
+  minutes) had no error in the log, LSFG 3.1 at 4x, and NR on 30,928 of 30,943 base frames. DOOM Eternal (Vulkan,
+  2026-12-28) froze; see the known issues.
+- Local, on the integrated code: the strict host tier, **185/185 PASS**, and five Wine suites on an RTX 4090
+  (`dlssnr-loopback`, `dx11-scene-transport`, `fg-inputs-d3d12`, `fg-provider-d3d12`, `nr-effect-d3d12`).
+- App: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`
+  (**700 passed**, 0 failed, 7 ignored).
+- CI runs the host tier again on the tagged commit before it builds the files. Its result and the hash of every DLL are
+  in `Retoque-v0.3.8.zip.manifest.json`.
 
 ## Known issues
 
-- LSFG 4, saved presets, repeated passes and the sleep before input have only been tested outside games so far.
+- LSFG 4, saved presets, repeated passes, the new motion around the HUD and the sleep before input have only been tested
+  outside games so far.
 - DOOM Eternal (Vulkan) froze in a session with frame generation and NR on. The cause is not known yet: leave frame
   generation off there.
 - NR at present stands down while OptiScaler's Vulkan frame generation is on.
