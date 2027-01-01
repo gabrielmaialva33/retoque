@@ -87,9 +87,9 @@ SmartScreen may say "Windows protected your PC"; choose **More info**, then **Ru
 - Catmull-Rom, Lanczos2 and Kaiser scaling were removed. A setting that names one is mapped to a remaining filter.
 - ASI plugins still load only when you ask; OptiScaler now loads them by default.
 
-Decisions per commit: [2026-12-22](../linux-proton/upstream-20261222.md),
-[2026-12-26](../linux-proton/upstream-20261226.md), [2026-12-28](../linux-proton/upstream-20261228.md),
-[2026-12-29](../linux-proton/upstream-20261229.md), [2027-01-01](../linux-proton/upstream-20270101.md).
+Decisions per commit: [2026-12-22](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.8/docs/linux-proton/upstream-20261222.md),
+[2026-12-26](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.8/docs/linux-proton/upstream-20261226.md), [2026-12-28](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.8/docs/linux-proton/upstream-20261228.md),
+[2026-12-29](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.8/docs/linux-proton/upstream-20261229.md), [2027-01-01](https://github.com/gabrielmaialva33/retoque/blob/retoque-v0.3.8/docs/linux-proton/upstream-20270101.md).
 
 ## Credits
 
